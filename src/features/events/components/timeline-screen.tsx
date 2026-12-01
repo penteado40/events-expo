@@ -19,7 +19,7 @@ import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme, type Tone } from '@/shared/theme'
 
 import type { Event } from '../api'
-import type { ItemField } from '../schemas'
+import type { EventItem, ItemField } from '../schemas'
 import { useEvent } from '../hooks/use-event'
 import { useDeleteItem, useMoveItem, type ItemMove } from '../hooks/use-item-writes'
 import { useSchedule } from '../hooks/use-schedule'
@@ -234,6 +234,7 @@ function Timeline({
                     yours={yoursOf(line)}
                     production={production}
                     onPress={onPressFor(line)}
+                    cover={{ from, to, soft: muted }}
                     general
                   />
                 ))}
@@ -256,6 +257,7 @@ function Timeline({
                     yours={yoursOf(line)}
                     production={production}
                     onPress={onPressFor(line)}
+                    cover={{ from, to, soft: muted }}
                   />
                 ))}
               </View>
@@ -269,6 +271,13 @@ function Timeline({
       )}
       {!production && <EventTabBar eventId={event.id} current="timeline" />}
     </View>
+  )
+}
+
+/** The Highlight Fields of an item as text: "Figurino: azul" (people Fields have no short form). */
+function highlightsOf(item: EventItem): string[] {
+  return item.fields.flatMap((field) =>
+    field.highlight && field.type === 'TEXT' ? [`${field.name}: ${field.value}`] : [],
   )
 }
 
@@ -313,6 +322,7 @@ function ItemRow({
   yours,
   production,
   onPress,
+  cover,
   general = false,
 }: {
   line: ItemLine
@@ -320,6 +330,8 @@ function ItemRow({
   /** Who sees every item, and so how many each reaches. */
   production: boolean
   onPress?: (line: ItemLine) => void
+  /** The Event's cover colors, for the featured card. */
+  cover: { from: string; to: string; soft: string }
   general?: boolean
 }) {
   const theme = useTheme()
@@ -329,7 +341,11 @@ function ItemRow({
   const when = general ? '' : (line.time ?? 'a definir')
   const mark = ITEM_STATE_MARKS[line.state]
   const audience = production ? audienceMark(line.item) : null
-  const detail = [line.detail, ...yours].filter(Boolean).join(' · ') || null
+  const featured = !cancelled && highlightsOf(line.item).length > 0
+  const detail =
+    [line.detail, ...(featured ? highlightsOf(line.item) : []), ...yours]
+      .filter(Boolean)
+      .join(' · ') || null
   const label = [when, line.name, detail, mark?.spoken, audience?.spoken].filter(Boolean).join(', ')
   return (
     <Pressable
@@ -354,13 +370,15 @@ function ItemRow({
           styles.dot,
           cancelled
             ? { borderColor: colors.border, backgroundColor: colors.divider }
-            : untimed
-              ? {
-                  borderStyle: 'dashed',
-                  borderColor: palette.purple[500],
-                  backgroundColor: colors.bg,
-                }
-              : { borderColor: palette.purple[500], backgroundColor: colors.surface },
+            : featured
+              ? { borderColor: palette.purple[500], backgroundColor: palette.purple[500] }
+              : untimed
+                ? {
+                    borderStyle: 'dashed',
+                    borderColor: palette.purple[500],
+                    backgroundColor: colors.bg,
+                  }
+                : { borderColor: palette.purple[500], backgroundColor: colors.surface },
         ]}
       />
       <View
@@ -368,16 +386,22 @@ function ItemRow({
           styles.card,
           cancelled
             ? { backgroundColor: colors.divider }
-            : untimed && !general
-              ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.border }
-              : { backgroundColor: colors.surface },
+            : featured
+              ? [
+                  styles.featured,
+                  { backgroundImage: `linear-gradient(135deg, ${cover.from}, ${cover.to})` },
+                ]
+              : untimed && !general
+                ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.border }
+                : { backgroundColor: colors.surface },
         ]}
       >
         <View style={styles.cardTop}>
           <Text
             style={[
               styles.itemName,
-              { color: cancelled ? colors.textMuted : colors.text },
+              { color: cancelled ? colors.textMuted : featured ? '#FFFFFF' : colors.text },
+              featured && styles.featuredName,
               cancelled && styles.struck,
             ]}
           >
@@ -391,7 +415,7 @@ function ItemRow({
           )}
         </View>
         {(detail || (untimed && !general)) && (
-          <Text style={[styles.detail, { color: colors.textMuted }]}>
+          <Text style={[styles.detail, { color: featured ? cover.soft : colors.textMuted }]}>
             {detail ?? 'horário a confirmar'}
           </Text>
         )}
@@ -635,6 +659,8 @@ const styles = StyleSheet.create({
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 },
   lastChange: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, overflow: 'hidden' },
+  featured: { height: 110, borderRadius: 18, paddingVertical: 12, justifyContent: 'flex-end' },
+  featuredName: { fontSize: 20, fontFamily: fonts.sans700 },
   itemName: { flexShrink: 1, fontFamily: fonts.sans600, fontSize: 15 },
   struck: { textDecorationLine: 'line-through' },
   detail: { fontFamily: fonts.sans400, fontSize: 12 },

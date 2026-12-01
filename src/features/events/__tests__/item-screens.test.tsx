@@ -177,8 +177,8 @@ describe('TimelineScreen', () => {
     )
     expect(rows).toEqual([
       'a definir, Almoço',
-      '16:00, Passagem de som, Teatro Amazonas',
-      '19:00, Show, Teatro Amazonas',
+      '16:00, Passagem de som, Teatro Amazonas · Contato: Técnico do teatro: (92) 98888-0000',
+      '19:00, Show, Teatro Amazonas · Figurino: azul · Chegada: 18:00',
     ])
   })
 
@@ -191,10 +191,25 @@ describe('TimelineScreen', () => {
     )
   })
 
+  it('shows an item with Fields in Highlight as the featured card, with them under the name, until cancelled', async () => {
+    await renderAs(OWNER, <TimelineScreen eventId={MANAUS} />)
+
+    expect(
+      await screen.findByText('Teatro Amazonas · Figurino: azul · Chegada: 18:00'),
+    ).toBeOnTheScreen()
+    // No Field in Highlight: a plain row.
+    expect(screen.getByText('Check-out')).not.toHaveStyle({ fontSize: 20 })
+    expect(screen.getByText('Show')).toHaveStyle({ fontSize: 20 })
+  })
+
   it('cancels a published item of a published Event: CANCELADO and its name struck, until uncancelled', async () => {
     await renderAs(OWNER, <TimelineScreen eventId={MANAUS} />)
 
-    await press(await screen.findByText('Show').then(() => '19:00, Show, Teatro Amazonas'))
+    await press(
+      await screen
+        .findByText('Show')
+        .then(() => '19:00, Show, Teatro Amazonas · Figurino: azul · Chegada: 18:00'),
+    )
     expect(screen.queryByRole('button', { name: 'Apagar' })).toBeNull()
     await press('Cancelar item')
 
@@ -211,7 +226,9 @@ describe('TimelineScreen', () => {
     await press('Descancelar')
 
     expect(
-      await screen.findByRole('button', { name: '19:00, Show, Teatro Amazonas' }),
+      await screen.findByRole('button', {
+        name: '19:00, Show, Teatro Amazonas · Figurino: azul · Chegada: 18:00',
+      }),
     ).toBeOnTheScreen()
     expect(screen.queryByText('CANCELADO')).toBeNull()
     expect((await allItems(MANAUS)).find((i) => i.id === SHOW)?.state).toBe('PUBLISHED')
@@ -267,7 +284,7 @@ describe('TimelineScreen', () => {
     await renderAs(OWNER, <TimelineScreen eventId={MANAUS} />)
 
     const chosen = await screen.findByRole('button', {
-      name: '16:00, Passagem de som, Teatro Amazonas, só 2 pessoas veem',
+      name: '16:00, Passagem de som, Teatro Amazonas · Contato: Técnico do teatro: (92) 98888-0000, só 2 pessoas veem',
     })
     expect(within(chosen).getByText('SÓ 2 PESSOAS')).toBeOnTheScreen()
     // "Todos que vão" is not marked.
