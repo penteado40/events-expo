@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react-native'
+import { fireEvent, render, screen, within } from '@testing-library/react-native'
 import { Linking } from 'react-native'
 
 import { mockBackend } from '@/shared/mock-backend'
@@ -103,13 +103,13 @@ describe('the Timeline, for a Participant', () => {
     expect(screen.getByRole('button', { name: 'Ir para Qui 19' })).not.toBeSelected()
   })
 
-  it('draws the dashed line behind the items of each day', async () => {
+  it('draws the dashed line through the dots of a day, from one item to the next', async () => {
     await renderAs(LU, <TimelineScreen eventId={MANAUS} />)
 
-    await screen.findByRole('button', { name: 'Ir para Qui 19' })
+    const row = await screen.findByRole('button', { name: /Translado de volta/ })
     expect(
-      screen.getAllByTestId('timeline-track', { includeHiddenElements: true }).length,
-    ).toBeGreaterThan(0)
+      within(row).getAllByTestId('timeline-track', { includeHiddenElements: true }),
+    ).toHaveLength(1)
   })
 
   it('opens the item itself, not its actions', async () => {

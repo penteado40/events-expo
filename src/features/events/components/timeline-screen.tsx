@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Badge, Button, ErrorState, Icon, ListSkeleton, Sheet } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { roleIn, type GroupRole } from '@/shared/domain/group-role'
-import { weekday } from '@/shared/domain/local-dates'
+import { todayIn, weekday } from '@/shared/domain/local-dates'
 import { eventPermissions, type EventPermissions } from '@/shared/domain/permissions'
 import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme, type Tone } from '@/shared/theme'
@@ -114,7 +114,9 @@ function Timeline({
   const scroll = useRef<ScrollViewInstance>(null)
   const dayTops = useRef(new Map<string, number>())
   const [chosen, setChosen] = useState<ItemLine | null>(null)
-  const [selectedDay, setSelectedDay] = useState<string | null>(lines.days[0]?.date ?? null)
+  const [selectedDay, setSelectedDay] = useState<string | null>(
+    initialDay(lines, event.period.timezone),
+  )
   const tone = autoTone(event.id)
   const [from, to] = theme.cover(tone)
   const muted = palette[tone][100]
@@ -226,8 +228,7 @@ function Timeline({
             <View style={styles.day}>
               <Heading label="Informações gerais" />
               <View style={styles.items}>
-                <TrackLine tone={tone} general />
-                {lines.generalInfo.map((line) => (
+                {lines.generalInfo.map((line, index) => (
                   <ItemRow
                     key={line.id}
                     line={line}
@@ -235,6 +236,11 @@ function Timeline({
                     production={production}
                     onPress={onPressFor(line)}
                     cover={{ from, to, soft: muted }}
+                    track={{
+                      tone,
+                      first: index === 0,
+                      last: index === lines.generalInfo.length - 1,
+                    }}
                     general
                   />
                 ))}
@@ -249,8 +255,7 @@ function Timeline({
             >
               <DayHeading day={day} />
               <View style={styles.items}>
-                <TrackLine tone={tone} />
-                {day.items.map((line) => (
+                {day.items.map((line, index) => (
                   <ItemRow
                     key={line.id}
                     line={line}
@@ -258,6 +263,7 @@ function Timeline({
                     production={production}
                     onPress={onPressFor(line)}
                     cover={{ from, to, soft: muted }}
+                    track={{ tone, first: index === 0, last: index === day.items.length - 1 }}
                   />
                 ))}
               </View>
@@ -274,23 +280,16 @@ function Timeline({
   )
 }
 
+/** The day the chips start on: today when the Timeline has it, else the first day. */
+function initialDay(lines: ScheduleLines, timezone: string): string | null {
+  const today = todayIn(timezone, new Date())
+  return lines.days.find((day) => day.date === today)?.date ?? lines.days[0]?.date ?? null
+}
+
 /** The Highlight Fields of an item as text: "Figurino: azul" (people Fields have no short form). */
 function highlightsOf(item: EventItem): string[] {
   return item.fields.flatMap((field) =>
     field.highlight && field.type === 'TEXT' ? [`${field.name}: ${field.value}`] : [],
-  )
-}
-
-/** The dashed vertical line joining the dots of a day's items, behind them. */
-function TrackLine({ tone, general = false }: { tone: Tone; general?: boolean }) {
-  return (
-    <View
-      testID="timeline-track"
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[styles.track, general && styles.trackGeneral, { borderColor: palette[tone][500] }]}
-    />
   )
 }
 
@@ -323,6 +322,7 @@ function ItemRow({
   production,
   onPress,
   cover,
+  track,
   general = false,
 }: {
   line: ItemLine
@@ -332,6 +332,8 @@ function ItemRow({
   onPress?: (line: ItemLine) => void
   /** The Event's cover colors, for the featured card. */
   cover: { from: string; to: string; soft: string }
+  /** Where the row sits in its block, for the dashed line through the dots. */
+  track: { tone: Tone; first: boolean; last: boolean }
   general?: boolean
 }) {
   const theme = useTheme()
@@ -341,7 +343,7 @@ function ItemRow({
   const when = general ? '' : (line.time ?? 'a definir')
   const mark = ITEM_STATE_MARKS[line.state]
   const audience = production ? audienceMark(line.item) : null
-  const featured = !cancelled && highlightsOf(line.item).length > 0
+  const featured = !cancelled && line.item.fields.some((field) => field.highlight)
   const detail =
     [line.detail, ...(featured ? highlightsOf(line.item) : []), ...yours]
       .filter(Boolean)
@@ -355,6 +357,23 @@ function ItemRow({
       accessibilityLabel={label}
       style={styles.row}
     >
+      {!(track.first && track.last) && (
+        <View
+          testID="timeline-track"
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            styles.track,
+            general && styles.trackGeneral,
+            {
+              borderColor: palette[track.tone][500],
+              top: track.first ? '50%' : -TRACK_GAP,
+              bottom: track.last ? '50%' : -TRACK_GAP,
+            },
+          ]}
+        />
+      )}
       {!general && (
         <Text
           style={[
@@ -580,6 +599,9 @@ function ItemContent({ fields }: { fields: ItemField[] }) {
   )
 }
 
+/** The space between the rows of a block, which the dashed line crosses. */
+const TRACK_GAP = 10
+
 const styles = StyleSheet.create({
   content: { maxHeight: 280, borderRadius: 14 },
   contentInner: { padding: 12, gap: 12 },
@@ -637,13 +659,11 @@ const styles = StyleSheet.create({
   caption: { fontFamily: fonts.sans400, fontSize: 13, textAlign: 'center' },
   body: { paddingHorizontal: 20, paddingTop: 16, gap: 18 },
   day: { gap: 10 },
-  items: { gap: 10 },
+  items: { gap: TRACK_GAP },
   // Behind the dots: 52 (time) + 10 (gap) + 6 (half a dot) - 1 (half the line) from the left.
   track: {
     position: 'absolute',
     left: 67,
-    top: spacing.touchTarget / 2,
-    bottom: spacing.touchTarget / 2,
     borderLeftWidth: 2,
     borderStyle: 'dashed',
     opacity: 0.45,
