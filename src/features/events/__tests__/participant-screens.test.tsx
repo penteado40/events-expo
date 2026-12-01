@@ -89,6 +89,29 @@ describe('the Timeline, for a Participant', () => {
     expect(screen.queryByRole('button', { name: '+ Item' })).toBeNull()
   })
 
+  it('marks the selected day chip and moves it when another day is chosen', async () => {
+    await renderAs(LU, <TimelineScreen eventId={MANAUS} />)
+
+    const first = await screen.findByRole('button', { name: 'Ir para Qui 19' })
+    expect(first).toBeSelected()
+    const other = screen.getByRole('button', { name: 'Ir para Sáb 21' })
+    expect(other).not.toBeSelected()
+
+    await fireEvent.press(other)
+
+    expect(screen.getByRole('button', { name: 'Ir para Sáb 21' })).toBeSelected()
+    expect(screen.getByRole('button', { name: 'Ir para Qui 19' })).not.toBeSelected()
+  })
+
+  it('draws the dashed line behind the items of each day', async () => {
+    await renderAs(LU, <TimelineScreen eventId={MANAUS} />)
+
+    await screen.findByRole('button', { name: 'Ir para Qui 19' })
+    expect(
+      screen.getAllByTestId('timeline-track', { includeHiddenElements: true }).length,
+    ).toBeGreaterThan(0)
+  })
+
   it('opens the item itself, not its actions', async () => {
     await renderAs(LU, <TimelineScreen eventId={MANAUS} />)
 

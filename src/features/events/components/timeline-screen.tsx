@@ -16,7 +16,7 @@ import { roleIn, type GroupRole } from '@/shared/domain/group-role'
 import { weekday } from '@/shared/domain/local-dates'
 import { eventPermissions, type EventPermissions } from '@/shared/domain/permissions'
 import { useSession } from '@/shared/session'
-import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
+import { fonts, palette, spacing, textStyles, useTheme, type Tone } from '@/shared/theme'
 
 import type { Event } from '../api'
 import type { ItemField } from '../schemas'
@@ -114,6 +114,7 @@ function Timeline({
   const scroll = useRef<ScrollViewInstance>(null)
   const dayTops = useRef(new Map<string, number>())
   const [chosen, setChosen] = useState<ItemLine | null>(null)
+  const [selectedDay, setSelectedDay] = useState<string | null>(lines.days[0]?.date ?? null)
   const tone = autoTone(event.id)
   const [from, to] = theme.cover(tone)
   const muted = palette[tone][100]
@@ -130,6 +131,7 @@ function Timeline({
   const yoursOf = (line: ItemLine) => (production ? [] : personalItem(line.item, viewerId).yours)
 
   const jumpTo = (date: string) => {
+    setSelectedDay(date)
     const top = dayTops.current.get(date)
     if (top !== undefined) scroll.current?.scrollTo({ y: top, animated: true })
   }
@@ -174,7 +176,7 @@ function Timeline({
                 <Text style={styles.addLabel}>+ Item</Text>
               </Pressable>
             ) : (
-              <View style={styles.back} />
+              <View style={styles.spacer} />
             )}
           </View>
           {lines.days.length > 0 && (
@@ -183,20 +185,30 @@ function Timeline({
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.chips}
             >
-              {lines.days.map((day) => (
-                <Pressable
-                  key={day.date}
-                  onPress={() => jumpTo(day.date)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Ir para ${day.heading}`}
-                  style={styles.chip}
-                >
-                  <Text style={[styles.chipWeekday, { color: muted }]}>
-                    {weekday(day.date).replace('.', '')}
-                  </Text>
-                  <Text style={styles.chipDay}>{day.heading.split(' ')[1]}</Text>
-                </Pressable>
-              ))}
+              {lines.days.map((day) => {
+                const active = day.date === selectedDay
+                return (
+                  <Pressable
+                    key={day.date}
+                    onPress={() => jumpTo(day.date)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Ir para ${day.heading}`}
+                    accessibilityState={{ selected: active }}
+                    style={[styles.chip, active && styles.chipActive]}
+                  >
+                    <Text
+                      style={[styles.chipWeekday, { color: active ? palette[tone][700] : muted }]}
+                    >
+                      {weekday(day.date).replace('.', '')}
+                    </Text>
+                    <Text
+                      style={[styles.chipDay, { color: active ? palette[tone][900] : '#FFFFFF' }]}
+                    >
+                      {day.heading.split(' ')[1]}
+                    </Text>
+                  </Pressable>
+                )
+              })}
             </ScrollView>
           )}
           <Text style={[styles.caption, { color: muted }]}>
@@ -213,16 +225,19 @@ function Timeline({
           {lines.generalInfo.length > 0 && (
             <View style={styles.day}>
               <Heading label="Informações gerais" />
-              {lines.generalInfo.map((line) => (
-                <ItemRow
-                  key={line.id}
-                  line={line}
-                  yours={yoursOf(line)}
-                  production={production}
-                  onPress={onPressFor(line)}
-                  general
-                />
-              ))}
+              <View style={styles.items}>
+                <TrackLine tone={tone} general />
+                {lines.generalInfo.map((line) => (
+                  <ItemRow
+                    key={line.id}
+                    line={line}
+                    yours={yoursOf(line)}
+                    production={production}
+                    onPress={onPressFor(line)}
+                    general
+                  />
+                ))}
+              </View>
             </View>
           )}
           {lines.days.map((day) => (
@@ -232,15 +247,18 @@ function Timeline({
               onLayout={(e) => dayTops.current.set(day.date, e.nativeEvent.layout.y)}
             >
               <DayHeading day={day} />
-              {day.items.map((line) => (
-                <ItemRow
-                  key={line.id}
-                  line={line}
-                  yours={yoursOf(line)}
-                  production={production}
-                  onPress={onPressFor(line)}
-                />
-              ))}
+              <View style={styles.items}>
+                <TrackLine tone={tone} />
+                {day.items.map((line) => (
+                  <ItemRow
+                    key={line.id}
+                    line={line}
+                    yours={yoursOf(line)}
+                    production={production}
+                    onPress={onPressFor(line)}
+                  />
+                ))}
+              </View>
             </View>
           ))}
         </View>
@@ -251,6 +269,19 @@ function Timeline({
       )}
       {!production && <EventTabBar eventId={event.id} current="timeline" />}
     </View>
+  )
+}
+
+/** The dashed vertical line joining the dots of a day's items, behind them. */
+function TrackLine({ tone, general = false }: { tone: Tone; general?: boolean }) {
+  return (
+    <View
+      testID="timeline-track"
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.track, general && styles.trackGeneral, { borderColor: palette[tone][500] }]}
+    />
   )
 }
 
@@ -564,20 +595,36 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   addLabel: { fontFamily: fonts.sans600, fontSize: 14, color: '#FFFFFF' },
-  chips: { gap: 10 },
+  spacer: { width: spacing.touchTarget, height: spacing.touchTarget },
+  chips: { flexGrow: 1, gap: 10 },
   chip: {
-    width: 64,
+    flexGrow: 1,
+    flexBasis: 0,
+    minWidth: 64,
     height: 62,
     borderRadius: 18,
     backgroundColor: 'rgba(255,255,255,0.16)',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  chipActive: { backgroundColor: '#FFFFFF' },
   chipWeekday: { fontFamily: fonts.sans400, fontSize: 13 },
   chipDay: { fontFamily: fonts.sans700, fontSize: 22, lineHeight: 24, color: '#FFFFFF' },
   caption: { fontFamily: fonts.sans400, fontSize: 13, textAlign: 'center' },
   body: { paddingHorizontal: 20, paddingTop: 16, gap: 18 },
   day: { gap: 10 },
+  items: { gap: 10 },
+  // Behind the dots: 52 (time) + 10 (gap) + 6 (half a dot) - 1 (half the line) from the left.
+  track: {
+    position: 'absolute',
+    left: 67,
+    top: spacing.touchTarget / 2,
+    bottom: spacing.touchTarget / 2,
+    borderLeftWidth: 2,
+    borderStyle: 'dashed',
+    opacity: 0.45,
+  },
+  trackGeneral: { left: 5 },
   dayHeadingRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dayHeading: { fontFamily: fonts.sans700, fontSize: 20 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: spacing.touchTarget },
