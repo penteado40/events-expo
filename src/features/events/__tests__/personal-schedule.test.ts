@@ -1,6 +1,6 @@
 import type { Period } from '@/shared/domain/local-dates'
 
-import { personalItem, summaryCards } from '../personal-schedule'
+import { itemsForYou, personalItem, summaryCards } from '../personal-schedule'
 import type { EventItem, ItemField, PeopleField, Schedule } from '../schemas'
 
 const LU = 5
@@ -185,5 +185,31 @@ describe('summaryCards', () => {
 
     expect([info.date, info.line.time]).toEqual([null, null])
     expect([room.date, room.line.time]).toEqual(['2026-11-20', '14:30'])
+  })
+})
+
+describe('itemsForYou', () => {
+  it('counts the items that reach the person, General info too, leaving out Drafts and Cancelled ones', () => {
+    const schedule: Schedule = {
+      generalInfo: [item(1, 'Contatos', null, null)],
+      timeline: [
+        {
+          date: '2026-11-20',
+          items: [
+            item(2, 'Voo VIX → MAO', '2026-11-20', '08:10'),
+            { ...item(3, 'Ensaio no hotel', '2026-11-20', '10:30'), state: 'DRAFT' },
+          ],
+        },
+        {
+          date: '2026-11-21',
+          items: [
+            { ...item(4, 'Rádio', '2026-11-21', '10:00'), state: 'CANCELLED' },
+            item(5, 'Show', '2026-11-21', '19:00'),
+          ],
+        },
+      ],
+    }
+
+    expect(itemsForYou(schedule)).toBe(3)
   })
 })

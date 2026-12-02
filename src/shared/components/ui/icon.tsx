@@ -54,6 +54,10 @@ const ICONS = {
     </>
   ),
   trash: <Path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
+  car: <Path d="M5 17h14M6 17l1.5-6h9L18 17M6 17v2.5M18 17v2.5M8 11l1-3h6l1 3" />,
+  flight: (
+    <Path d="M2.5 19.5h19M5.5 15.5 3 9.5l2-.5 3 3 4.5-1.5L9 3.5l2.5-.5 6 6.5 3.5-1c1-.3 2 .3 2 1.3s-.7 1.7-1.7 2L6.5 16z" />
+  ),
   profile: (
     <>
       <Circle cx={12} cy={8} r={4} />
