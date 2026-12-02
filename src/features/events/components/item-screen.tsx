@@ -1,10 +1,16 @@
-import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
-import { Badge, Button, ErrorState, Icon, ListSkeleton, Sheet } from '@/shared/components/ui'
+import {
+  Avatar,
+  Badge,
+  Button,
+  ErrorState,
+  Icon,
+  ListSkeleton,
+  Sheet,
+} from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
-import { initials } from '@/shared/domain/initials'
 import { dayHeading, dayLabel } from '@/shared/domain/local-dates'
 import { whatsappUrl } from '@/shared/domain/phone'
 import { timezoneCity } from '@/shared/domain/timezones'
@@ -85,12 +91,11 @@ function Item({
 }) {
   const theme = useTheme()
   const { colors } = theme
-  const router = useRouter()
   const [allOpen, setAllOpen] = useState(false)
   const tone = autoTone(event.id)
   const peopleFieldNames = item.fields.filter((f) => f.type === 'PEOPLE').map((f) => f.name)
   const illustration = illustrationOf(item.name, ...peopleFieldNames)
-  const yoursBadge = theme.badge(tone)
+  const yoursTint = theme.badge(tone)
   const cancelled = item.state === 'CANCELLED'
   const lastChange = lastChangeText(item, new Date())
   const phoneOf = (userId: number | null) =>
@@ -101,19 +106,7 @@ function Item({
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <EventCover
-          tone={tone}
-          height={146}
-          illustration={{ name: illustration, size: 200, right: -24, top: 0 }}
-        >
-          <Pressable
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel="Voltar"
-            style={styles.back}
-          >
-            <Icon name="back" color="#FFFFFF" size={20} strokeWidth={2} />
-          </Pressable>
+        <EventCover tone={tone} height={146} illustration={{ name: illustration, board: 'item' }}>
           <Text numberOfLines={1} style={[styles.eventName, { color: palette[tone][100] }]}>
             {event.name}
           </Text>
@@ -160,10 +153,10 @@ function Item({
 
           {peopleFields > 0 && (
             <View style={[styles.box, styles.yours, { backgroundColor: colors.surface }]}>
-              <View style={[styles.yoursIcon, { backgroundColor: yoursBadge.bg }]}>
+              <View style={[styles.yoursIcon, { backgroundColor: yoursTint.bg }]}>
                 <Icon
                   name={illustrationOf(...shown.yours, ...peopleFieldNames, item.name)}
-                  color={yoursBadge.text}
+                  color={yoursTint.text}
                   size={20}
                 />
               </View>
@@ -266,9 +259,7 @@ function PersonRow({ person, phone }: { person: ShownPerson; phone: string | nul
   const subtitle = person.outOfEvent ? 'fora do Event' : person.noteLabel ? null : person.note
   return (
     <View style={[styles.person, person.outOfEvent && styles.faded]}>
-      <View style={[styles.avatar, { backgroundColor: colors.divider }]}>
-        <Text style={[styles.initials, { color: colors.text }]}>{initials(person.name)}</Text>
-      </View>
+      <Avatar name={person.name} background={colors.divider} color={colors.text} />
       <View style={styles.personText}>
         <Text
           style={[
@@ -310,14 +301,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   padded: { padding: 20, paddingTop: 80 },
   scroll: { paddingBottom: 40 },
-  back: {
-    width: spacing.touchTarget,
-    height: spacing.touchTarget,
-    borderRadius: spacing.touchTarget / 2,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   eventName: { flexShrink: 1, fontFamily: fonts.sans400, fontSize: 13 },
   body: { marginTop: -70, paddingHorizontal: 16, gap: 12 },
   card: { borderRadius: 24, padding: 16, gap: 10 },
@@ -350,14 +333,6 @@ const styles = StyleSheet.create({
   fieldName: { fontFamily: fonts.sans700, fontSize: 12, letterSpacing: 0.5 },
   person: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: spacing.touchTarget },
   faded: { opacity: 0.55 },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  initials: { fontFamily: fonts.sans700, fontSize: 13 },
   personText: { flex: 1 },
   personName: { fontFamily: fonts.sans600, fontSize: 15 },
   you: { fontFamily: fonts.sans700, fontSize: 15 },

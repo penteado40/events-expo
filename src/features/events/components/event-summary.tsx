@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Badge, ErrorState, Icon, ListSkeleton } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { dayAndMonth, periodLabel, weekday } from '@/shared/domain/local-dates'
+import { groupNameIn } from '@/shared/domain/group-role'
 import { timezoneCity } from '@/shared/domain/timezones'
 import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
@@ -26,10 +27,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
   const theme = useTheme()
   const { colors } = theme
   const router = useRouter()
-  const groupName = useSession(
-    (state) =>
-      state.session?.user.memberships.find((m) => m.groupId === event.groupId)?.groupName ?? null,
-  )
+  const groupName = useSession((state) => groupNameIn(state.session?.user, event.groupId))
   const schedule = useSchedule(event.id)
   const tone = autoTone(event.id)
   const cards = schedule.data && summaryCards(schedule.data, event.period, viewerId)
@@ -41,16 +39,8 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
         <EventCover
           tone={tone}
           height={156}
-          illustration={{ name: illustrationOf(event.name), size: 230, right: -40, top: -10 }}
+          illustration={{ name: illustrationOf(event.name), board: 'summary' }}
         >
-          <Pressable
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel="Voltar"
-            style={styles.back}
-          >
-            <Icon name="back" color="#FFFFFF" size={20} strokeWidth={2} />
-          </Pressable>
           {groupName && (
             <Text numberOfLines={1} style={[styles.groupName, { color: palette[tone][100] }]}>
               {groupName}
@@ -211,14 +201,6 @@ function Card({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  back: {
-    width: spacing.touchTarget,
-    height: spacing.touchTarget,
-    borderRadius: spacing.touchTarget / 2,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   groupName: { flexShrink: 1, fontFamily: fonts.sans400, fontSize: 13 },
   body: { marginTop: -72, paddingHorizontal: 16, gap: 10 },
   card: { borderRadius: 24, padding: 16, gap: 12, marginBottom: 6 },

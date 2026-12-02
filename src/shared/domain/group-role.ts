@@ -27,6 +27,14 @@ export function roleIn(user: User, groupId: number): GroupRole {
   return user.memberships.find((m) => m.groupId === groupId)?.role ?? 'VIEWER'
 }
 
+/**
+ * A Group's name as the User's Membership has it, for a screen that shows it ("Vocal Livre" on
+ * the Event's cover); `null` without a User or a Membership there (the Super admin).
+ */
+export function groupNameIn(user: User | undefined, groupId: number): string | null {
+  return user?.memberships.find((m) => m.groupId === groupId)?.groupName ?? null
+}
+
 /** Owners and the Super admin write a Group's Events: they create them and edit them while not Cancelled. */
 export const writesEvents = (role: GroupRole) => role !== 'VIEWER'
 

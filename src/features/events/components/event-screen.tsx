@@ -48,14 +48,6 @@ export function EventScreen({ eventId }: { eventId: number }) {
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <ScrollView contentContainerStyle={[styles.scroll, can?.publishes && styles.scrollOverFoot]}>
         <EventCover tone={tone} height={146}>
-          <Pressable
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel="Voltar"
-            style={styles.back}
-          >
-            <Icon name="back" color="#FFFFFF" size={20} strokeWidth={2} />
-          </Pressable>
           {can?.editsEvent && (
             <Pressable
               onPress={() => router.push(`/events/${eventId}/edit`)}
@@ -326,14 +318,6 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 32,
     gap: 8,
-  },
-  back: {
-    width: spacing.touchTarget,
-    height: spacing.touchTarget,
-    borderRadius: spacing.touchTarget / 2,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   edit: {
     height: spacing.touchTarget,
