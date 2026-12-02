@@ -40,9 +40,9 @@ describe('joinPeopleAndTeams', () => {
     const { teams } = joinPeopleAndTeams([matias, jacque], [banda, cantores, tecnica])
 
     expect(teams).toEqual([
-      { id: 5, name: 'Banda', memberCount: 1 },
-      { id: 4, name: 'Cantores', memberCount: 1 },
-      { id: 6, name: 'Técnica', memberCount: 1 },
+      { id: 5, name: 'Banda', memberCount: 1, memberNames: ['Matias Costa'] },
+      { id: 4, name: 'Cantores', memberCount: 1, memberNames: ['Jacque Moreira'] },
+      { id: 6, name: 'Técnica', memberCount: 1, memberNames: ['Matias Costa'] },
     ])
   })
 
@@ -50,7 +50,7 @@ describe('joinPeopleAndTeams', () => {
     const stale: Team = { id: 5, name: 'Banda', memberIds: [3, 42] }
 
     expect(joinPeopleAndTeams([matias], [stale]).teams).toEqual([
-      { id: 5, name: 'Banda', memberCount: 1 },
+      { id: 5, name: 'Banda', memberCount: 1, memberNames: ['Matias Costa'] },
     ])
   })
 

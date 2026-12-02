@@ -7,6 +7,7 @@ import { mockBackend } from '@/shared/mock-backend'
 import { useSession, userSchema, type Session } from '@/shared/session'
 
 import { GroupHome } from '../components/group-home'
+import type { GroupNoteSource } from '../components/group-switcher'
 import { useGroupChoice } from '../group-choice-store'
 
 function demoSession(userId: number): Session {
@@ -14,11 +15,11 @@ function demoSession(userId: number): Session {
   return { id: `demo-${userId}`, user, live: false }
 }
 
-async function renderHome(onRefresh?: () => Promise<unknown>) {
+async function renderHome(onRefresh?: () => Promise<unknown>, withGroupNote?: GroupNoteSource) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <GroupHome onRefresh={onRefresh}>
+      <GroupHome onRefresh={onRefresh} withGroupNote={withGroupNote}>
         {({ group, switcher, refresh }) => (
           <>
             <Text>
@@ -60,6 +61,23 @@ describe('GroupHome', () => {
 
     expect(await screen.findByText('Início de Vocal Livre como VIEWER')).toBeOnTheScreen()
     expect(useGroupChoice.getState().chosenBy[5]).toBe(1)
+  })
+
+  it('tells beside each Group\'s role what lies ahead there: "Viewer · 4 Events próximos"', async () => {
+    useSession.setState({ session: demoSession(5) })
+    await renderHome(undefined, (group, render) =>
+      render(group.name === 'Vocal Livre' ? '4 Events próximos' : null),
+    )
+
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Coral Jovem Vitória, trocar de Group' }),
+    )
+
+    expect(screen.getByText('Viewer · 4 Events próximos')).toBeOnTheScreen()
+    expect(
+      screen.getByRole('button', { name: 'Vocal Livre, Viewer · 4 Events próximos' }),
+    ).toBeOnTheScreen()
+    expect(screen.getByRole('button', { name: 'Coral Jovem Vitória, Viewer' })).toBeOnTheScreen()
   })
 
   it('opens on the remembered Group', async () => {

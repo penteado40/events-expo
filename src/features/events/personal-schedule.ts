@@ -8,6 +8,8 @@ export type ShownPerson = {
   userId: number | null
   /** "Você" for the viewer. */
   name: string
+  /** Their own name, the viewer's too: the avatar shows its initials ("LA", never "VO"). */
+  avatarName: string
   isYou: boolean
   /** A loose name: someone with no login ("SEM LOGIN"), with no phone to call. */
   loose: boolean
@@ -74,6 +76,7 @@ function shownPeopleField(field: PeopleField, viewerId: number): ShownPeopleFiel
     return {
       userId: person.userId,
       name: isYou ? 'Você' : person.name,
+      avatarName: person.name,
       isYou,
       loose: person.userId === null,
       outOfEvent: person.outOfEvent,

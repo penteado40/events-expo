@@ -7,12 +7,14 @@ import { spacing, useTheme } from '@/shared/theme'
 
 import type { CurrentGroup } from '../current-group'
 import { useCurrentGroup } from '../hooks/use-current-group'
-import { GroupSwitcher } from './group-switcher'
+import { GroupSwitcher, type GroupNoteSource } from './group-switcher'
 import { NoGroup } from './no-group'
 
 type Props = {
   /** Also re-read when "Atualizar" looks for a Group again, e.g. the User's Membership. */
   onRefresh?: () => Promise<unknown>
+  /** Beside each Group's role in the "Seus Groups" sheet: what lies ahead there. */
+  withGroupNote?: GroupNoteSource
   /**
    * The Início of the current Group, with the header's Group pill to place and `refresh`, which
    * reloads the Groups (and `onRefresh`) for its pull-to-refresh.
@@ -29,7 +31,7 @@ type Props = {
  * in the "Seus Groups" sheet and remembered); "Você ainda não está em nenhum Group" when there is
  * none. Switching remounts the Início, so it loads the new Group from scratch.
  */
-export function GroupHome({ onRefresh, children }: Props) {
+export function GroupHome({ onRefresh, withGroupNote, children }: Props) {
   const { loading, error, group, options, choose, refetch } = useCurrentGroup()
   const [refreshing, setRefreshing] = useState(false)
   const reload = () => Promise.all([refetch(), onRefresh?.()])
@@ -43,7 +45,14 @@ export function GroupHome({ onRefresh, children }: Props) {
   }
 
   if (group) {
-    const switcher = <GroupSwitcher current={group} options={options} onChoose={choose} />
+    const switcher = (
+      <GroupSwitcher
+        current={group}
+        options={options}
+        onChoose={choose}
+        withGroupNote={withGroupNote}
+      />
+    )
     return (
       <View key={group.id} style={styles.screen}>
         {children({ group, switcher, refresh: reload })}

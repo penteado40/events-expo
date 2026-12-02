@@ -87,6 +87,20 @@ describe('Teams tab', () => {
     expect(mockRouter.push).not.toHaveBeenCalled()
   })
 
+  it('stacks the first two faces of each Team on its card, and how many more', async () => {
+    const team = await newTeam('Naipe', [3, 4, DEMO_VIEWER_ID])
+    signInDemo(DEMO_OWNER_ID)
+    await renderWithQuery(<GroupPeople group={vocalLivre('OWNER')} />)
+    await openTeamsTab()
+
+    const card = await screen.findByRole('button', { name: `${team.name}, 3 pessoas` })
+    // In alphabetical order: Jacque Moreira, Lu Andrade, Matias Costa.
+    expect(within(card).getByText('JM')).toBeOnTheScreen()
+    expect(within(card).getByText('LA')).toBeOnTheScreen()
+    expect(within(card).getByText('+1')).toBeOnTheScreen()
+    expect(within(card).queryByText('MC')).toBeNull()
+  })
+
   it('opens a Team from its card, for a Viewer too, who gets no "+ Team"', async () => {
     signInDemo(DEMO_VIEWER_ID)
     await renderWithQuery(<GroupPeople group={vocalLivre('VIEWER')} />)
