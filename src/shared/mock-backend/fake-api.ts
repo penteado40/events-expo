@@ -1,4 +1,4 @@
-import { ApiError } from '@/shared/lib/api-error'
+import { ApiError, validationError } from '@/shared/lib/api-error'
 
 import {
   createMockBackend,
@@ -174,11 +174,13 @@ export function createFakeApi({
       const fields = route.match(/^POST \/events\/(\d+)\/items\/(\d+)\/fields$/)
       if (fields) {
         const [eventId, itemId] = fields.slice(1).map(Number)
-        // As the events-api's CreateFieldDto: a strict body, with no Highlight (only its PATCH).
-        if ('highlight' in JSON.parse(String(init?.body ?? '{}'))) {
-          throw new ApiError('VALIDATION_ERROR', 'Dados inválidos.')
+        const body = fieldBody()
+        // The events-api's POST (CreateFieldDto, PROJ-200) takes no Highlight: only its PATCH does.
+        // Here, not in the backend: the mock repository adds a Field with its Highlight in one go.
+        if ('highlight' in body) {
+          throw validationError([{ path: 'highlight', message: 'Campo desconhecido.' }])
         }
-        const added = await backend.addField(identity, eventId, itemId, fieldBody())
+        const added = await backend.addField(identity, eventId, itemId, body)
         return json(201, { data: fieldToApi(added as unknown as MockField) })
       }
       const order = route.match(/^PUT \/events\/(\d+)\/items\/(\d+)\/fields\/order$/)

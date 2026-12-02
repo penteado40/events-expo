@@ -129,7 +129,7 @@ export function createHttpEventItemsRepository(http: HttpClient): EventItemsRepo
       http.post(`/events/${eventId}/items/${itemId}/cancel`, { schema: eventItemSchema }),
     uncancel: (eventId, itemId) =>
       http.post(`/events/${eventId}/items/${itemId}/uncancel`, { schema: eventItemSchema }),
-    // The POST takes no Highlight: a Field born in the Summary is put there by a PATCH after it.
+    // The POST takes no Highlight (PROJ-200): a Field born in the Summary gets it in a PATCH after.
     addField: async (eventId, itemId, input) => {
       const added = await http.post(`/events/${eventId}/items/${itemId}/fields`, {
         body: toApiField(input),
