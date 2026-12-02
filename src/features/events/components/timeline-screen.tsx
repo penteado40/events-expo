@@ -367,9 +367,11 @@ function ItemRow({
           style={[
             styles.track,
             general && styles.trackGeneral,
+            // Each row draws from its top (or its dot, when first) down across the gap below it
+            // (or to its dot, when last): the pieces only touch, so the line reads as one.
             {
-              backgroundColor: accent,
-              top: track.first ? '50%' : -TRACK_GAP,
+              backgroundColor: blend(accent, colors.bg, TRACK_STRENGTH),
+              top: track.first ? '50%' : 0,
               bottom: track.last ? '50%' : -TRACK_GAP,
             },
           ]}
@@ -609,6 +611,20 @@ function ItemContent({ fields }: { fields: ItemField[] }) {
 
 /** The space between the rows of a block, which the line crosses. */
 const TRACK_GAP = 10
+/** How much of the Event's tone the line carries over the screen's color (#C9B6F2 in purple). */
+const TRACK_STRENGTH = 0.45
+
+/** A solid color `amount` of the way from `base` to `color` (both `#RRGGBB`). */
+function blend(color: string, base: string, amount: number): string {
+  const channel = (hex: string, at: number) => parseInt(hex.slice(at, at + 2), 16)
+  return `#${[1, 3, 5]
+    .map((at) =>
+      Math.round(channel(base, at) + (channel(color, at) - channel(base, at)) * amount)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`
+}
 
 const styles = StyleSheet.create({
   content: { maxHeight: 280, borderRadius: 14 },
@@ -673,7 +689,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 67,
     width: 2,
-    opacity: 0.45,
   },
   trackGeneral: { left: 5 },
   dayHeadingRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
