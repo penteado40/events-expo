@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { Icon, Sheet } from '@/shared/components/ui'
@@ -8,14 +8,27 @@ import { fonts, palette, spacing, useTheme } from '@/shared/theme'
 
 import type { CurrentGroup } from '../current-group'
 
+/**
+ * Where a Group's note in the sheet comes from ("4 Events próximos"): given the Group, it renders
+ * `render` with the note, or with null while there is none (yet). Another feature supplies it.
+ */
+export type GroupNoteSource = (
+  group: CurrentGroup,
+  render: (note: string | null) => ReactNode,
+) => ReactNode
+
+const noNote: GroupNoteSource = (_group, render) => render(null)
+
 type Props = {
   current: CurrentGroup
   options: CurrentGroup[]
   onChoose: (groupId: number) => void
+  /** Beside each Group's role: what lies ahead there. */
+  withGroupNote?: GroupNoteSource
 }
 
 /** The Group pill of the header and its "Seus Groups" sheet (D-TrocarGroup). */
-export function GroupSwitcher({ current, options, onChoose }: Props) {
+export function GroupSwitcher({ current, options, onChoose, withGroupNote = noNote }: Props) {
   const { colors } = useTheme()
   const [open, setOpen] = useState(false)
 
@@ -34,43 +47,47 @@ export function GroupSwitcher({ current, options, onChoose }: Props) {
       </Pressable>
 
       <Sheet visible={open} title="Seus Groups" onClose={() => setOpen(false)}>
-        {options.map((group) => {
-          const selected = group.id === current.id
-          return (
-            <Pressable
-              key={group.id}
-              onPress={() => {
-                onChoose(group.id)
-                setOpen(false)
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`${group.name}, ${GROUP_ROLE_LABELS[group.role]}`}
-              accessibilityState={{ selected }}
-              style={[
-                styles.option,
-                selected
-                  ? { backgroundColor: colors.surfaceBrand, borderColor: colors.action }
-                  : { backgroundColor: colors.bg, borderColor: 'transparent' },
-              ]}
-            >
-              <View
-                style={[
-                  styles.mark,
-                  { backgroundColor: selected ? colors.action : palette.gray[500] },
-                ]}
-              >
-                <Text style={styles.markLabel}>{initials(group.name)}</Text>
-              </View>
-              <View style={styles.optionText}>
-                <Text style={[styles.optionName, { color: colors.text }]}>{group.name}</Text>
-                <Text style={[styles.optionRole, { color: colors.textMuted }]}>
-                  {GROUP_ROLE_LABELS[group.role]}
-                </Text>
-              </View>
-              {selected && <Icon name="check" color={colors.action} size={22} strokeWidth={2.4} />}
-            </Pressable>
-          )
-        })}
+        {options.map((group) => (
+          <Fragment key={group.id}>
+            {withGroupNote(group, (note) => {
+              const selected = group.id === current.id
+              const subtitle = [GROUP_ROLE_LABELS[group.role], note].filter(Boolean).join(' · ')
+              return (
+                <Pressable
+                  onPress={() => {
+                    onChoose(group.id)
+                    setOpen(false)
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${group.name}, ${subtitle}`}
+                  accessibilityState={{ selected }}
+                  style={[
+                    styles.option,
+                    selected
+                      ? { backgroundColor: colors.surfaceBrand, borderColor: colors.action }
+                      : { backgroundColor: colors.bg, borderColor: 'transparent' },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.mark,
+                      { backgroundColor: selected ? colors.action : palette.gray[500] },
+                    ]}
+                  >
+                    <Text style={styles.markLabel}>{initials(group.name)}</Text>
+                  </View>
+                  <View style={styles.optionText}>
+                    <Text style={[styles.optionName, { color: colors.text }]}>{group.name}</Text>
+                    <Text style={[styles.optionRole, { color: colors.textMuted }]}>{subtitle}</Text>
+                  </View>
+                  {selected && (
+                    <Icon name="check" color={colors.action} size={22} strokeWidth={2.4} />
+                  )}
+                </Pressable>
+              )
+            })}
+          </Fragment>
+        ))}
         <Text style={[styles.hint, { color: colors.textMuted }]}>
           Para entrar em outro Group, peça um convite à produção dele.
         </Text>

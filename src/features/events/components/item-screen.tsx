@@ -259,7 +259,7 @@ function PersonRow({ person, phone }: { person: ShownPerson; phone: string | nul
   const subtitle = person.outOfEvent ? 'fora do Event' : person.noteLabel ? null : person.note
   return (
     <View style={[styles.person, person.outOfEvent && styles.faded]}>
-      <Avatar name={person.name} background={colors.divider} color={colors.text} />
+      <Avatar name={person.avatarName} background={colors.divider} color={colors.text} />
       <View style={styles.personText}>
         <Text
           style={[

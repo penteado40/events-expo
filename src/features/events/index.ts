@@ -1,6 +1,7 @@
 export { EditEventScreen, NewEventScreen } from './components/event-form-screen'
 export { EventScreen } from './components/event-screen'
 export { EventsHome } from './components/events-home'
+export { GroupEventsNote } from './components/group-events-note'
 export { EditItemScreen, NewItemScreen } from './components/item-editor-screen'
 export { ItemScreen } from './components/item-screen'
 export { ParticipantsScreen } from './components/participants-screen'

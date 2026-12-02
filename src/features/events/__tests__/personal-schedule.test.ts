@@ -114,6 +114,13 @@ describe('personalItem', () => {
     ])
   })
 
+  it('names the viewer "Você" but keeps their own name for the avatar: "LA", not "VO"', () => {
+    const [car] = personalItem(translado, LU).fields
+    const you = car.kind === 'PEOPLE' ? car.people.find((p) => p.isYou) : undefined
+
+    expect(you).toEqual(expect.objectContaining({ name: 'Você', avatarName: 'Lu Andrade' }))
+  })
+
   it('shows every note of a Field whose notes are for everyone in the item', () => {
     const [room] = personalItem(checkIn, LU).others
 
