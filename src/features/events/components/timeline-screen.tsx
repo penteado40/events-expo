@@ -524,7 +524,8 @@ function ItemActions({
       {can.edit && (
         <Button
           label="Editar"
-          variant="secondary"
+          variant="row"
+          icon={<Icon name="edit" size={20} color={colors.link} />}
           onPress={() => {
             onClose()
             router.push(`/events/${event.id}/items/${line.id}/edit`)
@@ -537,7 +538,8 @@ function ItemActions({
       {can.cancel && (
         <Button
           label="Cancelar item"
-          variant="danger"
+          variant="rowDanger"
+          icon={(color) => <Icon name="block" size={20} color={color} />}
           loading={pending('cancel')}
           onPress={() => moveTo('cancel')}
         />
@@ -549,7 +551,14 @@ function ItemActions({
           onPress={() => moveTo('uncancel')}
         />
       )}
-      {can.delete && <Button label="Apagar" variant="danger" onPress={() => setConfirming(true)} />}
+      {can.delete && (
+        <Button
+          label="Apagar"
+          variant="rowDanger"
+          icon={(color) => <Icon name="trash" size={20} color={color} />}
+          onPress={() => setConfirming(true)}
+        />
+      )}
       <Text style={[textStyles.caption, { color: colors.textMuted }]}>
         {line.state === 'DRAFT'
           ? 'Em rascunho, só os Owners veem o item até publicar.'

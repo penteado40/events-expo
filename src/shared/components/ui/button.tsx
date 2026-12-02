@@ -6,8 +6,9 @@ import { fonts, palette, spacing, useTheme } from '@/shared/theme'
 /**
  * Media kit, Botões: `primary` (blue, the screen's one action), `secondary` (outlined), `dark`
  * (Apple's), `link` (text only, like "Esqueci a senha"), `danger` (outlined in red, like "Sair").
+ * `row` and `rowDanger` are the left-aligned lines of a sheet's actions (D-AcoesItem), no outline.
  */
-type Variant = 'primary' | 'secondary' | 'dark' | 'link' | 'danger'
+type Variant = 'primary' | 'secondary' | 'dark' | 'link' | 'danger' | 'row' | 'rowDanger'
 
 type Props = {
   label: string
@@ -16,8 +17,8 @@ type Props = {
   /** Shows a spinner and ignores presses. */
   loading?: boolean
   disabled?: boolean
-  /** Drawn before the label, e.g. a brand mark. */
-  icon?: ReactNode
+  /** Drawn before the label, e.g. a brand mark; a function gets the label's color. */
+  icon?: ReactNode | ((color: string) => ReactNode)
   style?: ViewStyle
 }
 
@@ -38,7 +39,10 @@ export function Button({
     dark: { bg: palette.gray[900], text: '#FFFFFF', border: 'transparent' },
     link: { bg: 'transparent', text: colors.link, border: 'transparent' },
     danger: { bg: colors.surface, text: badge('red').text, border: badge('red').bg },
+    row: { bg: 'transparent', text: colors.text, border: 'transparent' },
+    rowDanger: { bg: 'transparent', text: badge('red').text, border: 'transparent' },
   }[variant]
+  const isRow = variant === 'row' || variant === 'rowDanger'
   const off = disabled && !loading && variant !== 'link'
 
   return (
@@ -49,7 +53,7 @@ export function Button({
       accessibilityLabel={label}
       accessibilityState={{ disabled: inactive, busy: loading }}
       style={({ pressed }) => [
-        variant === 'link' ? styles.link : styles.button,
+        variant === 'link' ? styles.link : isRow ? styles.row : styles.button,
         {
           backgroundColor: off ? colors.divider : look.bg,
           borderColor: look.border,
@@ -62,7 +66,7 @@ export function Button({
         <ActivityIndicator color={look.text} />
       ) : (
         <>
-          {icon}
+          {typeof icon === 'function' ? icon(look.text) : icon}
           <Text
             style={[
               styles.label,
@@ -94,6 +98,14 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
+  },
+  row: {
+    height: 52,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   label: { fontFamily: fonts.sans600, fontSize: 16 },
   linkLabel: { fontSize: 15 },
