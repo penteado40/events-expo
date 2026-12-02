@@ -117,8 +117,9 @@ const MESSAGES = {
   fieldRefused: 'Confira o nome e o valor do Field.',
   notAParticipant:
     'Alguém deste Field não vai mais ao Event. Abra o item de novo para ver quem e tire a pessoa.',
+  audienceNobody: 'Escolha quem vê, ou marque Todos.',
   audienceNotAParticipant:
-    'Alguém escolhido em Quem vê não vai mais ao Event. Abra Quem vê e confira.',
+    'Alguém escolhido em Quem vê não vai mais ao Event. Tire a pessoa marcada e salve de novo.',
   saveFailed: 'Não foi possível salvar. Tente de novo.',
 }
 
@@ -351,7 +352,7 @@ export function setAudienceKind(
 
 /**
  * "Copiar de um Team": adds who of it goes to the chosen list, each once, choosing the list from
- * "Todos". The Team is never kept, only its people; taking someone out is done one by one.
+ * "Todos". The Team is never kept, only its people.
  */
 export function copyTeam(
   audience: AudienceDraft,
@@ -362,6 +363,29 @@ export function copyTeam(
     kind: 'SELECTED',
     userIds: uniqueAscending([...audience.userIds, ...teamParticipants(team, participantIds)]),
   }
+}
+
+/**
+ * A Team chip of "Quem vê" pressed: from "Todos", a list of just the Team's people who go; on a
+ * list, the Team copied in. It never takes anyone out: the list keeps no Team, so whoever came
+ * from it may also have been chosen avulso or by another Team (PROJ-272).
+ */
+export function copyTeamChip(
+  audience: AudienceDraft,
+  team: Team,
+  participantIds: readonly number[],
+): AudienceDraft {
+  const from = audience.kind === 'ALL' ? { kind: 'SELECTED' as const, userIds: [] } : audience
+  return copyTeam(from, team, participantIds)
+}
+
+/**
+ * Who of a chosen list no longer goes to the Event (left it while the item was being edited):
+ * the API refuses them, so "Quem vê" marks them to be taken out. Nobody for "Todos".
+ */
+export function audienceGone(audience: AudienceDraft, participantIds: readonly number[]): number[] {
+  if (audience.kind === 'ALL') return []
+  return audience.userIds.filter((id) => !participantIds.includes(id))
 }
 
 /** One Participant ("avulso") in or out of the chosen list. */
@@ -547,6 +571,9 @@ export function itemDraftInput(
   for (const field of draft.fields) {
     const message = fieldError(field)
     if (message) errors[fieldErrorKey(field.key)] = message
+  }
+  if (draft.audience.kind === 'SELECTED' && draft.audience.userIds.length === 0) {
+    errors.audience = MESSAGES.audienceNobody
   }
 
   if (Object.keys(errors).length > 0) return { errors, input: null }
