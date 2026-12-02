@@ -2,19 +2,18 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { Icon } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
-import { initials } from '@/shared/domain/initials'
+import { firstName, initials } from '@/shared/domain/initials'
 import { plural } from '@/shared/domain/plural'
-import { fonts, palette, useTheme } from '@/shared/theme'
+import { fonts, useTheme } from '@/shared/theme'
 
 import type { Team } from '../api'
 import {
   audienceReach,
-  copyTeam,
   setAudienceKind,
   teamCopied,
   teamParticipants,
   togglePerson,
-  uncopyTeam,
+  toggleTeam,
   type AudienceDraft,
   type FieldDraft,
   type PersonChoice,
@@ -53,6 +52,7 @@ export function AudienceChips({
   const going = participants.map((p) => p.userId)
   const reach = audienceReach(audience, fields, going)
   const everyone = audience.kind === 'ALL'
+  const todos = theme.teamChip('blue')
   const withPeople = teams.filter((team) => teamParticipants(team, going).length > 0)
   const chosen = everyone
     ? []
@@ -73,8 +73,8 @@ export function AudienceChips({
           accessibilityLabel={`${AUDIENCE_KIND_LABELS.ALL}, ${plural(going.length, 'pessoa', 'pessoas')}`}
           caption={String(going.length)}
           pressed={everyone}
-          circle={everyone ? colors.action : palette.blue[100]}
-          ink={everyone ? colors.onAction : palette.blue[700]}
+          circle={everyone ? colors.action : todos.bg}
+          ink={everyone ? colors.onAction : todos.text}
           onPress={() => onChange(setAudienceKind(audience, 'ALL'))}
         />
         {withPeople.map((team) => {
@@ -84,23 +84,14 @@ export function AudienceChips({
             <Chip
               key={team.id}
               label={initials(team.name)}
+              checkWhenPressed
               accessibilityLabel={team.name}
               caption={team.name}
               pressed={copied}
               circle={copied ? chip.text : chip.bg}
               ink={copied ? colors.surface : chip.text}
               captionInk={copied ? chip.text : undefined}
-              onPress={() =>
-                onChange(
-                  copied
-                    ? uncopyTeam(audience, team, going)
-                    : copyTeam(
-                        everyone ? { kind: 'SELECTED', userIds: [] } : audience,
-                        team,
-                        going,
-                      ),
-                )
-              }
+              onPress={() => onChange(toggleTeam(audience, team, going))}
             />
           )
         })}
@@ -117,7 +108,7 @@ export function AudienceChips({
             style={[styles.person, { backgroundColor: colors.divider }]}
           >
             <Text style={[styles.personLabel, { color: colors.text }]}>
-              {`${person.name.split(' ')[0]} ×`}
+              {`${firstName(person.name)} ×`}
             </Text>
           </Pressable>
         ))}
@@ -149,6 +140,7 @@ function Chip({
   circle,
   ink,
   captionInk,
+  checkWhenPressed = false,
   onPress,
 }: {
   label: string
@@ -158,6 +150,8 @@ function Chip({
   circle: string
   ink: string
   captionInk?: string
+  /** A Team's chip shows a check instead of its initials while pressed. */
+  checkWhenPressed?: boolean
   onPress: () => void
 }) {
   const { colors } = useTheme()
@@ -170,7 +164,7 @@ function Chip({
       style={styles.chip}
     >
       <View style={[styles.circle, { backgroundColor: circle }]}>
-        {pressed && label !== 'Todos' ? (
+        {pressed && checkWhenPressed ? (
           <Icon name="check" color={ink} size={22} strokeWidth={2.4} />
         ) : (
           <Text style={[styles.circleLabel, { color: ink }]}>{label}</Text>

@@ -24,6 +24,7 @@ import {
   togglePerson,
   copyTeam,
   uncopyTeam,
+  toggleTeam,
   audienceReach,
   type AudienceDraft,
   type ItemDraft,
@@ -624,6 +625,12 @@ describe('the Audience ("Quem vê")', () => {
   it('un-copies a Team, taking out who of it goes and keeping everyone else', () => {
     expect(uncopyTeam(selected([3, 4, 5]), cantores, going)).toEqual(selected([3]))
     expect(uncopyTeam(selected([4, 5]), cantores, going)).toEqual(selected([]))
+  })
+
+  it('toggles a Team chip: from "Todos" to just the Team, copied again taken out', () => {
+    expect(toggleTeam({ kind: 'ALL', userIds: [3] }, cantores, going)).toEqual(selected([4, 5]))
+    expect(toggleTeam(selected([3]), cantores, going)).toEqual(selected([3, 4, 5]))
+    expect(toggleTeam(selected([3, 4, 5]), cantores, going)).toEqual(selected([3]))
   })
 
   it('never takes a Team with no one going as copied', () => {

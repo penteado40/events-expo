@@ -211,10 +211,10 @@ type ItemEditorViewProps<Input> = {
 }
 
 /**
- * The fields of D-Editar: the name on the cover in the Event's color, then when (the day and the
- * local time, both optional, the time only with a day) and where (name, address and the place's
- * own timezone, or the Event's), then the text Fields (PROJ-223) and the Fields of people
- * (PROJ-225), and "Quem vê", the Audience (PROJ-233). An item in Draft is saved as it is or
+ * The fields of D-Editar: on the cover in the Event's color, the name and when (the day and the
+ * local time, both optional, the time only with a day); below, "Quem vê", the Audience in chips
+ * (PROJ-233, PROJ-272), where (name, address and the place's own timezone, or the Event's), and
+ * the text Fields (PROJ-223) and the Fields of people (PROJ-225). An item in Draft is saved as it is or
  * published with what changed (PROJ-226). An item already written ends with who changed it last
  * and when, "Alterado por Bruno Reis há 2 h" (PROJ-234).
  */

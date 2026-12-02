@@ -352,7 +352,7 @@ export function setAudienceKind(
 
 /**
  * "Copiar de um Team": adds who of it goes to the chosen list, each once, choosing the list from
- * "Todos". The Team is never kept, only its people; taking someone out is done one by one.
+ * "Todos". The Team is never kept, only its people.
  */
 export function copyTeam(
   audience: AudienceDraft,
@@ -376,6 +376,22 @@ export function uncopyTeam(
 ): AudienceDraft {
   const people = teamParticipants(team, participantIds)
   return { kind: 'SELECTED', userIds: audience.userIds.filter((id) => !people.includes(id)) }
+}
+
+/**
+ * A Team chip of "Quem vê" pressed: from "Todos", a list of just the Team's people who go; on a
+ * list, the Team copied in, or taken out when it is copied whole already.
+ */
+export function toggleTeam(
+  audience: AudienceDraft,
+  team: Team,
+  participantIds: readonly number[],
+): AudienceDraft {
+  if (audience.kind === 'ALL')
+    return copyTeam({ kind: 'SELECTED', userIds: [] }, team, participantIds)
+  return teamCopied(audience, team, participantIds)
+    ? uncopyTeam(audience, team, participantIds)
+    : copyTeam(audience, team, participantIds)
 }
 
 /** One Participant ("avulso") in or out of the chosen list. */

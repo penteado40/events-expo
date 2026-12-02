@@ -3,17 +3,19 @@ import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-na
 
 import { fonts, palette, useTheme } from '@/shared/theme'
 
+/**
+ * `cover`: on an Event's colored cover, as "Dia" and "Hora" of D-Editar, a translucent box with
+ * white text.
+ */
+export type TextFieldVariant = 'surface' | 'cover'
+
 type Props = Omit<TextInputProps, 'style' | 'placeholderTextColor'> & {
   label: string
   /** What is wrong with the value: the box turns red and says it below. */
   error?: string | null
   /** A control at the right of the box, like the calendar of a date. */
   accessory?: ReactNode
-  /**
-   * `cover`: on an Event's colored cover, as "Dia" and "Hora" of D-Editar, a translucent box with
-   * white text.
-   */
-  variant?: 'surface' | 'cover'
+  variant?: TextFieldVariant
 }
 
 /** Media kit, Campos: the label inside the box, both blue while focused, red with an error. */

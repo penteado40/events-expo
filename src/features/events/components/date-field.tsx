@@ -2,7 +2,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { useState } from 'react'
 import { Platform, Pressable, StyleSheet, useColorScheme } from 'react-native'
 
-import { Button, Icon, Sheet, TextField } from '@/shared/components/ui'
+import { Button, Icon, Sheet, TextField, type TextFieldVariant } from '@/shared/components/ui'
 import {
   dateFromTyping,
   deviceDateOf,
@@ -21,7 +21,8 @@ type Props = {
   error?: string | null
   /** Where the calendar opens when the field holds no date yet (e.g. the start, for the end). */
   opensOn?: LocalDate | null
-  variant?: 'surface' | 'cover'
+  /** `cover`: on an Event's cover, translucent with white text. */
+  variant?: TextFieldVariant
 }
 
 /**
