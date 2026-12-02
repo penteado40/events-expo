@@ -209,7 +209,10 @@ export function createDataset() {
         ),
       ],
     ),
-    item(5, 'Show', ['2026-11-21', '19:00'], teatro),
+    item(5, 'Show', ['2026-11-21', '19:00'], teatro, [
+      textField(8, 'Figurino', 'azul', true),
+      textField(9, 'Chegada', '18:00', true),
+    ]),
     item(6, 'Passagem de som', ['2026-11-21', '16:00'], teatro, [
       textField(1, 'Obs', 'Despachar o som às 14h'),
       textField(2, 'Contato', 'Técnico do teatro: (92) 98888-0000', true),

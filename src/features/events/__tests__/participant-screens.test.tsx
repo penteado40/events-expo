@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react-native'
+import { fireEvent, render, screen, within } from '@testing-library/react-native'
 import { Linking } from 'react-native'
 
 import { mockBackend } from '@/shared/mock-backend'
@@ -87,6 +87,29 @@ describe('the Timeline, for a Participant', () => {
     expect(screen.getByText('FORA DO PERÍODO')).toBeOnTheScreen()
     expect(screen.getByText('Seu carro: Carro 1 - EC')).toBeOnTheScreen()
     expect(screen.queryByRole('button', { name: '+ Item' })).toBeNull()
+  })
+
+  it('marks the selected day chip and moves it when another day is chosen', async () => {
+    await renderAs(LU, <TimelineScreen eventId={MANAUS} />)
+
+    const first = await screen.findByRole('button', { name: 'Ir para Qui 19' })
+    expect(first).toBeSelected()
+    const other = screen.getByRole('button', { name: 'Ir para Sáb 21' })
+    expect(other).not.toBeSelected()
+
+    await fireEvent.press(other)
+
+    expect(screen.getByRole('button', { name: 'Ir para Sáb 21' })).toBeSelected()
+    expect(screen.getByRole('button', { name: 'Ir para Qui 19' })).not.toBeSelected()
+  })
+
+  it('draws the dashed line through the dots of a day, from one item to the next', async () => {
+    await renderAs(LU, <TimelineScreen eventId={MANAUS} />)
+
+    const row = await screen.findByRole('button', { name: /Translado de volta/ })
+    expect(
+      within(row).getAllByTestId('timeline-track', { includeHiddenElements: true }),
+    ).toHaveLength(1)
   })
 
   it('opens the item itself, not its actions', async () => {
