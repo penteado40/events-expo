@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 
-import { Button, Sheet } from '@/shared/components/ui'
+import { Avatar, Button, Sheet } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
-import { initials } from '@/shared/domain/initials'
 import { fonts, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import type { Team } from '../api'
@@ -128,11 +127,7 @@ function AudienceChoice({ itemName, audience, fields, participants, teams, onApp
                     onPress={() => setChoice((c) => togglePerson(c, person.userId))}
                     style={styles.person}
                   >
-                    <View style={[styles.avatar, { backgroundColor: chip.bg }]}>
-                      <Text style={[styles.initials, { color: chip.text }]}>
-                        {initials(person.name)}
-                      </Text>
-                    </View>
+                    <Avatar name={person.name} size={32} background={chip.bg} color={chip.text} />
                     <Text style={[styles.name, { color: colors.text }]}>{person.name}</Text>
                   </CheckRow>
                 )
@@ -169,14 +164,6 @@ const styles = StyleSheet.create({
   teams: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   people: { borderRadius: 18, paddingHorizontal: 14 },
   person: { minHeight: spacing.touchTarget + 6, gap: 10 },
-  avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  initials: { fontFamily: fonts.sans700, fontSize: 11 },
   name: { flex: 1, fontFamily: fonts.sans400, fontSize: 15 },
   footer: { gap: 6 },
   reach: { fontFamily: fonts.sans700, fontSize: 15, textAlign: 'center' },

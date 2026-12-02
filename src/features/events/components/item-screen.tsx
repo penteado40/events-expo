@@ -1,11 +1,16 @@
-import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { Badge, Button, ErrorState, Icon, ListSkeleton, Sheet } from '@/shared/components/ui'
+import {
+  Avatar,
+  Badge,
+  Button,
+  ErrorState,
+  Icon,
+  ListSkeleton,
+  Sheet,
+} from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
-import { initials } from '@/shared/domain/initials'
 import { dayHeading, dayLabel } from '@/shared/domain/local-dates'
 import { whatsappUrl } from '@/shared/domain/phone'
 import { timezoneCity } from '@/shared/domain/timezones'
@@ -16,6 +21,7 @@ import type { Event, EventItem, Participant } from '../api'
 import { useEvent } from '../hooks/use-event'
 import { participantsAvailable, useParticipants } from '../hooks/use-participants'
 import { useSchedule } from '../hooks/use-schedule'
+import { illustrationOf } from '../illustration'
 import { lastChangeText } from '../item-state'
 import {
   personalItem,
@@ -24,9 +30,11 @@ import {
   type PersonalItem,
 } from '../personal-schedule'
 import { scheduleItems } from '../schedule-lines'
+import { EventCover } from './event-cover'
 
 /**
- * An Event item as whoever it reaches reads it (D-Item, stories 38–40, 43–45): the name, the day,
+ * An Event item as whoever it reaches reads it (D-Item, stories 38–40, 43–45): the cover with the
+ * Event's name and the item's illustration (`illustrationOf`); the name, the day,
  * the local time and its zone; then every Field in the production's order, a Field of people only
  * the viewer's own, the others behind "Ver todos" (the other cars); each person with the Personal
  * note the viewer may see ("Sua nota · só você e a produção"), a loose name marked "SEM LOGIN",
@@ -83,11 +91,11 @@ function Item({
 }) {
   const theme = useTheme()
   const { colors } = theme
-  const router = useRouter()
-  const insets = useSafeAreaInsets()
   const [allOpen, setAllOpen] = useState(false)
   const tone = autoTone(event.id)
-  const [from, to] = theme.cover(tone)
+  const peopleFieldNames = item.fields.filter((f) => f.type === 'PEOPLE').map((f) => f.name)
+  const illustration = illustrationOf(item.name, ...peopleFieldNames)
+  const yoursTint = theme.badge(tone)
   const cancelled = item.state === 'CANCELLED'
   const lastChange = lastChangeText(item, new Date())
   const phoneOf = (userId: number | null) =>
@@ -98,29 +106,11 @@ function Item({
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <View
-          style={[
-            styles.cover,
-            {
-              height: insets.top + 140,
-              backgroundImage: `linear-gradient(135deg, ${from}, ${to})`,
-            },
-          ]}
-        >
-          <View style={[styles.coverBar, { top: insets.top + 8 }]}>
-            <Pressable
-              onPress={() => router.back()}
-              accessibilityRole="button"
-              accessibilityLabel="Voltar"
-              style={styles.back}
-            >
-              <Icon name="back" color="#FFFFFF" size={20} strokeWidth={2} />
-            </Pressable>
-            <Text numberOfLines={1} style={[styles.eventName, { color: palette[tone][50] }]}>
-              {event.name}
-            </Text>
-          </View>
-        </View>
+        <EventCover tone={tone} height={146} illustration={{ name: illustration, board: 'item' }}>
+          <Text numberOfLines={1} style={[styles.eventName, { color: palette[tone][100] }]}>
+            {event.name}
+          </Text>
+        </EventCover>
 
         <View style={styles.body}>
           <View
@@ -163,6 +153,13 @@ function Item({
 
           {peopleFields > 0 && (
             <View style={[styles.box, styles.yours, { backgroundColor: colors.surface }]}>
+              <View style={[styles.yoursIcon, { backgroundColor: yoursTint.bg }]}>
+                <Icon
+                  name={illustrationOf(...shown.yours, ...peopleFieldNames, item.name)}
+                  color={yoursTint.text}
+                  size={20}
+                />
+              </View>
               <View style={styles.yoursText}>
                 <Text style={[styles.strong, { color: colors.text }]}>
                   {shown.yours.length > 0 ? shown.yours.join(' · ') : 'Você não está em nenhum'}
@@ -262,9 +259,7 @@ function PersonRow({ person, phone }: { person: ShownPerson; phone: string | nul
   const subtitle = person.outOfEvent ? 'fora do Event' : person.noteLabel ? null : person.note
   return (
     <View style={[styles.person, person.outOfEvent && styles.faded]}>
-      <View style={[styles.avatar, { backgroundColor: colors.divider }]}>
-        <Text style={[styles.initials, { color: colors.text }]}>{initials(person.name)}</Text>
-      </View>
+      <Avatar name={person.name} background={colors.divider} color={colors.text} />
       <View style={styles.personText}>
         <Text
           style={[
@@ -306,24 +301,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   padded: { padding: 20, paddingTop: 80 },
   scroll: { paddingBottom: 40 },
-  cover: { borderBottomLeftRadius: 32, borderBottomRightRadius: 32, overflow: 'hidden' },
-  coverBar: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  back: {
-    width: spacing.touchTarget,
-    height: spacing.touchTarget,
-    borderRadius: spacing.touchTarget / 2,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   eventName: { flexShrink: 1, fontFamily: fonts.sans400, fontSize: 13 },
   body: { marginTop: -70, paddingHorizontal: 16, gap: 12 },
   card: { borderRadius: 24, padding: 16, gap: 10 },
@@ -335,6 +312,13 @@ const styles = StyleSheet.create({
   whenValue: { fontFamily: fonts.sans700, fontSize: 15 },
   box: { borderRadius: 18, paddingVertical: 12, paddingHorizontal: 14, gap: 2 },
   yours: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  yoursIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   yoursText: { flex: 1 },
   strong: { fontFamily: fonts.sans600, fontSize: 15 },
   seeAll: {
@@ -349,14 +333,6 @@ const styles = StyleSheet.create({
   fieldName: { fontFamily: fonts.sans700, fontSize: 12, letterSpacing: 0.5 },
   person: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: spacing.touchTarget },
   faded: { opacity: 0.55 },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  initials: { fontFamily: fonts.sans700, fontSize: 13 },
   personText: { flex: 1 },
   personName: { fontFamily: fonts.sans600, fontSize: 15 },
   you: { fontFamily: fonts.sans700, fontSize: 15 },

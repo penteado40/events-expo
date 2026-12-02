@@ -1,10 +1,21 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
-import { Badge } from '@/shared/components/ui'
+import { Avatar, Badge } from '@/shared/components/ui'
+import { autoTone } from '@/shared/domain/auto-tone'
 import { longDate, periodLabel } from '@/shared/domain/local-dates'
+import { plural } from '@/shared/domain/plural'
+import { useSession } from '@/shared/session'
 import { fonts, palette, textStyles, useTheme, type Tone } from '@/shared/theme'
 
 import type { HomeBadge, HomeLine } from '../home-lines'
+import { participantsAvailable, useParticipants } from '../hooks/use-participants'
+import { useSchedule } from '../hooks/use-schedule'
+import { illustrationOf } from '../illustration'
+import { itemsForYou } from '../personal-schedule'
+import { CoverIllustration } from './event-cover'
+
+/** The featured card's foot shows this many faces before "N vão". */
+const FACES = 2
 
 const BADGES: Record<Exclude<HomeBadge, null>, { label: string; tone: Tone }> = {
   cancelled: { label: 'CANCELADO', tone: 'red' },
@@ -97,11 +108,25 @@ function Row({ line }: { line: HomeLine }) {
   )
 }
 
+/**
+ * The featured card (D-Início): the cover with the badge, the name and the Event's illustration;
+ * under it the place, the days and how many items reach the person ("9 itens para você"), and on
+ * the right the first faces of who goes and "N vão".
+ */
 function Cover({ line }: { line: HomeLine }) {
   const theme = useTheme()
   const { colors } = theme
   const { tone, badge, event, days } = line
   const [from, to] = theme.cover(tone)
+  const schedule = useSchedule(event.id)
+  const participants = useParticipants(event.id, { enabled: participantsAvailable() })
+  const viewerId = useSession((state) => state.session?.user.id)
+  const forYou = schedule.data && viewerId ? itemsForYou(schedule.data, viewerId) : 0
+  const details = [
+    days > 1 ? `${days} dias` : longDate(event.period.startDate),
+    forYou > 0 && plural(forYou, 'item para você', 'itens para você'),
+  ]
+  const goers = participants.data
 
   return (
     <View
@@ -114,6 +139,7 @@ function Cover({ line }: { line: HomeLine }) {
       ]}
     >
       <View style={[styles.cover, { backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }]}>
+        <CoverIllustration name={illustrationOf(event.name)} board="featured" />
         {badge && (
           <View style={styles.coverBadge}>
             <Badge {...BADGES[badge]} />
@@ -124,10 +150,30 @@ function Cover({ line }: { line: HomeLine }) {
         </Text>
       </View>
       <View style={styles.cardBody}>
-        <Text style={[styles.cardPlace, { color: theme.badge(tone).text }]}>{event.place}</Text>
-        <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
-          {days > 1 ? `${days} dias` : longDate(event.period.startDate)}
-        </Text>
+        <View style={styles.cardText}>
+          <Text style={[styles.cardPlace, { color: theme.badge(tone).text }]}>{event.place}</Text>
+          <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
+            {details.filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+        {goers && goers.length > 0 && (
+          <View style={styles.going}>
+            {goers.slice(0, FACES).map((person, i) => (
+              <View key={person.userId} style={i > 0 && styles.faceOverlap}>
+                <Avatar
+                  name={person.name}
+                  size={26}
+                  background={palette[autoTone(person.userId)][100]}
+                  color={palette.gray[900]}
+                  outline={colors.surface}
+                />
+              </View>
+            ))}
+            <Text style={[styles.cardMeta, styles.goingCount, { color: colors.textMuted }]}>
+              {`${goers.length} vão`}
+            </Text>
+          </View>
+        )}
       </View>
     </View>
   )
@@ -156,7 +202,17 @@ const styles = StyleSheet.create({
   cover: { height: 118, padding: 12, justifyContent: 'space-between' },
   coverBadge: { flexDirection: 'row' },
   coverName: { fontFamily: fonts.sans700, fontSize: 22, lineHeight: 26, color: '#FFFFFF' },
-  cardBody: { paddingVertical: 12, paddingHorizontal: 14, gap: 2 },
+  cardBody: {
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cardText: { flex: 1, gap: 2 },
+  going: { flexDirection: 'row', alignItems: 'center' },
+  faceOverlap: { marginLeft: -8 },
+  goingCount: { marginLeft: 6 },
   cardPlace: { fontFamily: fonts.sans600, fontSize: 14 },
   cardMeta: { fontFamily: fonts.sans400, fontSize: 12 },
 })

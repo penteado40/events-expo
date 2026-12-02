@@ -1,6 +1,6 @@
 import type { Period } from '@/shared/domain/local-dates'
 
-import { personalItem, summaryCards } from '../personal-schedule'
+import { itemsForYou, personalItem, summaryCards } from '../personal-schedule'
 import type { EventItem, ItemField, PeopleField, Schedule } from '../schemas'
 
 const LU = 5
@@ -185,5 +185,61 @@ describe('summaryCards', () => {
 
     expect([info.date, info.line.time]).toEqual([null, null])
     expect([room.date, room.line.time]).toEqual(['2026-11-20', '14:30'])
+  })
+})
+
+describe('itemsForYou', () => {
+  it('counts the items that reach the person, General info too, leaving out Drafts and Cancelled ones', () => {
+    const schedule: Schedule = {
+      generalInfo: [item(1, 'Contatos', null, null)],
+      timeline: [
+        {
+          date: '2026-11-20',
+          items: [
+            item(2, 'Voo VIX → MAO', '2026-11-20', '08:10'),
+            { ...item(3, 'Ensaio no hotel', '2026-11-20', '10:30'), state: 'DRAFT' },
+          ],
+        },
+        {
+          date: '2026-11-21',
+          items: [
+            { ...item(4, 'Rádio', '2026-11-21', '10:00'), state: 'CANCELLED' },
+            item(5, 'Show', '2026-11-21', '19:00'),
+          ],
+        },
+      ],
+    }
+
+    expect(itemsForYou(schedule, LU)).toBe(3)
+  })
+
+  it("counts for an Owner, who gets the whole schedule, only what reaches them: everyone's, chosen for them, or in a Field of people with them", () => {
+    const schedule: Schedule = {
+      generalInfo: [],
+      timeline: [
+        {
+          date: '2026-11-22',
+          items: [
+            item(1, 'Check-out', '2026-11-22', '11:00'),
+            {
+              ...item(2, 'Rádio', '2026-11-22', '10:00'),
+              audience: { kind: 'SELECTED', userIds: [BRUNO] },
+            },
+            {
+              ...item(3, 'Técnica', '2026-11-22', '08:00'),
+              audience: { kind: 'SELECTED', userIds: [MATIAS] },
+            },
+            {
+              ...item(4, 'Translado de volta', '2026-11-22', '00:40', [
+                people(5, 'Carro 1 - EC', [person(BRUNO, 'Bruno Reis')]),
+              ]),
+              audience: { kind: 'SELECTED', userIds: [] },
+            },
+          ],
+        },
+      ],
+    }
+
+    expect(itemsForYou(schedule, BRUNO)).toBe(3)
   })
 })

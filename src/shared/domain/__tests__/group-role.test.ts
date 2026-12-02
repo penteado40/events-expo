@@ -3,6 +3,7 @@ import type { User } from '@/shared/session'
 import {
   canCreateEvent,
   canEditEvent,
+  groupNameIn,
   writesEvents,
   isGroupMember,
   roleIn,
@@ -45,6 +46,12 @@ describe('roleIn', () => {
 
   it('is Super admin in every Group for the Super admin', () => {
     expect(roleIn({ ...lu, isSuperAdmin: true, memberships: [] }, 1)).toBe('SUPER_ADMIN')
+  })
+
+  it('names the Group from the Membership, or nothing where the User has none there', () => {
+    expect(groupNameIn(lu, 2)).toBe('Coral Jovem Vitória')
+    expect(groupNameIn(lu, 9)).toBeNull()
+    expect(groupNameIn(undefined, 1)).toBeNull()
   })
 })
 

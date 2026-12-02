@@ -1,6 +1,6 @@
 import type { LocalDate, Period } from '@/shared/domain/local-dates'
 
-import { assembleSchedule, type ItemLine } from './schedule-lines'
+import { assembleSchedule, scheduleItems, type ItemLine } from './schedule-lines'
 import type { EventItem, FieldPerson, PeopleField, Schedule } from './schemas'
 
 /** One person of a Field of people as the viewer sees them. */
@@ -135,4 +135,22 @@ export function summaryCards(schedule: Schedule, period: Period, viewerId: numbe
     })
     return highlights.length === 0 ? [] : [{ line, date, highlights }]
   })
+}
+
+/**
+ * How many items reach the person in their schedule (story 18, "9 itens para você"): published
+ * ones (a Draft is the production's, a Cancelled one is gone) whose Audience takes them in (everyone
+ * who goes, or chosen by name) or that have them in a Field of people. A Viewer's schedule comes
+ * already cut to theirs; an Owner's is whole, so the rule is applied here too.
+ */
+export function itemsForYou(schedule: Schedule, viewerId: number): number {
+  return scheduleItems(schedule).filter(
+    (item) =>
+      item.state === 'PUBLISHED' &&
+      (item.audience.kind === 'ALL' ||
+        item.audience.userIds.includes(viewerId) ||
+        item.fields.some(
+          (f) => f.type === 'PEOPLE' && f.people.some((p) => p.userId === viewerId),
+        )),
+  ).length
 }

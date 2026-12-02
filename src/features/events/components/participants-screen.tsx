@@ -3,10 +3,9 @@ import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { ErrorState, Icon, ListSkeleton, Notice } from '@/shared/components/ui'
+import { Avatar, ErrorState, Icon, ListSkeleton, Notice } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { canEditEvent, roleIn } from '@/shared/domain/group-role'
-import { initials } from '@/shared/domain/initials'
 import { errorMessage } from '@/shared/lib/api-error'
 import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
@@ -213,15 +212,12 @@ function PersonRow({
   const ring = row.firstTeamId === null ? null : palette[autoTone(row.firstTeamId)][500]
   const content = (
     <>
-      <View
-        style={[
-          styles.avatar,
-          { backgroundColor: palette.gray[100] },
-          ring && { boxShadow: `0 0 0 2.5px ${ring}` },
-        ]}
-      >
-        <Text style={[styles.initials, { color: palette.gray[900] }]}>{initials(row.name)}</Text>
-      </View>
+      <Avatar
+        name={row.name}
+        background={palette.gray[100]}
+        color={palette.gray[900]}
+        ring={ring}
+      />
       <View style={styles.names}>
         <Text style={[styles.name, { color: colors.text }]}>{row.name}</Text>
         {row.detail !== '' && (
@@ -280,14 +276,6 @@ const styles = StyleSheet.create({
   card: { borderRadius: 20, paddingVertical: 4, paddingHorizontal: 14 },
   row: { minHeight: 60, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12 },
   notGoing: { opacity: 0.55 },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  initials: { fontFamily: fonts.sans700, fontSize: 13 },
   names: { flex: 1 },
   name: { fontFamily: fonts.sans600, fontSize: 15 },
   empty: { paddingVertical: 24, textAlign: 'center' },

@@ -22,7 +22,7 @@ import {
   TextField,
 } from '@/shared/components/ui'
 import { autoTone, type AutoTone } from '@/shared/domain/auto-tone'
-import { canEditEvent, roleIn } from '@/shared/domain/group-role'
+import { canEditEvent, groupNameIn, roleIn } from '@/shared/domain/group-role'
 import { dateFromTyping, deviceToday, weekday } from '@/shared/domain/local-dates'
 import { TIMEZONE_CHOICES, timezoneLabel } from '@/shared/domain/timezones'
 import { useSession } from '@/shared/session'
@@ -57,9 +57,7 @@ export function NewEventScreen({ groupId }: { groupId: number }) {
   const create = useCreateEvent(groupId)
   const [choice, setChoice] = useState<ParticipantsChoice>({ from: 'group' })
   const choosesParticipants = participantsAvailable()
-  const groupName = useSession(
-    (state) => state.session?.user.memberships.find((m) => m.groupId === groupId)?.groupName,
-  )
+  const groupName = useSession((state) => groupNameIn(state.session?.user, groupId))
 
   return (
     <EventFormView

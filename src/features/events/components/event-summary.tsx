@@ -1,56 +1,52 @@
 import { useRouter } from 'expo-router'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Badge, ErrorState, Icon, ListSkeleton } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { dayAndMonth, periodLabel, weekday } from '@/shared/domain/local-dates'
+import { groupNameIn } from '@/shared/domain/group-role'
 import { timezoneCity } from '@/shared/domain/timezones'
+import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import type { Event } from '../api'
 import { useSchedule } from '../hooks/use-schedule'
+import { illustrationOf } from '../illustration'
 import { summaryCards, type SummaryCard } from '../personal-schedule'
+import { EventCover } from './event-cover'
 import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
 
 /**
- * The Event for who goes (D-Resumo, stories 24, 26, 27): the cover in its color, the card with
- * "VOCÊ VAI", the name, where in its timezone ("horário de Manaus") and the period; then the
- * Summary, a card per item with a Field in Highlight showing only those, the Fields of people as
- * the viewer's own ("Seu quarto: 101"). A card opens its item. The Event's bar below.
+ * The Event for who goes (D-Resumo, stories 24, 26, 27): the cover in its color, with the Group's
+ * name and the Event's illustration; the card with "VOCÊ VAI", the name, where in its timezone
+ * ("horário de Manaus") and the period; then the Summary, a card per item with a Field in
+ * Highlight showing only those, the Fields of people as the viewer's own ("Seu quarto: 101"). A
+ * card opens its item. The Event's bar below.
  */
 export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId: number }) {
   const theme = useTheme()
   const { colors } = theme
   const router = useRouter()
-  const insets = useSafeAreaInsets()
+  const groupName = useSession((state) => groupNameIn(state.session?.user, event.groupId))
   const schedule = useSchedule(event.id)
   const tone = autoTone(event.id)
-  const [from, to] = theme.cover(tone)
   const cards = schedule.data && summaryCards(schedule.data, event.period, viewerId)
   const { period } = event
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <ScrollView contentContainerStyle={{ paddingBottom: EVENT_TAB_BAR_SPACE }}>
-        <View
-          style={[
-            styles.cover,
-            {
-              height: insets.top + 150,
-              backgroundImage: `linear-gradient(135deg, ${from}, ${to})`,
-            },
-          ]}
+        <EventCover
+          tone={tone}
+          height={156}
+          illustration={{ name: illustrationOf(event.name), board: 'summary' }}
         >
-          <Pressable
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel="Voltar"
-            style={[styles.back, { top: insets.top + 8 }]}
-          >
-            <Icon name="back" color="#FFFFFF" size={20} strokeWidth={2} />
-          </Pressable>
-        </View>
+          {groupName && (
+            <Text numberOfLines={1} style={[styles.groupName, { color: palette[tone][100] }]}>
+              {groupName}
+            </Text>
+          )}
+        </EventCover>
 
         <View style={styles.body}>
           <View
@@ -205,17 +201,7 @@ function Card({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  cover: { borderBottomLeftRadius: 32, borderBottomRightRadius: 32, overflow: 'hidden' },
-  back: {
-    position: 'absolute',
-    left: 16,
-    width: spacing.touchTarget,
-    height: spacing.touchTarget,
-    borderRadius: spacing.touchTarget / 2,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  groupName: { flexShrink: 1, fontFamily: fonts.sans400, fontSize: 13 },
   body: { marginTop: -72, paddingHorizontal: 16, gap: 10 },
   card: { borderRadius: 24, padding: 16, gap: 12, marginBottom: 6 },
   name: { fontFamily: fonts.sans700, fontSize: 28, lineHeight: 30 },

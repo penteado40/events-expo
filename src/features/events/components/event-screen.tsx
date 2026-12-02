@@ -1,7 +1,6 @@
 import { useRouter } from 'expo-router'
 import { Fragment, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Badge, Button, ErrorState, Icon, ListSkeleton } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
@@ -19,6 +18,7 @@ import { usePublishEvent } from '../hooks/use-publish-event'
 import { useSchedule } from '../hooks/use-schedule'
 import { ITEM_STATE_MARKS } from '../item-state'
 import { assembleSchedule, type ItemLine } from '../schedule-lines'
+import { EventCover } from './event-cover'
 import { EventSummaryScreen } from './event-summary'
 
 /**
@@ -32,16 +32,13 @@ import { EventSummaryScreen } from './event-summary'
  * (`EventSummaryScreen`, PROJ-224).
  */
 export function EventScreen({ eventId }: { eventId: number }) {
-  const theme = useTheme()
-  const { colors } = theme
+  const { colors } = useTheme()
   const router = useRouter()
-  const insets = useSafeAreaInsets()
   const user = useSession((state) => state.session?.user)
   const event = useEvent(eventId)
   const role = event.data && user ? roleIn(user, event.data.groupId) : null
   const can = event.data && role ? eventPermissions(role, event.data) : null
   const tone = autoTone(eventId)
-  const [from, to] = theme.cover(tone)
 
   if (event.data && user && can && can.seesSchedule && !can.seesDrafts) {
     return <EventSummaryScreen event={event.data} viewerId={user.id} />
@@ -50,36 +47,18 @@ export function EventScreen({ eventId }: { eventId: number }) {
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <ScrollView contentContainerStyle={[styles.scroll, can?.publishes && styles.scrollOverFoot]}>
-        <View
-          style={[
-            styles.cover,
-            {
-              height: insets.top + 150,
-              backgroundImage: `linear-gradient(135deg, ${from}, ${to})`,
-            },
-          ]}
-        >
-          <View style={[styles.coverBar, { top: insets.top + 8 }]}>
+        <EventCover tone={tone} height={146}>
+          {can?.editsEvent && (
             <Pressable
-              onPress={() => router.back()}
+              onPress={() => router.push(`/events/${eventId}/edit`)}
               accessibilityRole="button"
-              accessibilityLabel="Voltar"
-              style={styles.back}
+              accessibilityLabel="Editar"
+              style={styles.edit}
             >
-              <Icon name="back" color="#FFFFFF" size={20} strokeWidth={2} />
+              <Text style={styles.editLabel}>Editar</Text>
             </Pressable>
-            {can?.editsEvent && (
-              <Pressable
-                onPress={() => router.push(`/events/${eventId}/edit`)}
-                accessibilityRole="button"
-                accessibilityLabel="Editar"
-                style={styles.edit}
-              >
-                <Text style={styles.editLabel}>Editar</Text>
-              </Pressable>
-            )}
-          </View>
-        </View>
+          )}
+        </EventCover>
 
         <View style={styles.body}>
           {event.data ? (
@@ -339,23 +318,6 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 32,
     gap: 8,
-  },
-  cover: { borderBottomLeftRadius: 32, borderBottomRightRadius: 32, overflow: 'hidden' },
-  coverBar: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  back: {
-    width: spacing.touchTarget,
-    height: spacing.touchTarget,
-    borderRadius: spacing.touchTarget / 2,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   edit: {
     height: spacing.touchTarget,
