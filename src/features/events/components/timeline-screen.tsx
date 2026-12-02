@@ -392,13 +392,14 @@ function ItemRow({
           styles.dot,
           // A halo of the screen's color, so the line never shows inside the circle.
           { boxShadow: `0 0 0 4px ${colors.bg}` },
+          // Filled when the item has its time, a bare ring when "a definir"; a featured item's
+          // dot is larger, like its card, and a Cancelled one is gray.
           cancelled
-            ? { borderColor: colors.border, backgroundColor: colors.divider }
-            : featured
-              ? { borderColor: accent, backgroundColor: accent }
-              : untimed
-                ? { borderWidth: 2, borderColor: accent, backgroundColor: colors.bg }
-                : { borderColor: accent, backgroundColor: colors.surface },
+            ? { borderColor: colors.border, backgroundColor: colors.border }
+            : untimed
+              ? { borderWidth: 2, borderColor: accent, backgroundColor: colors.bg }
+              : { borderColor: accent, backgroundColor: accent },
+          featured && styles.dotFeatured,
         ]}
       />
       <View
@@ -697,6 +698,8 @@ const styles = StyleSheet.create({
   time: { width: 52, fontFamily: fonts.sans700, fontSize: 15 },
   untimed: { width: 52, fontFamily: fonts.sans600, fontSize: 12 },
   dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2.5 },
+  // 4px larger, its center kept on the line by taking back the extra width on each side.
+  dotFeatured: { width: 16, height: 16, borderRadius: 8, marginHorizontal: -2 },
   card: { flex: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, gap: 2 },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 },
