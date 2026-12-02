@@ -9,25 +9,45 @@ type Props = Omit<TextInputProps, 'style' | 'placeholderTextColor'> & {
   error?: string | null
   /** A control at the right of the box, like the calendar of a date. */
   accessory?: ReactNode
+  /**
+   * `cover`: on an Event's colored cover, as "Dia" and "Hora" of D-Editar, a translucent box with
+   * white text.
+   */
+  variant?: 'surface' | 'cover'
 }
 
 /** Media kit, Campos: the label inside the box, both blue while focused, red with an error. */
-export function TextField({ label, error, accessory, onFocus, onBlur, ...input }: Props) {
+export function TextField({
+  label,
+  error,
+  accessory,
+  variant = 'surface',
+  onFocus,
+  onBlur,
+  ...input
+}: Props) {
   const { colors, badge } = useTheme()
   const [focused, setFocused] = useState(false)
-  const danger = badge('red').text
-  const accent = error ? danger : focused ? colors.link : undefined
+  const onCover = variant === 'cover'
+  const danger = onCover ? palette.red[100] : badge('red').text
+  const accent = error ? danger : focused ? (onCover ? '#FFFFFF' : colors.link) : undefined
 
   return (
     <View style={styles.field}>
       <View
         style={[
           styles.box,
-          { borderColor: accent ?? colors.border, backgroundColor: colors.surface },
+          onCover
+            ? { borderColor: accent ?? 'transparent', backgroundColor: COVER_BOX }
+            : { borderColor: accent ?? colors.border, backgroundColor: colors.surface },
         ]}
       >
         <View style={styles.text}>
-          <Text style={[styles.label, { color: accent ?? colors.textMuted }]}>{label}</Text>
+          <Text
+            style={[styles.label, { color: onCover ? COVER_LABEL : (accent ?? colors.textMuted) }]}
+          >
+            {label}
+          </Text>
           <TextInput
             {...input}
             accessibilityLabel={label}
@@ -39,8 +59,8 @@ export function TextField({ label, error, accessory, onFocus, onBlur, ...input }
               setFocused(false)
               onBlur?.(event)
             }}
-            placeholderTextColor={palette.gray[500]}
-            style={[styles.input, { color: colors.text }]}
+            placeholderTextColor={onCover ? COVER_LABEL : palette.gray[500]}
+            style={[styles.input, onCover ? styles.coverInput : { color: colors.text }]}
           />
         </View>
         {accessory}
@@ -53,6 +73,9 @@ export function TextField({ label, error, accessory, onFocus, onBlur, ...input }
     </View>
   )
 }
+
+const COVER_BOX = 'rgba(255,255,255,0.16)'
+const COVER_LABEL = 'rgba(255,255,255,0.78)'
 
 const styles = StyleSheet.create({
   field: { gap: 6 },
@@ -68,5 +91,6 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: 2 },
   label: { fontFamily: fonts.sans600, fontSize: 12 },
   input: { fontFamily: fonts.sans400, fontSize: 16, padding: 0, minHeight: 24 },
+  coverInput: { fontFamily: fonts.sans600, color: '#FFFFFF' },
   error: { fontFamily: fonts.sans400, fontSize: 13, lineHeight: 18 },
 })

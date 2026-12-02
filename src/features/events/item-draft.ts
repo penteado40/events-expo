@@ -117,6 +117,7 @@ const MESSAGES = {
   fieldRefused: 'Confira o nome e o valor do Field.',
   notAParticipant:
     'Alguém deste Field não vai mais ao Event. Abra o item de novo para ver quem e tire a pessoa.',
+  audienceNobody: 'Escolha quem vê, ou marque Todos.',
   audienceNotAParticipant:
     'Alguém escolhido em Quem vê não vai mais ao Event. Abra Quem vê e confira.',
   saveFailed: 'Não foi possível salvar. Tente de novo.',
@@ -364,6 +365,19 @@ export function copyTeam(
   }
 }
 
+/**
+ * A Team chip of "Quem vê" pressed again: takes who of the Team goes out of the chosen list,
+ * keeping everyone else.
+ */
+export function uncopyTeam(
+  audience: AudienceDraft,
+  team: Team,
+  participantIds: readonly number[],
+): AudienceDraft {
+  const people = teamParticipants(team, participantIds)
+  return { kind: 'SELECTED', userIds: audience.userIds.filter((id) => !people.includes(id)) }
+}
+
 /** One Participant ("avulso") in or out of the chosen list. */
 export function togglePerson(audience: AudienceDraft, userId: number): AudienceDraft {
   const userIds = audience.userIds.includes(userId)
@@ -547,6 +561,9 @@ export function itemDraftInput(
   for (const field of draft.fields) {
     const message = fieldError(field)
     if (message) errors[fieldErrorKey(field.key)] = message
+  }
+  if (draft.audience.kind === 'SELECTED' && draft.audience.userIds.length === 0) {
+    errors.audience = MESSAGES.audienceNobody
   }
 
   if (Object.keys(errors).length > 0) return { errors, input: null }

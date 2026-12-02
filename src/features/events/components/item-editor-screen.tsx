@@ -24,7 +24,6 @@ import {
 import { autoTone } from '@/shared/domain/auto-tone'
 import { canEditEvent, roleIn, writesEvents } from '@/shared/domain/group-role'
 import { dateFromTyping, typingTime } from '@/shared/domain/local-dates'
-import { plural } from '@/shared/domain/plural'
 import { TIMEZONE_CHOICES, timezoneCity, timezoneLabel } from '@/shared/domain/timezones'
 import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
@@ -48,7 +47,6 @@ import {
   addParticipant,
   addPeopleField,
   addTextField,
-  audienceReach,
   draftTimezone,
   editField,
   editPersonalNote,
@@ -61,16 +59,17 @@ import {
   moveField,
   removeField,
   removePerson,
+  setAudienceKind,
   setNotesVisibility,
   toggleHighlight,
-  type AudienceDraft,
   type FieldTextChanges,
   type ItemDraft,
   type ItemDraftErrors,
 } from '../item-draft'
 import { scheduleItems } from '../schedule-lines'
 import { DRAFT_BADGE, lastChangeText } from '../item-state'
-import { AUDIENCE_KIND_LABELS, AudienceSheet } from './audience-sheet'
+import { AudienceChips } from './audience-chips'
+import { AudienceSheet } from './audience-sheet'
 import { DateField } from './date-field'
 import { ItemFields } from './item-fields'
 import { TimezoneSheet } from './timezone-sheet'
@@ -337,10 +336,6 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
               {errors.name}
             </Text>
           )}
-        </View>
-
-        <View style={styles.body}>
-          <Text style={[styles.section, { color: colors.text }]}>Quando</Text>
           <View style={styles.row}>
             <View style={styles.half}>
               <DateField
@@ -349,6 +344,7 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
                 onChange={edit('date')}
                 error={errors.date}
                 opensOn={event.period.startDate}
+                variant="cover"
               />
             </View>
             <View style={styles.half}>
@@ -359,12 +355,27 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
                 error={errors.time}
                 placeholder="hh:mm"
                 keyboardType="number-pad"
+                variant="cover"
               />
             </View>
           </View>
-          <Text style={[textStyles.caption, { color: colors.textMuted }]}>
+          <Text style={[styles.headerNote, { color: muted }]}>
             Sem dia, o item fica nas informações gerais. Sem hora, fica &quot;a definir&quot;.
           </Text>
+        </View>
+
+        <View style={styles.body}>
+          {canChooseAudience && participantChoices && (
+            <AudienceChips
+              audience={draft.audience}
+              fields={draft.fields}
+              participants={participantChoices}
+              teams={teams.data ?? []}
+              error={errors.audience}
+              onChange={edit('audience')}
+              onMore={() => setChoosingAudience(true)}
+            />
+          )}
 
           <Text style={[styles.section, styles.where, { color: colors.text }]}>Onde</Text>
           <TextField
@@ -406,22 +417,6 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
           <Text style={[textStyles.caption, { color: colors.textMuted }]}>
             A hora é sempre a do lugar, nunca convertida.
           </Text>
-
-          {canChooseAudience && (
-            <AudienceRow
-              audience={draft.audience}
-              reach={
-                participantChoices &&
-                audienceReach(
-                  draft.audience,
-                  draft.fields,
-                  participantChoices.map((p) => p.userId),
-                )
-              }
-              error={errors.audience}
-              onPress={() => setChoosingAudience(true)}
-            />
-          )}
 
           <ItemFields
             fields={draft.fields}
@@ -490,7 +485,8 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
         <AudienceSheet
           visible={choosingAudience}
           itemName={draft.name}
-          audience={draft.audience}
+          // "+ pessoa" adds to a chosen list, so it opens on one, even from "Todos".
+          audience={setAudienceKind(draft.audience, 'SELECTED')}
           fields={draft.fields}
           participants={participantChoices}
           teams={teams.data ?? []}
@@ -502,53 +498,6 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
         />
       )}
     </KeyboardAvoidingView>
-  )
-}
-
-/**
- * "Quem vê" in the editor: "Todos que vão" or "Escolher pessoas" and how many it reaches (once the
- * Participants are read), opening the sheet where it is chosen.
- */
-function AudienceRow({
-  audience,
-  reach,
-  error,
-  onPress,
-}: {
-  audience: AudienceDraft
-  reach: number | undefined
-  error?: string
-  onPress: () => void
-}) {
-  const theme = useTheme()
-  const { colors } = theme
-  const danger = theme.badge('red').text
-  const kind = AUDIENCE_KIND_LABELS[audience.kind]
-  const count = reach === undefined ? null : plural(reach, 'pessoa', 'pessoas')
-  return (
-    <>
-      <Text style={[styles.section, styles.where, { color: colors.text }]}>Quem vê</Text>
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={['Quem vê', [kind, count].filter(Boolean).join(', ')].join(': ')}
-        style={[
-          styles.picker,
-          { backgroundColor: colors.surface, borderColor: error ? danger : colors.border },
-        ]}
-      >
-        <View style={styles.pickerText}>
-          <Text style={[styles.pickerValue, { color: colors.text }]}>{kind}</Text>
-          {count && <Text style={[styles.pickerLabel, { color: colors.textMuted }]}>{count}</Text>}
-        </View>
-        <Icon name="chevronDown" color={colors.textMuted} size={18} strokeWidth={2} />
-      </Pressable>
-      {error && (
-        <Text accessibilityLiveRegion="polite" style={[styles.error, { color: danger }]}>
-          {error}
-        </Text>
-      )}
-    </>
   )
 }
 

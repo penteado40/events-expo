@@ -23,6 +23,7 @@ import {
   toggleHighlight,
   togglePerson,
   copyTeam,
+  uncopyTeam,
   audienceReach,
   type AudienceDraft,
   type ItemDraft,
@@ -620,6 +621,11 @@ describe('the Audience ("Quem vê")', () => {
     expect(teamCopied(selected([4]), cantores, going)).toBe(false)
   })
 
+  it('un-copies a Team, taking out who of it goes and keeping everyone else', () => {
+    expect(uncopyTeam(selected([3, 4, 5]), cantores, going)).toEqual(selected([3]))
+    expect(uncopyTeam(selected([4, 5]), cantores, going)).toEqual(selected([]))
+  })
+
   it('never takes a Team with no one going as copied', () => {
     expect(teamCopied(selected([]), { id: 7, name: 'Vazio', memberIds: [9] }, going)).toBe(false)
   })
@@ -682,6 +688,13 @@ describe('the Audience ("Quem vê")', () => {
       ).not.toHaveProperty('audience')
       expect(itemDraftInput({ ...filled, audience: selected([3, 5]) }).input).toMatchObject({
         audience: { kind: 'SELECTED', userIds: [3, 5] },
+      })
+    })
+
+    it('refuses a chosen list with nobody in it, sending nothing', () => {
+      expect(itemDraftInput({ ...filled, audience: selected([]) })).toEqual({
+        errors: { audience: 'Escolha quem vê, ou marque Todos.' },
+        input: null,
       })
     })
 

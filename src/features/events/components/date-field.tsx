@@ -21,13 +21,14 @@ type Props = {
   error?: string | null
   /** Where the calendar opens when the field holds no date yet (e.g. the start, for the end). */
   opensOn?: LocalDate | null
+  variant?: 'surface' | 'cover'
 }
 
 /**
  * A date of the Event: typed on the number pad, the slashes put in as it goes, or chosen on the
  * calendar beside it (the system's: a sheet on iOS, a dialog on Android; none on the web).
  */
-export function DateField({ label, value, onChange, error, opensOn }: Props) {
+export function DateField({ label, value, onChange, error, opensOn, variant }: Props) {
   const { colors } = useTheme()
   const scheme = useColorScheme()
   const [choosing, setChoosing] = useState<Date | null>(null)
@@ -57,6 +58,7 @@ export function DateField({ label, value, onChange, error, opensOn }: Props) {
         error={error}
         placeholder="dd/mm/aaaa"
         keyboardType="number-pad"
+        variant={variant}
         accessory={
           Platform.OS === 'web' ? null : (
             <Pressable
@@ -66,7 +68,11 @@ export function DateField({ label, value, onChange, error, opensOn }: Props) {
               hitSlop={10}
               style={styles.calendar}
             >
-              <Icon name="calendar" color={colors.textMuted} size={20} />
+              <Icon
+                name="calendar"
+                color={variant === 'cover' ? '#FFFFFF' : colors.textMuted}
+                size={20}
+              />
             </Pressable>
           )
         }
