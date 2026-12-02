@@ -40,7 +40,12 @@ import {
   type ItemSave,
   type SaveAction,
 } from '../hooks/use-item-writes'
-import { participantsAvailable, useGroupTeams, useParticipants } from '../hooks/use-participants'
+import {
+  participantsAvailable,
+  useGroupMembers,
+  useGroupTeams,
+  useParticipants,
+} from '../hooks/use-participants'
 import { useSchedule } from '../hooks/use-schedule'
 import {
   addLooseName,
@@ -245,6 +250,7 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
     enabled: canChooseParticipants || canChooseAudience,
   })
   const teams = useGroupTeams(event.groupId, { enabled: canChooseAudience })
+  const members = useGroupMembers(event.groupId, { enabled: canChooseAudience })
   const participantChoices = participants.data?.map(({ userId, name }) => ({ userId, name }))
   const tone = autoTone(event.id)
   const [from, to] = theme.cover(tone)
@@ -273,7 +279,10 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
       await send({ input: checked.input, fields, action: chosen })
       onSaved()
     } catch (error) {
-      setErrors(errorsFromApi(error))
+      const refused = errorsFromApi(error)
+      setErrors(refused)
+      // Someone chosen left the Event meanwhile: read who goes again, to mark them in "Quem vê".
+      if (refused.audience) void participants.refetch()
     }
   }
 
@@ -371,6 +380,7 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
               fields={draft.fields}
               participants={participantChoices}
               teams={teams.data ?? []}
+              members={members.data}
               error={errors.audience}
               onChange={edit('audience')}
               onMore={() => setChoosingAudience(true)}

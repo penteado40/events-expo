@@ -143,4 +143,34 @@ describe('"Quem vê" in the item editor', () => {
     const { generalInfo } = await mockBackend.schedule(BRUNO, MANAUS)
     expect(generalInfo.find((i) => i.name === 'Jantar')?.audience).toEqual({ kind: 'ALL' })
   })
+
+  // Last: it takes Matias out of Saída Manaus.
+  it('marks someone chosen who left the Event meanwhile, to be taken out before saving', async () => {
+    await mockBackend.updateItem(BRUNO, MANAUS, PASSAGEM, {
+      audience: { kind: 'SELECTED', userIds: [3, 4] },
+    })
+    await renderAsOwner(<EditItemScreen eventId={MANAUS} itemId={PASSAGEM} />)
+    expect(await screen.findByText('2 de 4 vão')).toBeOnTheScreen()
+
+    // Matias leaves the Event while the editor is open.
+    await mockBackend.removeParticipant(BRUNO, MANAUS, 3)
+    await fireEvent.press(screen.getByRole('switch', { name: 'Cantores' }))
+    await press('Salvar')
+
+    expect(
+      await screen.findByText(
+        'Alguém escolhido em Quem vê não vai mais ao Event. Tire a pessoa marcada e salve de novo.',
+      ),
+    ).toBeOnTheScreen()
+    expect(mockRouter.back).not.toHaveBeenCalled()
+    expect(await screen.findByText('Matias · não vai ×')).toBeOnTheScreen()
+    expect(screen.getByText('2 de 3 vão')).toBeOnTheScreen()
+
+    await press('Tirar Matias Costa de Quem vê, não vai mais ao Event')
+    expect(screen.queryByText('Matias · não vai ×')).toBeNull()
+    await press('Salvar')
+
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
+    expect(await audienceOf(PASSAGEM)).toEqual({ kind: 'SELECTED', userIds: [4, 5] })
+  })
 })

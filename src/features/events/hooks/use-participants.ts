@@ -26,10 +26,11 @@ export function useParticipants(eventId: number, { enabled = true }: { enabled?:
 }
 
 /** The Group members, to choose Participants from (the groups feature's cache). */
-export function useGroupMembers(groupId: number) {
+export function useGroupMembers(groupId: number, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: groupMembersQueryKey(groupId),
     queryFn: () => groupPeopleRepository.listMembers(groupId),
+    enabled,
   })
 }
 

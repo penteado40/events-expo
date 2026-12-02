@@ -119,7 +119,7 @@ const MESSAGES = {
     'Alguém deste Field não vai mais ao Event. Abra o item de novo para ver quem e tire a pessoa.',
   audienceNobody: 'Escolha quem vê, ou marque Todos.',
   audienceNotAParticipant:
-    'Alguém escolhido em Quem vê não vai mais ao Event. Abra Quem vê e confira.',
+    'Alguém escolhido em Quem vê não vai mais ao Event. Tire a pessoa marcada e salve de novo.',
   saveFailed: 'Não foi possível salvar. Tente de novo.',
 }
 
@@ -392,6 +392,15 @@ export function toggleTeam(
   return teamCopied(audience, team, participantIds)
     ? uncopyTeam(audience, team, participantIds)
     : copyTeam(audience, team, participantIds)
+}
+
+/**
+ * Who of a chosen list no longer goes to the Event (left it while the item was being edited):
+ * the API refuses them, so "Quem vê" marks them to be taken out. Nobody for "Todos".
+ */
+export function audienceGone(audience: AudienceDraft, participantIds: readonly number[]): number[] {
+  if (audience.kind === 'ALL') return []
+  return audience.userIds.filter((id) => !participantIds.includes(id))
 }
 
 /** One Participant ("avulso") in or out of the chosen list. */

@@ -8,6 +8,7 @@ import { fonts, useTheme } from '@/shared/theme'
 
 import type { Team } from '../api'
 import {
+  audienceGone,
   audienceReach,
   setAudienceKind,
   teamCopied,
@@ -26,6 +27,8 @@ type Props = {
   fields: readonly FieldDraft[]
   participants: readonly PersonChoice[]
   teams: readonly Team[]
+  /** The Group's members, to name someone chosen who no longer goes (`undefined` while read). */
+  members: readonly PersonChoice[] | undefined
   error?: string
   onChange: (audience: AudienceDraft) => void
   /** "+ pessoa": the sheet where someone avulso is chosen. */
@@ -35,13 +38,15 @@ type Props = {
 /**
  * "Quem vê" in the editor (D-Editar): how many of those going it reaches, "15 de 20 vão"; a chip
  * for "Todos" with how many go and one per Team with someone going, copied in or taken out at a
- * press; the chosen people, each taken out with ×; and "+ pessoa", for the sheet.
+ * press; the chosen people, each taken out with ×, marked in red whoever no longer goes (the API
+ * refuses them); and "+ pessoa", for the sheet.
  */
 export function AudienceChips({
   audience,
   fields,
   participants,
   teams,
+  members,
   error,
   onChange,
   onMore,
@@ -57,6 +62,11 @@ export function AudienceChips({
   const chosen = everyone
     ? []
     : participants.filter((person) => audience.userIds.includes(person.userId))
+  const gone = audienceGone(audience, going).map((userId) => ({
+    userId,
+    name: members?.find((m) => m.userId === userId)?.name ?? 'Alguém',
+  }))
+  const goneChip = theme.badge('red')
 
   return (
     <View style={[styles.card, { backgroundColor: colors.surface }]}>
@@ -109,6 +119,20 @@ export function AudienceChips({
           >
             <Text style={[styles.personLabel, { color: colors.text }]}>
               {`${firstName(person.name)} ×`}
+            </Text>
+          </Pressable>
+        ))}
+        {gone.map((person) => (
+          <Pressable
+            key={person.userId}
+            onPress={() => onChange(togglePerson(audience, person.userId))}
+            accessibilityRole="button"
+            accessibilityLabel={`Tirar ${person.name} de Quem vê, não vai mais ao Event`}
+            hitSlop={6}
+            style={[styles.person, { backgroundColor: goneChip.bg }]}
+          >
+            <Text style={[styles.personLabel, { color: goneChip.text }]}>
+              {`${firstName(person.name)} · não vai ×`}
             </Text>
           </Pressable>
         ))}

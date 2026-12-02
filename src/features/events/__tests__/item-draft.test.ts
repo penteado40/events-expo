@@ -24,6 +24,7 @@ import {
   togglePerson,
   copyTeam,
   uncopyTeam,
+  audienceGone,
   toggleTeam,
   audienceReach,
   type AudienceDraft,
@@ -633,6 +634,12 @@ describe('the Audience ("Quem vê")', () => {
     expect(toggleTeam(selected([3, 4, 5]), cantores, going)).toEqual(selected([3]))
   })
 
+  it('tells who of a chosen list no longer goes, and nobody for "Todos"', () => {
+    expect(audienceGone(selected([3, 7, 9]), going)).toEqual([7, 9])
+    expect(audienceGone(selected([3, 4]), going)).toEqual([])
+    expect(audienceGone({ kind: 'ALL', userIds: [9] }, going)).toEqual([])
+  })
+
   it('never takes a Team with no one going as copied', () => {
     expect(teamCopied(selected([]), { id: 7, name: 'Vazio', memberIds: [9] }, going)).toBe(false)
   })
@@ -722,7 +729,8 @@ describe('the Audience ("Quem vê")', () => {
 
   it('puts a chosen person no longer going on "Quem vê"', () => {
     expect(errorsFromApi(new ApiError('NOT_A_PARTICIPANT', 'x'))).toEqual({
-      audience: 'Alguém escolhido em Quem vê não vai mais ao Event. Abra Quem vê e confira.',
+      audience:
+        'Alguém escolhido em Quem vê não vai mais ao Event. Tire a pessoa marcada e salve de novo.',
     })
   })
 })
