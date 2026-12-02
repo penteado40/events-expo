@@ -103,7 +103,7 @@ describe('the Timeline, for a Participant', () => {
     expect(screen.getByRole('button', { name: 'Ir para Qui 19' })).not.toBeSelected()
   })
 
-  it('draws the dashed line through the dots of a day, from one item to the next', async () => {
+  it('draws the line through the dots of a day, from one item to the next', async () => {
     await renderAs(LU, <TimelineScreen eventId={MANAUS} />)
 
     const row = await screen.findByRole('button', { name: /Translado de volta/ })
