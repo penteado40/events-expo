@@ -10,7 +10,15 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { Badge, Button, ErrorState, Icon, ListSkeleton, Sheet } from '@/shared/components/ui'
+import {
+  Badge,
+  Button,
+  ErrorState,
+  Icon,
+  ListSkeleton,
+  Sheet,
+  type IconName,
+} from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { roleIn, type GroupRole } from '@/shared/domain/group-role'
 import { todayIn, weekday } from '@/shared/domain/local-dates'
@@ -522,9 +530,9 @@ function ItemActions({
       )}
       {errorText}
       {can.edit && (
-        <Button
+        <ActionRow
           label="Editar"
-          variant="secondary"
+          icon="edit"
           onPress={() => {
             onClose()
             router.push(`/events/${event.id}/items/${line.id}/edit`)
@@ -535,10 +543,11 @@ function ItemActions({
         <Button label="Publicar" loading={pending('publish')} onPress={() => moveTo('publish')} />
       )}
       {can.cancel && (
-        <Button
+        <ActionRow
           label="Cancelar item"
-          variant="danger"
-          loading={pending('cancel')}
+          icon="block"
+          danger
+          busy={pending('cancel')}
           onPress={() => moveTo('cancel')}
         />
       )}
@@ -549,13 +558,46 @@ function ItemActions({
           onPress={() => moveTo('uncancel')}
         />
       )}
-      {can.delete && <Button label="Apagar" variant="danger" onPress={() => setConfirming(true)} />}
+      {can.delete && (
+        <ActionRow label="Apagar" icon="trash" danger onPress={() => setConfirming(true)} />
+      )}
       <Text style={[textStyles.caption, { color: colors.textMuted }]}>
         {line.state === 'DRAFT'
           ? 'Em rascunho, só os Owners veem o item até publicar.'
           : 'Cancelado, o item fica visível com o selo e não muda até descancelar.'}
       </Text>
     </Sheet>
+  )
+}
+
+/** A D-AcoesItem row: 52 px, left-aligned, a 20 px icon and a 16/600 label; red for the destructive ones. */
+function ActionRow({
+  label,
+  icon,
+  danger = false,
+  busy = false,
+  onPress,
+}: {
+  label: string
+  icon: IconName
+  danger?: boolean
+  busy?: boolean
+  onPress: () => void
+}) {
+  const { colors } = useTheme()
+  const color = danger ? palette.red[700] : colors.text
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: busy, busy }}
+      style={({ pressed }) => [styles.actionRow, { opacity: pressed || busy ? 0.6 : 1 }]}
+    >
+      <Icon name={icon} size={20} color={danger ? color : colors.link} />
+      <Text style={[styles.actionLabel, { color }]}>{label}</Text>
+    </Pressable>
   )
 }
 
@@ -678,6 +720,15 @@ const styles = StyleSheet.create({
   card: { flex: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, gap: 2 },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 },
+  actionRow: {
+    height: 52,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  actionLabel: { fontFamily: fonts.sans600, fontSize: 16 },
   lastChange: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, overflow: 'hidden' },
   featured: { height: 110, borderRadius: 18, paddingVertical: 12, justifyContent: 'flex-end' },
   featuredName: { fontSize: 20, fontFamily: fonts.sans700 },

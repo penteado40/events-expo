@@ -46,6 +46,14 @@ const ICONS = {
   phone: (
     <Path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />
   ),
+  edit: <Path d="M4 20h4L19 9l-4-4L4 16z" />,
+  block: (
+    <>
+      <Circle cx={12} cy={12} r={9} />
+      <Path d="M8 8l8 8" />
+    </>
+  ),
+  trash: <Path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
   profile: (
     <>
       <Circle cx={12} cy={8} r={4} />
