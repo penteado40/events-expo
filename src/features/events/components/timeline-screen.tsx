@@ -226,7 +226,7 @@ function Timeline({
           )}
           {lines.generalInfo.length > 0 && (
             <View style={styles.day}>
-              <Heading label="Informações gerais" />
+              <Heading label="Informações gerais" tone={tone} />
               <View style={styles.items}>
                 {lines.generalInfo.map((line, index) => (
                   <ItemRow
@@ -253,7 +253,7 @@ function Timeline({
               style={styles.day}
               onLayout={(e) => dayTops.current.set(day.date, e.nativeEvent.layout.y)}
             >
-              <DayHeading day={day} />
+              <DayHeading day={day} tone={tone} />
               <View style={styles.items}>
                 {day.items.map((line, index) => (
                   <ItemRow
@@ -293,20 +293,20 @@ function highlightsOf(item: EventItem): string[] {
   )
 }
 
-function Heading({ label }: { label: string }) {
+function Heading({ label, tone }: { label: string; tone: Tone }) {
   const { colors } = useTheme()
   return (
     <Text accessibilityRole="header" style={[styles.dayHeading, { color: colors.text }]}>
       {label}
-      <Text style={{ color: palette.coral[500] }}>·</Text>
+      <Text style={{ color: palette[tone][500] }}>·</Text>
     </Text>
   )
 }
 
-function DayHeading({ day }: { day: DayLines }) {
+function DayHeading({ day, tone }: { day: DayLines; tone: Tone }) {
   return (
     <View style={styles.dayHeadingRow}>
-      <Heading label={day.heading} />
+      <Heading label={day.heading} tone={tone} />
       {day.outsidePeriod && <Badge label="FORA DO PERÍODO" tone="gold" />}
     </View>
   )
@@ -332,7 +332,7 @@ function ItemRow({
   onPress?: (line: ItemLine) => void
   /** The Event's cover colors, for the featured card. */
   cover: { from: string; to: string; soft: string }
-  /** Where the row sits in its block, for the dashed line through the dots. */
+  /** Where the row sits in its block, for the line through the dots. */
   track: { tone: Tone; first: boolean; last: boolean }
   general?: boolean
 }) {
@@ -341,6 +341,7 @@ function ItemRow({
   const untimed = line.time === null
   const cancelled = line.state === 'CANCELLED'
   const when = general ? '' : (line.time ?? 'a definir')
+  const accent = palette[track.tone][500]
   const mark = ITEM_STATE_MARKS[line.state]
   const audience = production ? audienceMark(line.item) : null
   const featured = !cancelled && line.item.fields.some((field) => field.highlight)
@@ -367,7 +368,7 @@ function ItemRow({
             styles.track,
             general && styles.trackGeneral,
             {
-              borderColor: palette[track.tone][500],
+              backgroundColor: accent,
               top: track.first ? '50%' : -TRACK_GAP,
               bottom: track.last ? '50%' : -TRACK_GAP,
             },
@@ -387,17 +388,15 @@ function ItemRow({
       <View
         style={[
           styles.dot,
+          // A halo of the screen's color, so the line never shows inside the circle.
+          { boxShadow: `0 0 0 4px ${colors.bg}` },
           cancelled
             ? { borderColor: colors.border, backgroundColor: colors.divider }
             : featured
-              ? { borderColor: palette.purple[500], backgroundColor: palette.purple[500] }
+              ? { borderColor: accent, backgroundColor: accent }
               : untimed
-                ? {
-                    borderStyle: 'dashed',
-                    borderColor: palette.purple[500],
-                    backgroundColor: colors.bg,
-                  }
-                : { borderColor: palette.purple[500], backgroundColor: colors.surface },
+                ? { borderWidth: 2, borderColor: accent, backgroundColor: colors.bg }
+                : { borderColor: accent, backgroundColor: colors.surface },
         ]}
       />
       <View
@@ -608,7 +607,7 @@ function ItemContent({ fields }: { fields: ItemField[] }) {
   )
 }
 
-/** The space between the rows of a block, which the dashed line crosses. */
+/** The space between the rows of a block, which the line crosses. */
 const TRACK_GAP = 10
 
 const styles = StyleSheet.create({
@@ -673,8 +672,7 @@ const styles = StyleSheet.create({
   track: {
     position: 'absolute',
     left: 67,
-    borderLeftWidth: 2,
-    borderStyle: 'dashed',
+    width: 2,
     opacity: 0.45,
   },
   trackGeneral: { left: 5 },
