@@ -174,6 +174,10 @@ export function createFakeApi({
       const fields = route.match(/^POST \/events\/(\d+)\/items\/(\d+)\/fields$/)
       if (fields) {
         const [eventId, itemId] = fields.slice(1).map(Number)
+        // As the events-api's CreateFieldDto: a strict body, with no Highlight (only its PATCH).
+        if ('highlight' in JSON.parse(String(init?.body ?? '{}'))) {
+          throw new ApiError('VALIDATION_ERROR', 'Dados inválidos.')
+        }
         const added = await backend.addField(identity, eventId, itemId, fieldBody())
         return json(201, { data: fieldToApi(added as unknown as MockField) })
       }

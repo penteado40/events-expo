@@ -227,12 +227,13 @@ describe('HTTP items and schedule over the events-api as it is', () => {
     ])
   })
 
-  it('writes a text Field in the body the API takes, leaving out the Highlight', async () => {
+  it('writes a text Field in the body the API takes, its Highlight in a PATCH after the POST', async () => {
     const answer = {
       id: 4,
       kind: 'TEXT',
       name: 'Obs',
       value: 'Despachar o som',
+      highlight: true,
       eventItemId: 9,
       createdAt: '2026-11-12T22:00:00.000Z',
       updatedAt: '2026-11-12T22:00:00.000Z',
@@ -252,8 +253,9 @@ describe('HTTP items and schedule over the events-api as it is', () => {
       type: 'TEXT',
       name: 'Obs',
       value: 'Despachar o som',
-      highlight: false,
+      highlight: true,
     })
+    await items.addField(7, 9, { type: 'TEXT', name: 'Obs', value: 'Despachar o som' })
     await items.updateField(7, 9, 4, { value: 'Às 13h', highlight: false })
     await items.orderFields(7, 9, [4, 3])
 
@@ -265,7 +267,17 @@ describe('HTTP items and schedule over the events-api as it is', () => {
         'https://api.test/events/7/items/9/fields',
         { kind: 'TEXT', name: 'Obs', value: 'Despachar o som' },
       ],
-      ['PATCH', 'https://api.test/events/7/items/9/fields/4', { value: 'Às 13h' }],
+      ['PATCH', 'https://api.test/events/7/items/9/fields/4', { highlight: true }],
+      [
+        'POST',
+        'https://api.test/events/7/items/9/fields',
+        { kind: 'TEXT', name: 'Obs', value: 'Despachar o som' },
+      ],
+      [
+        'PATCH',
+        'https://api.test/events/7/items/9/fields/4',
+        { value: 'Às 13h', highlight: false },
+      ],
       ['PUT', 'https://api.test/events/7/items/9/fields/order', { fieldIds: [4, 3] }],
     ])
   })
@@ -285,7 +297,6 @@ describe('HTTP items and schedule over the events-api as it is', () => {
     const input = {
       type: 'PEOPLE',
       name: 'Carro 1 - EC',
-      highlight: true,
       personalNotesVisibility: 'ALL',
       people: [
         { userId: 3, personalNote: 'dirigindo' },
@@ -318,11 +329,11 @@ describe('HTTP items and schedule over the events-api as it is', () => {
     ])
   })
 
-  it('offers Fields of people, but no Highlight nor Personal notes until the events-api has them', () => {
+  it('offers Fields of people and the Highlight, but no Personal notes until the events-api has them', () => {
     const items = createHttpEventItemsRepository(clientAnswering({ data: null }).http)
 
     expect(items.peopleFieldsAvailable()).toBe(true)
-    expect(items.highlightAvailable()).toBe(false)
+    expect(items.highlightAvailable()).toBe(true)
     expect(items.personalNotesAvailable()).toBe(false)
   })
 

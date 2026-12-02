@@ -154,8 +154,8 @@ export interface EventItemsRepository {
    */
   audienceAvailable(): boolean
   /**
-   * Whether a Field can be put in the Summary ("no Resumo", PROJ-200). False over HTTP until the
-   * events-api has the Highlight: the editor then shows no "no Resumo".
+   * Whether a Field can be put in the Summary ("no Resumo", PROJ-200): true over HTTP and in the
+   * mock. Where false, the editor shows no "no Resumo".
    */
   highlightAvailable(): boolean
   /**
