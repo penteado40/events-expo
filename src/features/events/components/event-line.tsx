@@ -5,6 +5,7 @@ import { autoTone } from '@/shared/domain/auto-tone'
 import { initials } from '@/shared/domain/initials'
 import { longDate, periodLabel } from '@/shared/domain/local-dates'
 import { plural } from '@/shared/domain/plural'
+import { useSession } from '@/shared/session'
 import { fonts, palette, textStyles, useTheme, type Tone } from '@/shared/theme'
 
 import type { HomeBadge, HomeLine } from '../home-lines'
@@ -119,7 +120,8 @@ function Cover({ line }: { line: HomeLine }) {
   const [from, to] = theme.cover(tone)
   const schedule = useSchedule(event.id)
   const participants = useParticipants(event.id, { enabled: participantsAvailable() })
-  const forYou = schedule.data ? itemsForYou(schedule.data) : 0
+  const viewerId = useSession((state) => state.session?.user.id)
+  const forYou = schedule.data && viewerId ? itemsForYou(schedule.data, viewerId) : 0
   const meta = [
     days > 1 ? `${days} dias` : longDate(event.period.startDate),
     forYou > 0 && plural(forYou, 'item para você', 'itens para você'),

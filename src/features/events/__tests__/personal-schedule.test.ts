@@ -210,6 +210,36 @@ describe('itemsForYou', () => {
       ],
     }
 
-    expect(itemsForYou(schedule)).toBe(3)
+    expect(itemsForYou(schedule, LU)).toBe(3)
+  })
+
+  it("counts for an Owner, who gets the whole schedule, only what reaches them: everyone's, chosen for them, or in a Field of people with them", () => {
+    const schedule: Schedule = {
+      generalInfo: [],
+      timeline: [
+        {
+          date: '2026-11-22',
+          items: [
+            item(1, 'Check-out', '2026-11-22', '11:00'),
+            {
+              ...item(2, 'Rádio', '2026-11-22', '10:00'),
+              audience: { kind: 'SELECTED', userIds: [BRUNO] },
+            },
+            {
+              ...item(3, 'Técnica', '2026-11-22', '08:00'),
+              audience: { kind: 'SELECTED', userIds: [MATIAS] },
+            },
+            {
+              ...item(4, 'Translado de volta', '2026-11-22', '00:40', [
+                people(5, 'Carro 1 - EC', [person(BRUNO, 'Bruno Reis')]),
+              ]),
+              audience: { kind: 'SELECTED', userIds: [] },
+            },
+          ],
+        },
+      ],
+    }
+
+    expect(itemsForYou(schedule, BRUNO)).toBe(3)
   })
 })

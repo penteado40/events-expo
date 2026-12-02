@@ -175,7 +175,7 @@ function Item({
                   {peopleFields === 1 ? '1 grupo neste item' : `${peopleFields} grupos neste item`}
                 </Text>
               </View>
-              {peopleFields > 1 && (
+              {shown.others.length > 0 && (
                 <Pressable
                   onPress={() => setAllOpen(true)}
                   accessibilityRole="button"
