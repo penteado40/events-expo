@@ -14,7 +14,7 @@ import {
   teamCopied,
   teamParticipants,
   togglePerson,
-  toggleTeam,
+  copyTeamChip,
   type AudienceDraft,
   type FieldDraft,
   type PersonChoice,
@@ -37,9 +37,9 @@ type Props = {
 
 /**
  * "Quem vê" in the editor (D-Editar): how many of those going it reaches, "15 de 20 vão"; a chip
- * for "Todos" with how many go and one per Team with someone going, copied in or taken out at a
- * press; the chosen people, each taken out with ×, marked in red whoever no longer goes (the API
- * refuses them); and "+ pessoa", for the sheet.
+ * for "Todos" with how many go and one per Team with someone going, copied in at a press (once
+ * copied, done); the chosen people, each taken out with ×, marked in red whoever no longer goes
+ * (the API refuses them); and "+ pessoa", for the sheet.
  */
 export function AudienceChips({
   audience,
@@ -101,7 +101,8 @@ export function AudienceChips({
               circle={copied ? chip.text : chip.bg}
               ink={copied ? colors.surface : chip.text}
               captionInk={copied ? chip.text : undefined}
-              onPress={() => onChange(toggleTeam(audience, team, going))}
+              disabled={copied}
+              onPress={() => onChange(copyTeamChip(audience, team, going))}
             />
           )
         })}
@@ -165,6 +166,7 @@ function Chip({
   ink,
   captionInk,
   checkWhenPressed = false,
+  disabled = false,
   onPress,
 }: {
   label: string
@@ -176,6 +178,8 @@ function Chip({
   captionInk?: string
   /** A Team's chip shows a check instead of its initials while pressed. */
   checkWhenPressed?: boolean
+  /** A Team copied whole is done: pressing it again takes no one out. */
+  disabled?: boolean
   onPress: () => void
 }) {
   const { colors } = useTheme()
@@ -184,7 +188,8 @@ function Chip({
       onPress={onPress}
       accessibilityRole="switch"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ checked: pressed }}
+      accessibilityState={{ checked: pressed, disabled }}
+      disabled={disabled}
       style={styles.chip}
     >
       <View style={[styles.circle, { backgroundColor: circle }]}>

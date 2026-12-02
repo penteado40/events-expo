@@ -366,32 +366,17 @@ export function copyTeam(
 }
 
 /**
- * A Team chip of "Quem vê" pressed again: takes who of the Team goes out of the chosen list,
- * keeping everyone else.
- */
-export function uncopyTeam(
-  audience: AudienceDraft,
-  team: Team,
-  participantIds: readonly number[],
-): AudienceDraft {
-  const people = teamParticipants(team, participantIds)
-  return { kind: 'SELECTED', userIds: audience.userIds.filter((id) => !people.includes(id)) }
-}
-
-/**
  * A Team chip of "Quem vê" pressed: from "Todos", a list of just the Team's people who go; on a
- * list, the Team copied in, or taken out when it is copied whole already.
+ * list, the Team copied in. It never takes anyone out: the list keeps no Team, so whoever came
+ * from it may also have been chosen avulso or by another Team (PROJ-272).
  */
-export function toggleTeam(
+export function copyTeamChip(
   audience: AudienceDraft,
   team: Team,
   participantIds: readonly number[],
 ): AudienceDraft {
-  if (audience.kind === 'ALL')
-    return copyTeam({ kind: 'SELECTED', userIds: [] }, team, participantIds)
-  return teamCopied(audience, team, participantIds)
-    ? uncopyTeam(audience, team, participantIds)
-    : copyTeam(audience, team, participantIds)
+  const from = audience.kind === 'ALL' ? { kind: 'SELECTED' as const, userIds: [] } : audience
+  return copyTeam(from, team, participantIds)
 }
 
 /**

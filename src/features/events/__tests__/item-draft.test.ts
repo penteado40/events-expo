@@ -23,9 +23,8 @@ import {
   toggleHighlight,
   togglePerson,
   copyTeam,
-  uncopyTeam,
   audienceGone,
-  toggleTeam,
+  copyTeamChip,
   audienceReach,
   type AudienceDraft,
   type ItemDraft,
@@ -623,15 +622,10 @@ describe('the Audience ("Quem vê")', () => {
     expect(teamCopied(selected([4]), cantores, going)).toBe(false)
   })
 
-  it('un-copies a Team, taking out who of it goes and keeping everyone else', () => {
-    expect(uncopyTeam(selected([3, 4, 5]), cantores, going)).toEqual(selected([3]))
-    expect(uncopyTeam(selected([4, 5]), cantores, going)).toEqual(selected([]))
-  })
-
-  it('toggles a Team chip: from "Todos" to just the Team, copied again taken out', () => {
-    expect(toggleTeam({ kind: 'ALL', userIds: [3] }, cantores, going)).toEqual(selected([4, 5]))
-    expect(toggleTeam(selected([3]), cantores, going)).toEqual(selected([3, 4, 5]))
-    expect(toggleTeam(selected([3, 4, 5]), cantores, going)).toEqual(selected([3]))
+  it('copies a Team from its chip: from "Todos" just the Team, on a list added, never taken out', () => {
+    expect(copyTeamChip({ kind: 'ALL', userIds: [3] }, cantores, going)).toEqual(selected([4, 5]))
+    expect(copyTeamChip(selected([3]), cantores, going)).toEqual(selected([3, 4, 5]))
+    expect(copyTeamChip(selected([3, 4, 5]), cantores, going)).toEqual(selected([3, 4, 5]))
   })
 
   it('tells who of a chosen list no longer goes, and nobody for "Todos"', () => {

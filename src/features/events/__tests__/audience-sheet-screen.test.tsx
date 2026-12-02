@@ -42,7 +42,7 @@ const audienceOf = async (itemId: number) => {
 beforeEach(() => mockRouter.back.mockClear())
 
 describe('"Quem vê" in the item editor', () => {
-  it('chooses with the chips: a Team copies who of it goes, pressed again takes them out', async () => {
+  it('chooses with the chips: a Team copies who of it goes, once; someone is taken out with ×', async () => {
     await renderAsOwner(<EditItemScreen eventId={MANAUS} itemId={PASSAGEM} />)
 
     const todos = await screen.findByRole('switch', { name: 'Todos que vão, 4 pessoas' })
@@ -50,17 +50,19 @@ describe('"Quem vê" in the item editor', () => {
     expect(screen.getByText('4 de 4 vão')).toBeOnTheScreen()
 
     await fireEvent.press(screen.getByRole('switch', { name: 'Cantores' }))
+    // Copied whole, the Team's chip is done: it takes no one out.
     expect(screen.getByRole('switch', { name: 'Cantores' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Cantores' })).toBeDisabled()
     expect(screen.getByRole('switch', { name: /^Todos que vão/ })).not.toBeChecked()
     expect(screen.getByText('2 de 4 vão')).toBeOnTheScreen()
     expect(screen.getByText('Jacque ×')).toBeOnTheScreen()
 
     await press('Tirar Lu Andrade de Quem vê')
     expect(screen.getByRole('switch', { name: 'Cantores' })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Cantores' })).toBeEnabled()
     expect(screen.getByText('1 de 4 vão')).toBeOnTheScreen()
 
-    await fireEvent.press(screen.getByRole('switch', { name: 'Cantores' }))
-    await fireEvent.press(screen.getByRole('switch', { name: 'Cantores' }))
+    await press('Tirar Jacque Moreira de Quem vê')
     expect(screen.getByText('0 de 4 vão')).toBeOnTheScreen()
     await press('Salvar')
     expect(screen.getByText('Escolha quem vê, ou marque Todos.')).toBeOnTheScreen()
