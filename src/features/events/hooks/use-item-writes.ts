@@ -20,7 +20,7 @@ export const peopleFieldsAvailable = () => itemsRepository.peopleFieldsAvailable
 /** Whether the editor offers "Quem vê": not over the events-api yet (its schedule omits it). */
 export const audienceAvailable = () => itemsRepository.audienceAvailable()
 
-/** Whether the editor offers "no Resumo": not over the events-api yet (PROJ-200). */
+/** Whether the editor offers "no Resumo" (PROJ-200). */
 export const highlightAvailable = () => itemsRepository.highlightAvailable()
 
 /** Whether the editor offers Personal notes: not over the events-api yet (PROJ-204, PROJ-205). */
@@ -57,10 +57,11 @@ async function writeFields(
   }
   for (const { key, input } of writes.add) {
     const { type: _, ...changes } = input
-    const id = added.get(key)
     await onField(key, async () => {
-      if (id !== undefined) await itemsRepository.updateField(eventId, itemId, id, changes)
-      else added.set(key, (await itemsRepository.addField(eventId, itemId, input)).id)
+      const id = added.get(key)
+      if (id !== undefined) return itemsRepository.updateField(eventId, itemId, id, changes)
+      // Added with its Highlight, in one write (PROJ-277).
+      added.set(key, (await itemsRepository.addField(eventId, itemId, input)).id)
     })
   }
   if (writes.order) {

@@ -174,6 +174,7 @@ export function createFakeApi({
       const fields = route.match(/^POST \/events\/(\d+)\/items\/(\d+)\/fields$/)
       if (fields) {
         const [eventId, itemId] = fields.slice(1).map(Number)
+        // The Highlight goes in the POST too (CreateFieldDto, PROJ-277).
         const added = await backend.addField(identity, eventId, itemId, fieldBody())
         return json(201, { data: fieldToApi(added as unknown as MockField) })
       }

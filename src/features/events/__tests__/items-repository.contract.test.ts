@@ -515,9 +515,6 @@ describe.each(implementations)('Event item lifecycle contract (%s)', (_, createR
 const PASSAGEM = 6
 
 describe.each(implementations)('Text Fields contract (%s)', (_, createRepository) => {
-  /** The events-api reads the Highlight (PROJ-200) but the app does not write it there yet. */
-  const HIGHLIGHT = createRepository(BRUNO).items.highlightAvailable()
-
   const fieldsOf = async (
     schedule: ReturnType<typeof createRepository>['schedule'],
     itemId: number,
@@ -565,7 +562,7 @@ describe.each(implementations)('Text Fields contract (%s)', (_, createRepository
       value: '127 V',
       highlight: false,
     })
-    expect(highlighted.highlight).toBe(HIGHLIGHT)
+    expect(highlighted.highlight).toBe(true)
     expect((await fieldsOf(schedule, PASSAGEM)).map((f) => f.name)).toEqual([
       'Obs',
       'Contato',
@@ -577,20 +574,17 @@ describe.each(implementations)('Text Fields contract (%s)', (_, createRepository
   it('edits only what it is given, the Highlight too', async () => {
     const { items } = createRepository(BRUNO)
 
-    // Over HTTP there is no Highlight to edit yet: the editor does not offer it.
-    if (HIGHLIGHT) {
-      expect(await items.updateField(MANAUS, PASSAGEM, 1, { highlight: true })).toEqual({
-        id: 1,
-        type: 'TEXT',
-        name: 'Obs',
-        value: 'Despachar o som às 14h',
-        highlight: true,
-      })
-    }
+    expect(await items.updateField(MANAUS, PASSAGEM, 1, { highlight: true })).toEqual({
+      id: 1,
+      type: 'TEXT',
+      name: 'Obs',
+      value: 'Despachar o som às 14h',
+      highlight: true,
+    })
     expect(await items.updateField(MANAUS, PASSAGEM, 1, { value: 'Às 13h' })).toMatchObject({
       name: 'Obs',
       value: 'Às 13h',
-      highlight: HIGHLIGHT,
+      highlight: true,
     })
   })
 
