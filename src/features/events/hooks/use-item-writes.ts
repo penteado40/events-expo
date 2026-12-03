@@ -60,12 +60,8 @@ async function writeFields(
     await onField(key, async () => {
       const id = added.get(key)
       if (id !== undefined) return itemsRepository.updateField(eventId, itemId, id, changes)
-      // Added without its Highlight, then put in the Resumo: the events-api's POST takes none, so
-      // the id is kept before that second write and saving again never adds the Field twice.
-      const { highlight, ...born } = input
-      added.set(key, (await itemsRepository.addField(eventId, itemId, born)).id)
-      if (highlight)
-        await itemsRepository.updateField(eventId, itemId, added.get(key)!, { highlight })
+      // Added with its Highlight, in one write (PROJ-277).
+      added.set(key, (await itemsRepository.addField(eventId, itemId, input)).id)
     })
   }
   if (writes.order) {

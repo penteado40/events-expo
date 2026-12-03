@@ -446,10 +446,9 @@ describe('NewItemScreen', () => {
     addField.mockRestore()
   })
 
-  it('saving again after a new Field failed to go in the Resumo, keeps the one Field', async () => {
-    const updateField = jest
-      .spyOn(mockBackend, 'updateField')
-      .mockRejectedValueOnce(new Error('offline'))
+  it('adds a new Field already in the Resumo in one write', async () => {
+    const addField = jest.spyOn(mockBackend, 'addField')
+    const updateField = jest.spyOn(mockBackend, 'updateField')
     await renderAs(OWNER, <NewItemScreen eventId={MINAS} />)
 
     await fireEvent.changeText(await screen.findByLabelText('Nome do item'), 'Almoço')
@@ -458,14 +457,16 @@ describe('NewItemScreen', () => {
     await fireEvent.changeText(field('Valor'), 'Restaurante do hotel')
     await fireEvent.press(screen.getByRole('switch', { name: 'Onde no Resumo' }))
     await press('Criar item')
-    expect(await screen.findByText('Não foi possível salvar. Tente de novo.')).toBeOnTheScreen()
-    await press('Criar item')
 
     await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
+    expect(addField).toHaveBeenCalledTimes(1)
+    expect(addField.mock.calls[0][3]).toMatchObject({ name: 'Onde', highlight: true })
+    expect(updateField).not.toHaveBeenCalled()
     const lunch = (await allItems(MINAS)).find((i) => i.name === 'Almoço')
     expect(lunch?.fields).toEqual([
       expect.objectContaining({ name: 'Onde', value: 'Restaurante do hotel', highlight: true }),
     ])
+    addField.mockRestore()
     updateField.mockRestore()
   })
 

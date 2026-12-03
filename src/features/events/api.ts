@@ -87,9 +87,9 @@ export const eventsRepository = selectRepository<EventsRepository>('events', {
 
 /**
  * A Field write in the events-api's body (PROJ-198, PROJ-201, PROJ-203): `kind` for the type, and a
- * Field of people's people as `{ userId }` or `{ name }`. The Highlight (PROJ-200) goes only in an
- * edit: the API's POST does not take it. What the API does not take yet (Personal notes and who
- * sees them) is left out; the editor does not offer it there.
+ * Field of people's people as `{ userId }` or `{ name }`, and the Highlight (PROJ-200), in a new
+ * Field too (PROJ-277). What the API does not take yet (Personal notes and who sees them) is left
+ * out; the editor does not offer it there.
  */
 function toApiField(input: ItemFieldInput | ItemFieldChanges): Record<string, unknown> {
   const body: Record<string, unknown> = {}
@@ -101,7 +101,7 @@ function toApiField(input: ItemFieldInput | ItemFieldChanges): Record<string, un
       'userId' in person ? { userId: person.userId } : { name: person.name },
     )
   }
-  if (!('type' in input) && input.highlight !== undefined) body.highlight = input.highlight
+  if (input.highlight !== undefined) body.highlight = input.highlight
   return body
 }
 
@@ -129,14 +129,11 @@ export function createHttpEventItemsRepository(http: HttpClient): EventItemsRepo
       http.post(`/events/${eventId}/items/${itemId}/cancel`, { schema: eventItemSchema }),
     uncancel: (eventId, itemId) =>
       http.post(`/events/${eventId}/items/${itemId}/uncancel`, { schema: eventItemSchema }),
-    // The POST takes no Highlight (PROJ-200): a Field born in the Summary gets it in a PATCH after.
-    addField: async (eventId, itemId, input) => {
-      const added = await http.post(`/events/${eventId}/items/${itemId}/fields`, {
+    addField: (eventId, itemId, input) =>
+      http.post(`/events/${eventId}/items/${itemId}/fields`, {
         body: toApiField(input),
         schema: itemFieldSchema,
-      })
-      return input.highlight ? updateField(eventId, itemId, added.id, { highlight: true }) : added
-    },
+      }),
     updateField,
     removeField: (eventId, itemId, fieldId) =>
       http.send('DELETE', `/events/${eventId}/items/${itemId}/fields/${fieldId}`),

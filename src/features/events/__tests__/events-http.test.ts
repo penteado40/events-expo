@@ -227,7 +227,7 @@ describe('HTTP items and schedule over the events-api as it is', () => {
     ])
   })
 
-  it('writes a text Field in the body the API takes, its Highlight in a PATCH after the POST', async () => {
+  it('writes a text Field in the body the API takes, its Highlight in the POST itself', async () => {
     const answer = {
       id: 4,
       kind: 'TEXT',
@@ -265,9 +265,8 @@ describe('HTTP items and schedule over the events-api as it is', () => {
       [
         'POST',
         'https://api.test/events/7/items/9/fields',
-        { kind: 'TEXT', name: 'Obs', value: 'Despachar o som' },
+        { kind: 'TEXT', name: 'Obs', value: 'Despachar o som', highlight: true },
       ],
-      ['PATCH', 'https://api.test/events/7/items/9/fields/4', { highlight: true }],
       [
         'POST',
         'https://api.test/events/7/items/9/fields',
