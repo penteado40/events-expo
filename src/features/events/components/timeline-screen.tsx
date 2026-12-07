@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router'
 import { useRef, useState } from 'react'
 import {
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -31,6 +32,7 @@ import type { Event } from '../api'
 import type { EventItem, ItemField } from '../schemas'
 import { useEvent } from '../hooks/use-event'
 import { useDeleteItem, useMoveItem, type ItemMove } from '../hooks/use-item-writes'
+import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
 import {
   audienceMark,
@@ -144,6 +146,7 @@ function Timeline({
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const scroll = useRef<ScrollViewInstance>(null)
+  const refresh = usePullRefresh(event.id)
   const dayTops = useRef(new Map<string, number>())
   const [chosen, setChosen] = useState<ItemLine | null>(null)
   const [selectedDay, setSelectedDay] = useState<string | null>(
@@ -174,6 +177,13 @@ function Timeline({
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <ScrollView
         ref={scroll}
+        refreshControl={
+          <RefreshControl
+            refreshing={refresh.refreshing}
+            onRefresh={refresh.onRefresh}
+            tintColor={colors.action}
+          />
+        }
         contentContainerStyle={[
           styles.scroll,
           !production && { paddingBottom: EVENT_TAB_BAR_SPACE },

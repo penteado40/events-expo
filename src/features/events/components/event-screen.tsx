@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router'
 import { Fragment, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 import {
   Badge,
@@ -23,6 +23,7 @@ import type { Event } from '../api'
 import { useEvent } from '../hooks/use-event'
 import { participantsAvailable, useGroupMembers, useParticipants } from '../hooks/use-participants'
 import { usePublishEvent } from '../hooks/use-publish-event'
+import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
 import { ITEM_STATE_MARKS } from '../item-state'
 import { assembleSchedule, type ItemLine } from '../schedule-lines'
@@ -44,6 +45,7 @@ export function EventScreen({ eventId }: { eventId: number }) {
   const router = useRouter()
   const user = useSession((state) => state.session?.user)
   const event = useEvent(eventId)
+  const refresh = usePullRefresh(eventId)
   const role = event.data && user ? roleIn(user, event.data.groupId) : null
   const can = event.data && role ? eventPermissions(role, event.data) : null
   const tone = autoTone(eventId)
@@ -54,7 +56,16 @@ export function EventScreen({ eventId }: { eventId: number }) {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
-      <ScrollView contentContainerStyle={[styles.scroll, can?.publishes && styles.scrollOverFoot]}>
+      <ScrollView
+        contentContainerStyle={[styles.scroll, can?.publishes && styles.scrollOverFoot]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refresh.refreshing}
+            onRefresh={refresh.onRefresh}
+            tintColor={colors.action}
+          />
+        }
+      >
         <EventCover tone={tone} height={146}>
           {can?.editsEvent && (
             <Pressable

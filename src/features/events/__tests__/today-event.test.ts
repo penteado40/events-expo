@@ -42,11 +42,16 @@ describe('todayEvent', () => {
 
   it.each([
     ['one the person does not go to', { isParticipant: false }],
-    ['one with unknown participation', { isParticipant: null }],
     ['a Cancelled one', { cancelled: true }],
     ['a Draft', { state: 'DRAFT' as const }],
   ])('skips %s', (_, extra) => {
     expect(todayEvent([event(1, ['2026-10-31', '2026-10-31'], extra)], NOW)).toBeNull()
+  })
+
+  it('keeps one whose participation the list does not say', () => {
+    expect(
+      todayEvent([event(1, ['2026-10-31', '2026-10-31'], { isParticipant: null })], NOW)?.id,
+    ).toBe(1)
   })
 
   it('skips a Finished event', () => {

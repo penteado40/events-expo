@@ -1,4 +1,4 @@
-const pad = (n: number) => String(n).padStart(2, '0')
+import { pad } from './local-dates'
 
 /**
  * When the version shown without a connection was read, as the app says it: "salvo às 14:32" for
