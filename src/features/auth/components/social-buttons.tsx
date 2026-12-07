@@ -2,7 +2,7 @@ import * as WebBrowser from 'expo-web-browser'
 import { StyleSheet, Text, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 
-import { Button } from '@/shared/components/ui'
+import { Button, decorativeSvg } from '@/shared/components/ui'
 import { fonts, palette, useTheme } from '@/shared/theme'
 
 import type { SsoProvider } from '../hooks/use-sso-sign-in'
@@ -56,7 +56,7 @@ export function SocialButtons({ divider, onPress, pending, disabled }: Props) {
 
 function AppleLogo() {
   return (
-    <Svg width={16} height={16} viewBox="0 0 24 24" fill="#FFFFFF" accessible={false}>
+    <Svg width={16} height={16} viewBox="0 0 24 24" fill="#FFFFFF" {...decorativeSvg}>
       <Path d="M16.5 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.8-.8-3-.8c-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.2.8 1.1 1.7 2.3 2.9 2.3 1.1 0 1.6-.7 3-.7s1.8.7 3 .7 2-1.1 2.8-2.2c.9-1.3 1.2-2.5 1.3-2.6 0 0-2.5-1-2.5-3.7zM14.3 5.6c.6-.8 1.1-1.8 1-2.8-.9 0-2 .6-2.7 1.4-.6.7-1.1 1.7-1 2.7 1 .1 2-.5 2.7-1.3z" />
     </Svg>
   )

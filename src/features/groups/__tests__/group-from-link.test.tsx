@@ -1,0 +1,61 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen } from '@testing-library/react-native'
+import { Text } from 'react-native'
+
+import { mockBackend } from '@/shared/mock-backend'
+import { useSession, userSchema } from '@/shared/session'
+
+import { GroupFromLink } from '../components/group-from-link'
+import { useGroupChoice } from '../group-choice-store'
+
+jest.mock('expo-router', () => {
+  const { Text } = jest.requireActual('react-native')
+  return { Redirect: ({ href }: { href: string }) => <Text>Redirect para {href}</Text> }
+})
+
+const NO_GROUP = 7
+
+async function openAs(userId: number, groupId?: string) {
+  const user = userSchema.parse(mockBackend.user(userId))
+  useSession.setState({ session: { id: `demo-${userId}`, user, live: false } })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  await render(
+    <QueryClientProvider client={client}>
+      <GroupFromLink groupId={groupId}>{(id) => <Text>Tela do Group {id}</Text>}</GroupFromLink>
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(() => {
+  useGroupChoice.setState({ chosenBy: {} })
+})
+
+describe('GroupFromLink', () => {
+  it('opens the screen in the Group the link names', async () => {
+    await openAs(2, '1')
+
+    expect(screen.getByText('Tela do Group 1')).toBeOnTheScreen()
+  })
+
+  it('opens it in the Group the Início shows when the address names none', async () => {
+    const user = userSchema.parse(mockBackend.user(2))
+    const other = user.memberships.at(-1)!.groupId
+    useGroupChoice.setState({ chosenBy: { [user.id]: other } })
+
+    await openAs(2)
+
+    expect(await screen.findByText(`Tela do Group ${other}`)).toBeOnTheScreen()
+  })
+
+  it('goes back to the Início when the Group in the link is not a number', async () => {
+    await openAs(2, 'abc')
+
+    expect(screen.getByText('Redirect para /')).toBeOnTheScreen()
+  })
+
+  it('goes back to the Início when there is no Group to open it in', async () => {
+    await openAs(NO_GROUP)
+
+    expect(await screen.findByText('Redirect para /')).toBeOnTheScreen()
+  })
+})

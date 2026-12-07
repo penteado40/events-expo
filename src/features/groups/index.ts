@@ -1,4 +1,5 @@
 export { AddPersonScreen } from './components/add-person-screen'
+export { GroupFromLink } from './components/group-from-link'
 export { GroupHome } from './components/group-home'
 export type { GroupNoteSource } from './components/group-switcher'
 export { GroupPeople } from './components/group-people'

@@ -1,6 +1,8 @@
 import type { ColorValue } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 
+import { decorativeSvg } from './decorative-svg'
+
 /** Icons from the Media kit (Ícones): 1.8 px stroke on a 24 grid, rounded ends. */
 const ICONS = {
   home: <Path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
@@ -77,7 +79,7 @@ export function Icon({ name, color, size = 24, strokeWidth = 1.8 }: Props) {
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
-      accessible={false}
+      {...decorativeSvg}
     >
       {ICONS[name]}
     </Svg>
