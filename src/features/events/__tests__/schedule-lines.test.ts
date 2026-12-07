@@ -197,7 +197,7 @@ describe('assembleSchedule', () => {
   })
 })
 
-describe('assembleSchedule since the last visit', () => {
+describe('assembleSchedule since the Last seen', () => {
   const changed = {
     ...item('Passagem de som', ['2026-11-21', '16:00'], teatro),
     seen: { when: { date: '2026-11-21', time: '15:00', timezone: MANAUS_TZ } },
@@ -224,7 +224,7 @@ describe('assembleSchedule since the last visit', () => {
   })
 
   it('leaves the ghosts out unless asked, then puts each on its own day by its time', () => {
-    const asked = assembleSchedule(schedule, saidaManaus, { ghosts: true })
+    const asked = assembleSchedule(schedule, saidaManaus, { withRemoved: true })
 
     expect(names(assembleSchedule(schedule, saidaManaus).days[0].items)).toEqual([
       'Passagem de som',
@@ -233,14 +233,14 @@ describe('assembleSchedule since the last visit', () => {
     expect(asked.days[0].items.map((l) => [l.name, l.since])).toEqual([
       ['Passagem de som', { kind: 'changed', time: '15:00' }],
       ['Show', null],
-      ['Desmontagem', { kind: 'gone' }],
+      ['Desmontagem', { kind: 'removed' }],
     ])
   })
 
   it('gives a ghost a day of its own, and is not empty with only a ghost', () => {
     const onlyGhost = { generalInfo: [], timeline: [], removed: [tecnica] }
 
-    const lines = assembleSchedule(onlyGhost, saidaManaus, { ghosts: true })
+    const lines = assembleSchedule(onlyGhost, saidaManaus, { withRemoved: true })
 
     expect(lines.days.map((d) => [d.date, names(d.items)])).toEqual([
       ['2026-11-19', ['Técnica viaja antes']],

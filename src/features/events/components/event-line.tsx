@@ -12,7 +12,7 @@ import { participantsAvailable, useParticipants } from '../hooks/use-participant
 import { useSchedule } from '../hooks/use-schedule'
 import { illustrationOf } from '../illustration'
 import { itemsForYou } from '../personal-schedule'
-import { changeCount, changesLabel } from '../since-last-visit'
+import { changeCount, changesLabel } from '../since-last-seen'
 import { CoverIllustration } from './event-cover'
 
 /** The featured card's foot shows this many faces before "N vão". */
@@ -113,7 +113,7 @@ function Row({ line }: { line: HomeLine }) {
  * The featured card (D-Início): the cover with the badge, the name and the Event's illustration;
  * under it the place, the days and how many items reach the person ("9 itens para você"), and on
  * the right the first faces of who goes and "N vão". Beside the badge, how many changes since the
- * last visit ("3 MUDANÇAS", story 18).
+ * Last seen ("3 MUDANÇAS", story 18).
  */
 function Cover({ line }: { line: HomeLine }) {
   const theme = useTheme()

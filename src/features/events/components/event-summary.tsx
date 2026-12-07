@@ -15,8 +15,9 @@ import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
 import { illustrationOf } from '../illustration'
 import { summaryCards, type SummaryCard } from '../personal-schedule'
-import { changeCount, changesLabel, eventSince } from '../since-last-visit'
+import { changeCount, changesLabel, eventSince } from '../since-last-seen'
 import { EventCover } from './event-cover'
+import { WasText } from './was-text'
 import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
 
 /**
@@ -24,7 +25,7 @@ import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
  * name and the Event's illustration; the card with "VOCÊ VAI", the name, where in its timezone
  * ("horário de Manaus") and the period; then the Summary, a card per item with a Field in
  * Highlight showing only those, the Fields of people as the viewer's own ("Seu quarto: 101"). A
- * card opens its item. The Event's bar below. Since the last visit (stories 18, 25, 32, 33): how
+ * card opens its item. The Event's bar below. Since the Last seen (stories 18, 25, 32, 33): how
  * many changes ("3 MUDANÇAS"), where and when seen last struck beside what is now, and on each
  * card the old time struck or "NOVO".
  */
@@ -162,14 +163,7 @@ function Fact({
         <Icon name={icon} color={badge.text} size={18} />
       </View>
       <View style={styles.factText}>
-        {was !== undefined && (
-          <Text
-            accessibilityLabel={`antes ${was}`}
-            style={[textStyles.caption, styles.struck, { color: theme.colors.textMuted }]}
-          >
-            {was}
-          </Text>
-        )}
+        {was !== undefined && <WasText value={was} />}
         <Text
           style={[
             styles.factTitle,
@@ -234,11 +228,7 @@ export function SummaryCardRow({
         {day ? (
           <>
             <Text style={[styles.day, { color: palette[tone][700] }]}>{day}</Text>
-            {changed?.time !== undefined && (
-              <Text style={[styles.time, styles.struck, { color: colors.textMuted }]}>
-                {changed.time}
-              </Text>
-            )}
+            {changed?.time !== undefined && <WasText value={changed.time} style={styles.time} />}
             <Text
               style={[
                 styles.time,

@@ -5,11 +5,11 @@ import type { EventItem, FieldSeen, ItemField, PersonSeen, Schedule } from './sc
 /**
  * How an item shows since the person's Last seen (stories 32–35, events-api Last seen): new
  * ("NOVO"), changed with what they saw last struck beside what is now (only the net difference),
- * or gone, a ghost of what they saw ("você não está mais neste item").
+ * or removed, a ghost of what they saw ("você não está mais neste item").
  */
 export type ItemSince =
   | { kind: 'new' }
-  | { kind: 'gone' }
+  | { kind: 'removed' }
   | {
       kind: 'changed'
       /** The old time, or day and time when the day changed: "15:00", "Sex 20 · 16:00". */
@@ -20,7 +20,7 @@ export type ItemSince =
     }
 
 /**
- * An item since the last visit, from what the schedule says the person saw (`seen`) against what
+ * An item since the Last seen, from what the schedule says the person saw (`seen`) against what
  * it is now: only what really differs is struck, so a change undone marks nothing. An item that
  * started reaching them, or was a Draft when they last saw it, is only new: never struck.
  */
@@ -53,7 +53,7 @@ export const personKey = (person: PersonSeen) =>
 
 /**
  * Whether a Field differs from how it was seen: its value, or who is in it (the order aside); one
- * that was not there differs, one gone since does not mark the item.
+ * that was not there differs, one removed since does not mark the item.
  */
 function fieldDiffers(was: FieldSeen, fields: ItemField[]): boolean {
   const field = fields.find((f) => f.id === was.id)
@@ -66,7 +66,7 @@ function fieldDiffers(was: FieldSeen, fields: ItemField[]): boolean {
 }
 
 /**
- * Where and when of the Event as the person saw them at the last visit, where they differ now
+ * Where and when of the Event as the person saw them at their Last seen, where they differ now
  * (story 25): the place, the period as it reads ("13 a 15 de nov.").
  */
 export function eventSince(
@@ -82,7 +82,7 @@ export function eventSince(
 }
 
 /**
- * How many changes since the last visit ("3 mudanças", story 18): each item new, changed or gone,
+ * How many changes since the Last seen ("3 mudanças", story 18): each item new, changed or removed,
  * and where and when of the Event, once.
  */
 export function changeCount(schedule: Schedule): number {

@@ -31,8 +31,9 @@ import {
   type PersonalItem,
 } from '../personal-schedule'
 import { scheduleItems } from '../schedule-lines'
-import { itemSince } from '../since-last-visit'
+import { itemSince } from '../since-last-seen'
 import { EventCover } from './event-cover'
+import { WasText } from './was-text'
 import { OpenOnMap } from './open-on-map'
 
 /**
@@ -42,7 +43,7 @@ import { OpenOnMap } from './open-on-map'
  * the viewer's own, the others behind "Ver todos" (the other cars); each person with the Personal
  * note the viewer may see ("Sua nota · só você e a produção"), a loose name marked "SEM LOGIN",
  * someone who left marked "fora do Event", and a tap on a Participant's phone opening WhatsApp.
- * Under it, who changed it last. Since the last visit (stories 32, 33, 41): "NOVO PARA VOCÊ", the
+ * Under it, who changed it last. Since the Last seen (stories 32, 33, 41): "NOVO PARA VOCÊ", the
  * old time and value struck beside the new, who joined a Field of people marked and who left it
  * struck.
  */
@@ -132,14 +133,7 @@ function Item({
           >
             {cancelled && <Badge label="CANCELADO" tone="red" />}
             {since?.kind === 'new' && <Badge label="NOVO PARA VOCÊ" tone="coral" />}
-            {changed?.name !== undefined && (
-              <Text
-                accessibilityLabel={`antes ${changed.name}`}
-                style={[textStyles.caption, styles.struck, { color: colors.textMuted }]}
-              >
-                {changed.name}
-              </Text>
-            )}
+            {changed?.name !== undefined && <WasText value={changed.name} />}
             <Text
               accessibilityRole="header"
               style={[styles.name, { color: colors.text }, cancelled && styles.struck]}
@@ -157,14 +151,7 @@ function Item({
                   </Text>
                 </View>
                 <View style={styles.whenCell}>
-                  {changed?.time !== undefined && (
-                    <Text
-                      accessibilityLabel={`antes ${changed.time}`}
-                      style={[textStyles.caption, styles.struck, { color: colors.textMuted }]}
-                    >
-                      {changed.time}
-                    </Text>
-                  )}
+                  {changed?.time !== undefined && <WasText value={changed.time} />}
                   <Text
                     style={[
                       styles.whenValue,
@@ -222,14 +209,7 @@ function Item({
                   </Text>
                   {field.added && <Badge label="NOVO" tone="coral" />}
                 </View>
-                {field.was !== null && (
-                  <Text
-                    accessibilityLabel={`antes ${field.was}`}
-                    style={[textStyles.caption, styles.struck, { color: colors.textMuted }]}
-                  >
-                    {field.was}
-                  </Text>
-                )}
+                {field.was !== null && <WasText value={field.was} />}
                 <Text
                   style={[styles.strong, { color: field.was !== null ? coral.text : colors.text }]}
                 >
@@ -243,11 +223,7 @@ function Item({
           {where !== '' && (
             <View style={[styles.box, { backgroundColor: colors.surface }]}>
               <Text style={[textStyles.caption, { color: colors.textMuted }]}>Local</Text>
-              {changed?.place ? (
-                <Text style={[textStyles.caption, styles.struck, { color: colors.textMuted }]}>
-                  {changed.place}
-                </Text>
-              ) : null}
+              {changed?.place ? <WasText value={changed.place} /> : null}
               <Text style={[styles.strong, { color: colors.text }]}>{where}</Text>
             </View>
           )}
@@ -306,7 +282,7 @@ function PeopleBox({
 }
 
 /**
- * Someone of a Field of people: who left since the last visit faded and struck, "SAIU"; who
+ * Someone of a Field of people: who left since the Last seen faded and struck, "SAIU"; who
  * joined, "ENTROU".
  */
 function PersonRow({ person, phone }: { person: ShownPerson; phone: string | null }) {

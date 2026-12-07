@@ -39,7 +39,7 @@ async function luVisits() {
   await view.unmount()
 }
 
-describe('since the last visit, for a Participant', () => {
+describe('since the Last seen, for a Participant', () => {
   it('strikes "15:00" beside "16:00" on the first visit after the change, and not on the next', async () => {
     await mockBackend.updateItem(BRUNO, MANAUS, PASSAGEM, { time: '15:00' })
     await luVisits()

@@ -177,7 +177,7 @@ Reescrever o events-expo para a primeira fatia da V2, com o design D (canvas "ev
 
 **Dados e sincronização**
 
-- Ao abrir um Event, o app lê a `schedule` e então chama `last-seen` com o `seenUpTo` recebido, uma vez por abertura e sem reler a `schedule`, para que as marcas apareçam nesta visita e sumam na próxima. Só quem vai marca: a produção (Owners e Super admin), que vê os Drafts e faz as mudanças, não tem marcas.
+- Ao abrir um Event, o app lê a `schedule` e então chama `last-seen` com o `seenUpTo` recebido, uma vez por visita, para que as marcas apareçam nesta visita e sumam na próxima. A visita dura enquanto o Resumo ou a Timeline do Event estiver aberto: a leitura marcada fica na tela (o item aberto dali também a usa) e só o puxar para atualizar a relê; a abertura seguinte lê e marca de novo. Só quem vai marca: a produção (Owners e Super admin), que vê os Drafts e faz as mudanças, não tem marcas.
 - As escritas da produção invalidam a `schedule`, a lista de Events e os Participants do Event. Sem atualização otimista nesta fatia, exceto a ordem manual.
 - A última leitura de cada Event fica em cache persistido no aparelho, para a consulta sem conexão.
 - Os módulos entram em `LIVE_MODULES` um a um, conforme as tarefas da events-api ficam prontas; até lá, o mock V2 responde com o cenário de Manaus.

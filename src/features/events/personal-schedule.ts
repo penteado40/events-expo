@@ -2,7 +2,7 @@ import { timeIn, todayIn, type LocalDate, type Period } from '@/shared/domain/lo
 
 import { assembleSchedule, scheduleItems, type ItemLine } from './schedule-lines'
 import type { EventItem, FieldPerson, FieldSeen, PeopleField, Schedule } from './schemas'
-import { personKey } from './since-last-visit'
+import { personKey } from './since-last-seen'
 
 /** One person of a Field of people as the viewer sees them. */
 export type ShownPerson = {
@@ -20,7 +20,7 @@ export type ShownPerson = {
   note: string | null
   /** Over the viewer's own note: who else sees it. */
   noteLabel: string | null
-  /** Since the last visit: "ENTROU", or "saiu", struck at the Field's end. */
+  /** Since the Last seen: "ENTROU", or "saiu", struck at the Field's end. */
   change: 'joined' | 'left' | null
 }
 
@@ -38,9 +38,9 @@ export type ShownTextField = {
   id: number
   name: string
   value: string
-  /** The value seen at the last visit, struck beside the new one; `null` unchanged or new. */
+  /** The value seen at the Last seen, struck beside the new one; `null` unchanged or new. */
   was: string | null
-  /** Not there at the last visit: "NOVO". */
+  /** Not there at the Last seen: "NOVO". */
   added: boolean
 }
 
@@ -60,7 +60,7 @@ export type PersonalItem = {
  * An item for the person who sees it (PRD, schedule assembly): the Fields of people filtered to
  * the viewer's own, the rest kept for "Ver todos"; each Personal note shown where it may be, the
  * viewer's own always (the API already leaves out the ones they may not see) and the others' only
- * where the Field shows them to everyone in the item. Since the last visit, what changed: a text
+ * where the Field shows them to everyone in the item. Since the Last seen, what changed: a text
  * Field's old value, a new Field, who joined a Field of people and who left it (at its end, struck);
  * nothing in an item that is only new (a Draft published), as `itemSince`.
  */

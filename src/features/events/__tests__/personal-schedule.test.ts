@@ -393,7 +393,7 @@ describe('firstItemFor', () => {
   })
 })
 
-describe('personalItem since the last visit', () => {
+describe('personalItem since the Last seen', () => {
   const swapped = {
     ...translado,
     seen: {

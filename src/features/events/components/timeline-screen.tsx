@@ -53,6 +53,7 @@ import {
   type ScheduleLines,
 } from '../schedule-lines'
 import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
+import { WasText } from './was-text'
 
 /**
  * The Owner's Timeline (D-Timeline, PROJ-220, PROJ-234): the whole schedule, Drafts and every
@@ -63,7 +64,7 @@ import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
  * person (`itemActions`: editar, publicar, cancelar, descancelar, apagar) opens them, with its last
  * change; a Cancelled Event has none. A Participant of a published Event (PROJ-224) sees the items
  * that reach them, each with their own Fields of people ("Seu carro: Carro 1 - EC"), opening the
- * item, and the Event's bar below. Since the last visit (stories 32–35), a changed item has what
+ * item, and the Event's bar below. Since the Last seen (stories 32–35), a changed item has what
  * was seen struck beside what is now, in coral; a new one "NOVO"; one that no longer reaches the
  * person stays as a ghost, struck, "você não está mais neste item". Opening it marks the Last seen.
  */
@@ -109,7 +110,7 @@ export function TimelineScreen({
     return (
       <Timeline
         event={event.data}
-        lines={assembleSchedule(schedule.data, event.data.period, { ghosts: true })}
+        lines={assembleSchedule(schedule.data, event.data.period, { withRemoved: true })}
         role={role}
         can={can}
         viewerId={user.id}
@@ -174,7 +175,7 @@ function Timeline({
   const production = can.seesDrafts
   const openItem = (line: ItemLine) => router.push(`/events/${event.id}/items/${line.id}`)
   const onPressFor = (line: ItemLine) =>
-    line.since?.kind === 'gone'
+    line.since?.kind === 'removed'
       ? undefined
       : !production
         ? openItem
@@ -497,22 +498,22 @@ function ItemRow({
   const { colors } = theme
   const untimed = line.time === null
   const since = line.since
-  const gone = since?.kind === 'gone'
+  const removed = since?.kind === 'removed'
   const changed = since?.kind === 'changed' ? since : null
-  // Changed or new since the last visit: in coral, the struck values beside what is now.
+  // Changed or new since the Last seen: in coral, the struck values beside what is now.
   const marked = !!changed || since?.kind === 'new'
   const coral = theme.badge('coral')
   const cancelled = line.state === 'CANCELLED'
   const when = general ? '' : (line.time ?? 'a definir')
   const accent = marked ? palette.coral[500] : palette[track.tone][500]
-  const mark = gone ? null : ITEM_STATE_MARKS[line.state]
+  const mark = removed ? null : ITEM_STATE_MARKS[line.state]
   const audience = production ? audienceMark(line.item) : null
   const inSummary = production ? highlightMark(line.item) : null
   const featured =
     !cancelled &&
-    !gone &&
+    !removed &&
     (line.item.highlight || line.item.fields.some((field) => field.highlight))
-  const detail = gone
+  const detail = removed
     ? 'você não está mais neste item'
     : [line.detail, ...(featured ? highlightsOf(line.item) : []), ...yours]
         .filter(Boolean)
@@ -537,7 +538,7 @@ function ItemRow({
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={label}
-      style={[styles.row, gone && styles.ghost]}
+      style={[styles.row, removed && styles.ghost]}
     >
       {!(track.first && track.last) && (
         <View
@@ -561,7 +562,7 @@ function ItemRow({
       {!general &&
         (changed?.time !== undefined ? (
           <View style={styles.timeChanged}>
-            <Text style={[styles.timeWas, { color: colors.textMuted }]}>{changed.time}</Text>
+            <WasText value={changed.time} style={styles.timeWas} />
             <Text style={[untimed ? styles.untimedNow : styles.timeNow, { color: coral.text }]}>
               {when}
             </Text>
@@ -571,7 +572,7 @@ function ItemRow({
             style={[
               untimed ? styles.untimed : styles.time,
               { color: untimed || cancelled ? colors.textMuted : colors.text },
-              gone && styles.struck,
+              removed && styles.struck,
             ]}
           >
             {when}
@@ -584,7 +585,7 @@ function ItemRow({
           { boxShadow: `0 0 0 4px ${colors.bg}` },
           // Filled when the item has its time, a bare ring when "a definir"; a featured item's
           // dot is larger, like its card, and a Cancelled one is gray.
-          gone
+          removed
             ? {
                 borderWidth: 2,
                 borderStyle: 'dashed',
@@ -602,7 +603,7 @@ function ItemRow({
       <View
         style={[
           styles.card,
-          gone
+          removed
             ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.textMuted }
             : cancelled
               ? { backgroundColor: colors.divider }
@@ -618,18 +619,14 @@ function ItemRow({
                     : { backgroundColor: colors.surface },
         ]}
       >
-        {changed?.name !== undefined && (
-          <Text style={[styles.detail, styles.struck, { color: colors.textMuted }]}>
-            {changed.name}
-          </Text>
-        )}
+        {changed?.name !== undefined && <WasText value={changed.name} style={styles.detail} />}
         <View style={styles.cardTop}>
           <Text
             style={[
               styles.itemName,
               { color: cancelled ? colors.textMuted : featured ? '#FFFFFF' : colors.text },
               featured && styles.featuredName,
-              (cancelled || gone) && styles.struck,
+              (cancelled || removed) && styles.struck,
             ]}
           >
             {line.name}
@@ -914,7 +911,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: spacing.touchTarget },
   time: { width: 52, fontFamily: fonts.sans700, fontSize: 15 },
   timeChanged: { width: 52 },
-  timeWas: { fontFamily: fonts.sans400, fontSize: 12, textDecorationLine: 'line-through' },
+  timeWas: { fontFamily: fonts.sans400, fontSize: 12 },
   timeNow: { fontFamily: fonts.sans700, fontSize: 15 },
   untimedNow: { fontFamily: fonts.sans600, fontSize: 12 },
   ghost: { opacity: 0.6 },

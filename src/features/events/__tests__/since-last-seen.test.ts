@@ -1,7 +1,7 @@
 import type { Period } from '@/shared/domain/local-dates'
 
 import type { EventItem, Schedule } from '../schemas'
-import { changeCount, eventSince, itemSince } from '../since-last-visit'
+import { changeCount, eventSince, itemSince } from '../since-last-seen'
 
 const MANAUS_TZ = 'America/Manaus'
 
@@ -21,7 +21,7 @@ function passagem(extra: Partial<EventItem> = {}): EventItem {
   }
 }
 
-describe('itemSince: an item since the last visit', () => {
+describe('itemSince: an item since the Last seen', () => {
   it('is unmarked with nothing seen, or nothing different from what was seen', () => {
     expect(itemSince(passagem())).toBeNull()
     expect(
@@ -119,7 +119,7 @@ describe('itemSince: an item since the last visit', () => {
   })
 })
 
-describe('changeCount: "3 mudanças" since the last visit', () => {
+describe('changeCount: "3 mudanças" since the Last seen', () => {
   const saidaManaus: Period = {
     startDate: '2026-11-20',
     endDate: '2026-11-22',
