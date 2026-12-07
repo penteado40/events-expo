@@ -14,11 +14,12 @@ import type {
 import type { Audience, EventItem, ItemField, PersonalNotesVisibility } from './schemas'
 
 /**
- * A text Field as the editor holds it: `key` names it on screen (`field-<id>` for one the item
- * has, `new-<n>` for one added here), `id` is the API's, `null` until it is saved.
+ * A Field of one text value as the editor holds it, a text Field or a Field of address
+ * (ADR-0021): `key` names it on screen (`field-<id>` for one the item has, `new-<n>` for one added
+ * here), `id` is the API's, `null` until it is saved.
  */
-export type TextFieldDraft = {
-  type: 'TEXT'
+export type ValueFieldDraft = {
+  type: 'TEXT' | 'ADDRESS'
   key: string
   id: number | null
   name: string
@@ -50,7 +51,7 @@ export type PeopleFieldDraft = {
   people: PersonDraft[]
 }
 
-export type FieldDraft = TextFieldDraft | PeopleFieldDraft
+export type FieldDraft = ValueFieldDraft | PeopleFieldDraft
 
 /** A Participant as a Field of people takes them: who and their name. */
 export type PersonChoice = { userId: number; name: string }
@@ -72,9 +73,10 @@ export type ItemDraft = {
   date: string
   time: string
   placeName: string
-  placeAddress: string
   /** The place's own IANA zone; `null` means the Event's. */
   placeTimezone: string | null
+  /** The item's own "No Resumo" (ADR-0021), apart from its Fields'. */
+  highlight: boolean
   fields: FieldDraft[]
   audience: AudienceDraft
 }
@@ -91,11 +93,11 @@ export type ItemDraftErrors = Partial<
 export const fieldErrorKey = (key: string) => `field:${key}` as const
 
 /** Typing in a Field: its name or, of a text Field, its value. */
-export type FieldTextChanges = Partial<Pick<TextFieldDraft, 'name' | 'value'>>
+export type FieldTextChanges = Partial<Pick<ValueFieldDraft, 'name' | 'value'>>
 
 const NAME_MAX = 200
 const PLACE_NAME_MAX = 200
-const PLACE_ADDRESS_MAX = 500
+const ADDRESS_MAX = 500
 const FIELD_NAME_MAX = 100
 const FIELD_VALUE_MAX = 2000
 const LOOSE_NAME_MAX = 100
@@ -108,7 +110,7 @@ const MESSAGES = {
   notATime: 'Use uma hora como 16:00.',
   timeWithoutDate: 'Para pôr a hora, informe o dia.',
   placeNameLong: `Use até ${PLACE_NAME_MAX} caracteres.`,
-  placeAddressLong: `Use até ${PLACE_ADDRESS_MAX} caracteres.`,
+  addressLong: `Use um endereço de até ${ADDRESS_MAX} caracteres.`,
   fieldNameMissing: 'Dê um nome ao Field.',
   fieldNameLong: `Use um nome de até ${FIELD_NAME_MAX} caracteres.`,
   fieldValueLong: `Use um valor de até ${FIELD_VALUE_MAX} caracteres.`,
@@ -123,6 +125,12 @@ const MESSAGES = {
   saveFailed: 'Não foi possível salvar. Tente de novo.',
 }
 
+/** How long the value of a text Field and of an address Field may be, and what to say past it. */
+const VALUE_LIMITS = {
+  TEXT: { max: FIELD_VALUE_MAX, message: MESSAGES.fieldValueLong },
+  ADDRESS: { max: ADDRESS_MAX, message: MESSAGES.addressLong },
+} as const
+
 /** The draft as it opens: empty for a new item, or the item as it is. */
 export function initialItemDraft(item?: EventItem): ItemDraft {
   return {
@@ -130,8 +138,8 @@ export function initialItemDraft(item?: EventItem): ItemDraft {
     date: item?.when ? typedDate(item.when.date) : '',
     time: item?.when?.time ?? '',
     placeName: item?.place?.name ?? '',
-    placeAddress: item?.place?.address ?? '',
     placeTimezone: item?.place?.timezone ?? null,
+    highlight: item?.highlight ?? false,
     fields: (item?.fields ?? []).map(fieldDraft),
     audience: audienceDraft(item?.audience),
   }
@@ -145,8 +153,8 @@ function audienceDraft(audience: Audience = { kind: 'ALL' }): AudienceDraft {
 
 function fieldDraft(field: ItemField): FieldDraft {
   const { id, name, highlight } = field
-  if (field.type === 'TEXT') {
-    return { type: 'TEXT', key: fieldKey(id), id, name, value: field.value, highlight }
+  if (field.type !== 'PEOPLE') {
+    return { type: field.type, key: fieldKey(id), id, name, value: field.value, highlight }
   }
   let loose = 0
   return {
@@ -186,11 +194,24 @@ const newFieldKey = (draft: ItemDraft) =>
 
 /** "+ Field de texto": an empty text Field at the end, out of the Resumo. */
 export function addTextField(draft: ItemDraft): ItemDraft {
-  const field: TextFieldDraft = {
+  const field: ValueFieldDraft = {
     type: 'TEXT',
     key: newFieldKey(draft),
     id: null,
     name: '',
+    value: '',
+    highlight: false,
+  }
+  return { ...draft, fields: [...draft.fields, field] }
+}
+
+/** "+ Field de endereço": an empty one at the end, already named "Endereço", out of the Resumo. */
+export function addAddressField(draft: ItemDraft): ItemDraft {
+  const field: ValueFieldDraft = {
+    type: 'ADDRESS',
+    key: newFieldKey(draft),
+    id: null,
+    name: 'Endereço',
     value: '',
     highlight: false,
   }
@@ -218,7 +239,7 @@ export function editField(draft: ItemDraft, key: string, changes: FieldTextChang
     fields: draft.fields.map((f) =>
       f.key !== key
         ? f
-        : f.type === 'TEXT'
+        : f.type !== 'PEOPLE'
           ? { ...f, ...changes }
           : { ...f, name: changes.name ?? f.name },
     ),
@@ -305,7 +326,20 @@ export function setNotesVisibility(
   return editPeopleField(draft, key, (field) => ({ ...field, visibility }))
 }
 
-/** "no Resumo": the Highlight on or off. */
+/** "No Resumo" of the item itself: its Highlight on or off, whatever its Fields do. */
+export function toggleItemHighlight(draft: ItemDraft): ItemDraft {
+  return { ...draft, highlight: !draft.highlight }
+}
+
+/**
+ * The names of the Fields in Highlight, which already take the item to the Resumo ("Já aparece no
+ * Resumo por causa de Obs"); an unnamed one counts as "Field sem nome".
+ */
+export function highlightedBy(draft: ItemDraft): string[] {
+  return draft.fields.filter((f) => f.highlight).map((f) => f.name.trim() || 'Field sem nome')
+}
+
+/** "no Resumo": a Field's Highlight on or off. */
 export function toggleHighlight(draft: ItemDraft, key: string): ItemDraft {
   return {
     ...draft,
@@ -476,7 +510,8 @@ export function fieldWrites(draft: ItemDraft, item?: EventItem): FieldWrites {
 function fieldInput(field: FieldDraft): ItemFieldInput {
   const name = field.name.trim()
   const { highlight } = field
-  if (field.type === 'TEXT') return { type: 'TEXT', name, value: field.value.trim(), highlight }
+  if (field.type !== 'PEOPLE')
+    return { type: field.type, name, value: field.value.trim(), highlight }
   return {
     type: 'PEOPLE',
     name,
@@ -498,8 +533,8 @@ function fieldChanges(input: ItemFieldInput, was: ItemField): ItemFieldChanges {
     ...(input.name !== was.name && { name: input.name }),
     ...(input.highlight !== was.highlight && { highlight: input.highlight }),
   }
-  if (input.type === 'TEXT') {
-    const value = was.type === 'TEXT' ? was.value : undefined
+  if (input.type !== 'PEOPLE') {
+    const value = was.type === input.type ? was.value : undefined
     return { ...common, ...(input.value !== value && { value: input.value }) }
   }
   if (was.type !== 'PEOPLE') return common
@@ -527,6 +562,14 @@ export class FieldWriteError extends Error {
     super(cause instanceof Error ? cause.message : String(cause))
     this.name = 'FieldWriteError'
   }
+}
+
+/**
+ * Whether the item's place has a zone of its own that differs from the Event's: "Onde" then shows
+ * the zone open; otherwise it stays hidden behind "Fuso do Event · … · trocar".
+ */
+export function placeZoneDiffers(draft: ItemDraft, eventTimezone: string): boolean {
+  return draft.placeTimezone !== null && draft.placeTimezone !== eventTimezone
 }
 
 /** Whose clock the time is on: the place's own zone, or else the Event's ("Hora · Manaus"). */
@@ -563,11 +606,7 @@ export function itemDraftInput(
   else if (time && !draft.date.trim()) errors.time = MESSAGES.timeWithoutDate
 
   const placeName = draft.placeName.trim() || null
-  const placeAddress = draft.placeAddress.trim() || null
   if (placeName && placeName.length > PLACE_NAME_MAX) errors.placeName = MESSAGES.placeNameLong
-  if (placeAddress && placeAddress.length > PLACE_ADDRESS_MAX) {
-    errors.placeAddress = MESSAGES.placeAddressLong
-  }
   for (const field of draft.fields) {
     const message = fieldError(field)
     if (message) errors[fieldErrorKey(field.key)] = message
@@ -578,24 +617,25 @@ export function itemDraftInput(
 
   if (Object.keys(errors).length > 0) return { errors, input: null }
   const place: ItemPlaceInput | null =
-    placeName || placeAddress || draft.placeTimezone
-      ? { name: placeName, address: placeAddress, timezone: draft.placeTimezone }
-      : null
+    placeName || draft.placeTimezone ? { name: placeName, timezone: draft.placeTimezone } : null
   const audience = sameAudience(draft.audience, item)
     ? {}
     : { audience: audienceInput(draft.audience) }
-  if (!item) return { errors, input: { name, date, time, place, ...audience } }
+  // The item's own Highlight goes only when it changes: on, for a new item, never "off".
+  const highlight =
+    draft.highlight === (item?.highlight ?? false) ? {} : { highlight: draft.highlight }
+  if (!item) return { errors, input: { name, date, time, place, ...highlight, ...audience } }
 
   const before = item.place
   const placeChanged =
     (place?.name ?? null) !== (before?.name ?? null) ||
-    (place?.address ?? null) !== (before?.address ?? null) ||
     (place?.timezone ?? null) !== (before?.timezone ?? null)
   const changes: EventItemChanges = {
     ...(name !== item.name && { name }),
     ...(date !== (item.when?.date ?? null) && { date }),
     ...(time !== (item.when?.time ?? null) && { time }),
     ...(placeChanged && { place }),
+    ...highlight,
     ...audience,
   }
   return { errors, input: Object.keys(changes).length > 0 ? changes : null }
@@ -606,8 +646,9 @@ function fieldError(field: FieldDraft): string | null {
   const name = field.name.trim()
   if (!name) return MESSAGES.fieldNameMissing
   if (name.length > FIELD_NAME_MAX) return MESSAGES.fieldNameLong
-  if (field.type === 'TEXT') {
-    return field.value.trim().length > FIELD_VALUE_MAX ? MESSAGES.fieldValueLong : null
+  if (field.type !== 'PEOPLE') {
+    const { max, message } = VALUE_LIMITS[field.type]
+    return field.value.trim().length > max ? message : null
   }
   if (field.people.some((p) => p.userId === null && p.name.trim().length > LOOSE_NAME_MAX)) {
     return MESSAGES.looseNameLong
@@ -622,9 +663,8 @@ const FIELD_BY_PATH: Record<string, [Exclude<keyof ItemDraft, 'fields'>, string]
   name: ['name', 'Confira o nome do item.'],
   date: ['date', 'Confira o dia.'],
   time: ['time', 'Confira a hora.'],
-  place: ['placeName', 'Informe o nome, o endereço ou o fuso do lugar.'],
+  place: ['placeName', 'Informe o nome ou o fuso do lugar.'],
   'place.name': ['placeName', 'Confira o nome do lugar.'],
-  'place.address': ['placeAddress', 'Confira o endereço.'],
   'place.timezone': ['placeTimezone', 'Escolha o fuso de novo.'],
   audience: ['audience', 'Confira quem vê.'],
   'audience.userIds': ['audience', 'Confira quem vê.'],

@@ -12,15 +12,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import {
-  Badge,
-  Button,
-  ErrorState,
-  Icon,
-  ListSkeleton,
-  Notice,
-  TextField,
-} from '@/shared/components/ui'
+import { Badge, Button, ErrorState, ListSkeleton, Notice, TextField } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { canEditEvent, roleIn, writesEvents } from '@/shared/domain/group-role'
 import { dateFromTyping, typingTime } from '@/shared/domain/local-dates'
@@ -48,6 +40,7 @@ import {
 } from '../hooks/use-participants'
 import { useSchedule } from '../hooks/use-schedule'
 import {
+  addAddressField,
   addLooseName,
   addParticipant,
   addPeopleField,
@@ -59,14 +52,17 @@ import {
   fieldErrorKey,
   fieldWrites,
   hasFieldWrites,
+  highlightedBy,
   initialItemDraft,
   itemDraftInput,
   moveField,
+  placeZoneDiffers,
   removeField,
   removePerson,
   setAudienceKind,
   setNotesVisibility,
   toggleHighlight,
+  toggleItemHighlight,
   type FieldTextChanges,
   type ItemDraft,
   type ItemDraftErrors,
@@ -77,6 +73,8 @@ import { AudienceChips } from './audience-chips'
 import { AudienceSheet } from './audience-sheet'
 import { DateField } from './date-field'
 import { ItemFields } from './item-fields'
+import { PlaceZone } from './place-zone'
+import { SummarySwitch } from './summary-switch'
 import { TimezoneSheet } from './timezone-sheet'
 
 /**
@@ -215,11 +213,18 @@ type ItemEditorViewProps<Input> = {
   onSaved: () => void
 }
 
+/** "A, B e C": names in a sentence. */
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names.join('')
+  return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`
+}
+
 /**
  * The fields of D-Editar: on the cover in the Event's color, the name and when (the day and the
  * local time, both optional, the time only with a day); below, "Quem vê", the Audience in chips
- * (PROJ-233, PROJ-272), where (name, address and the place's own timezone, or the Event's), and
- * the text Fields (PROJ-223) and the Fields of people (PROJ-225). An item in Draft is saved as it is or
+ * (PROJ-233, PROJ-272), "No Resumo" for the item itself (ADR-0021), where (the place's name and,
+ * hidden unless it differs, its timezone), and the text and address Fields (PROJ-223) and the
+ * Fields of people (PROJ-225). An item in Draft is saved as it is or
  * published with what changed (PROJ-226). An item already written ends with who changed it last
  * and when, "Alterado por Bruno Reis há 2 h" (PROJ-234).
  */
@@ -255,7 +260,6 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
   const tone = autoTone(event.id)
   const [from, to] = theme.cover(tone)
   const muted = palette[tone][100]
-  const danger = theme.badge('red').text
 
   const edit =
     <K extends keyof ItemDraft>(key: K) =>
@@ -300,6 +304,10 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
       : []),
     ...TIMEZONE_CHOICES,
   ]
+  // "Fuso do Event · São Paulo · trocar" while the place has no zone of its own; open, with the
+  // chosen zone, when it differs from the Event's.
+  const zoneOpen = placeZoneDiffers(draft, eventTimezone)
+  const highlightedFields = highlightedBy(draft)
   const timeLabel = `Hora · ${timezoneCity(draftTimezone(draft, eventTimezone))}`
   const lastChange = item && lastChangeText(item, new Date())
 
@@ -374,6 +382,23 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
         </View>
 
         <View style={styles.body}>
+          {highlightAvailable() && (
+            <View style={styles.summaryRow}>
+              <View style={styles.summaryText}>
+                <Text style={[styles.section, { color: colors.text }]}>No Resumo</Text>
+                {highlightedFields.length > 0 && (
+                  <Text style={[textStyles.caption, { color: colors.textMuted }]}>
+                    {`Já aparece no Resumo por causa de ${joinNames(highlightedFields)}`}
+                  </Text>
+                )}
+              </View>
+              <SummarySwitch
+                label="Item no Resumo"
+                value={draft.highlight}
+                onToggle={() => setDraft(toggleItemHighlight)}
+              />
+            </View>
+          )}
           {canChooseAudience && participantChoices && (
             <AudienceChips
               audience={draft.audience}
@@ -395,38 +420,13 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
             error={errors.placeName}
             autoCapitalize="words"
           />
-          <TextField
-            label="Endereço"
-            value={draft.placeAddress}
-            onChangeText={edit('placeAddress')}
-            error={errors.placeAddress}
+          <PlaceZone
+            open={zoneOpen}
+            eventTimezone={eventTimezone}
+            zoneLabel={placeTimezoneLabel(draft.placeTimezone)}
+            error={errors.placeTimezone}
+            onPick={() => setPicking(true)}
           />
-          <Pressable
-            onPress={() => setPicking(true)}
-            accessibilityRole="button"
-            accessibilityLabel={`Fuso do lugar: ${placeTimezoneLabel(draft.placeTimezone)}`}
-            style={[
-              styles.picker,
-              {
-                backgroundColor: colors.surface,
-                borderColor: errors.placeTimezone ? danger : colors.border,
-              },
-            ]}
-          >
-            <View style={styles.pickerText}>
-              <Text style={[styles.pickerLabel, { color: colors.textMuted }]}>Fuso do lugar</Text>
-              <Text style={[styles.pickerValue, { color: colors.text }]}>
-                {placeTimezoneLabel(draft.placeTimezone)}
-              </Text>
-            </View>
-            <Icon name="chevronDown" color={colors.textMuted} size={18} strokeWidth={2} />
-          </Pressable>
-          {errors.placeTimezone && (
-            <Text style={[styles.error, { color: danger }]}>{errors.placeTimezone}</Text>
-          )}
-          <Text style={[textStyles.caption, { color: colors.textMuted }]}>
-            A hora é sempre a do lugar, nunca convertida.
-          </Text>
 
           <ItemFields
             fields={draft.fields}
@@ -436,6 +436,7 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
             canWriteNotes={personalNotesAvailable()}
             participants={canChooseParticipants ? participantChoices : null}
             onAdd={() => editFields(addTextField)}
+            onAddAddress={() => editFields(addAddressField)}
             onAddPeople={() => editFields(addPeopleField)}
             onEdit={(key, changes: FieldTextChanges) =>
               editFields((d) => editField(d, key, changes), key)
@@ -488,7 +489,8 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
         value={draft.placeTimezone}
         choices={choices}
         labelOf={placeTimezoneLabel}
-        onChoose={edit('placeTimezone')}
+        // The Event's own zone is no zone of the place's own: it stays `null`.
+        onChoose={(zone) => edit('placeTimezone')(zone === eventTimezone ? null : zone)}
         onClose={() => setPicking(false)}
       />
       {canChooseAudience && participantChoices && (
@@ -541,6 +543,8 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingTop: 16, gap: 12 },
   section: { fontFamily: fonts.sans700, fontSize: 16 },
   where: { marginTop: 4 },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  summaryText: { flex: 1, gap: 2 },
   row: { flexDirection: 'row', gap: 10 },
   half: { flex: 1 },
   picker: {

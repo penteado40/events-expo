@@ -27,6 +27,7 @@ function itemFor(audience: AudienceRow, fields: EventItemRow['fields'] = []): Ev
     time: '00:40',
     place: null,
     state: 'PUBLISHED',
+    highlight: false,
     fields,
     audience,
     createdAt: at,

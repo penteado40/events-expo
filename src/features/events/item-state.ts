@@ -109,6 +109,16 @@ export function audienceMark({
   }
 }
 
+/**
+ * The discreet sign, for the production only, that the item itself is in the Resumo (its own
+ * Highlight, ADR-0021): "NO RESUMO". Neutral like the audience's; none when it is not.
+ */
+export function highlightMark({
+  highlight,
+}: Pick<EventItem, 'highlight'>): { badge: string; tone: Tone; spoken: string } | null {
+  return highlight ? { badge: 'NO RESUMO', tone: 'gray', spoken: 'no Resumo' } : null
+}
+
 /** How many see an item: "1 pessoa vê", "3 pessoas veem". */
 export const peopleSeeing = (n: number) =>
   `${plural(n, 'pessoa', 'pessoas')} ${n === 1 ? 'vê' : 'veem'}`

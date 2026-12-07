@@ -17,6 +17,7 @@ const LU = 5
 const MINAS = 2
 const MANAUS = 3
 const CHECK_IN = 4
+const SHOW = 5
 const TRANSLADO = 8
 
 async function renderAs(userId: number, ui: React.ReactElement) {
@@ -59,13 +60,32 @@ describe('the Summary, for a Participant', () => {
   it('shows "VOCÊ VAI", where in its timezone, and only the Highlights, theirs for the people', async () => {
     await renderAs(LU, <EventScreen eventId={MANAUS} />)
 
-    expect(await screen.findByText('Seu quarto: 101')).toBeOnTheScreen()
+    expect(await screen.findByText(/Seu quarto: 101/)).toBeOnTheScreen()
     expect(screen.getByText('VOCÊ VAI')).toBeOnTheScreen()
     expect(screen.getByText('horário de Manaus')).toBeOnTheScreen()
     expect(screen.getByText('Seu carro: Carro 1 - EC')).toBeOnTheScreen()
     expect(screen.getByText('Contato: Técnico do teatro: (92) 98888-0000')).toBeOnTheScreen()
     expect(screen.queryByText(/Quarto 102/)).toBeNull()
     expect(screen.queryByText(/Despachar o som/)).toBeNull()
+  })
+
+  it('always shows the card header (name, day, time, place), and an item only in Highlight shows just that', async () => {
+    await renderAs(LU, <EventScreen eventId={MANAUS} />)
+
+    // Saída da sede has no Field at all: it is in the Summary by its own Highlight.
+    const saida = await screen.findByRole('button', { name: /Saída da sede/ })
+    expect(saida.props.accessibilityLabel).toBe(
+      'dia 20, 05:30, Saída da sede, Vitória · horário de São Paulo',
+    )
+    expect(within(saida).getByText('Vitória · horário de São Paulo')).toBeOnTheScreen()
+    // An item with Fields in Highlight shows its header too, and only those Fields under it.
+    const hotel = screen.getByRole('button', { name: /Check-in · Hotel Taj Mahal/ })
+    expect(within(hotel).getByText('Hotel Taj Mahal')).toBeOnTheScreen()
+    expect(
+      within(hotel).getByText('Endereço: Av. Getúlio Vargas, 741 - Centro · Seu quarto: 101'),
+    ).toBeOnTheScreen()
+    // One with neither Highlight makes no card.
+    expect(screen.queryByRole('button', { name: /Almoço/ })).toBeNull()
   })
 
   it("opens an item from its card, and the Timeline from the Event's bar", async () => {
@@ -122,6 +142,28 @@ describe('the Timeline, for a Participant', () => {
 })
 
 describe('the Event item, for a Participant', () => {
+  it('shows a Field of address and opens it in the maps app with "Abrir no mapa", a search by text', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined)
+    await renderAs(LU, <ItemScreen eventId={MANAUS} itemId={SHOW} />)
+
+    expect(await screen.findByText('Largo de São Sebastião, s/n')).toBeOnTheScreen()
+    await fireEvent.press(
+      screen.getByRole('link', { name: 'Abrir no mapa: Largo de São Sebastião, s/n' }),
+    )
+
+    expect(openURL).toHaveBeenCalledWith(
+      'https://maps.apple.com/?q=Largo%20de%20S%C3%A3o%20Sebasti%C3%A3o%2C%20s%2Fn',
+    )
+    openURL.mockRestore()
+  })
+
+  it('shows the place with its name only, the address being a Field', async () => {
+    await renderAs(LU, <ItemScreen eventId={MANAUS} itemId={SHOW} />)
+
+    expect(await screen.findByText('Teatro Amazonas')).toBeOnTheScreen()
+    expect(screen.getAllByRole('link', { name: /Abrir no mapa/ })).toHaveLength(1)
+  })
+
   it('shows their own private note, not the others\', and the notes for all behind "Ver todos"', async () => {
     await renderAs(LU, <ItemScreen eventId={MANAUS} itemId={CHECK_IN} />)
 

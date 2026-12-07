@@ -52,7 +52,7 @@ const allItems = async (eventId: number) => {
 /** The items written in Turnê Minas, in Draft: born published. */
 const minas = { passagem: 0, show: 0, fields: { obs: 0, contato: 0 } }
 beforeAll(async () => {
-  const palacio = { name: 'Palácio das Artes', address: 'Av. Afonso Pena, 1537' }
+  const palacio = { name: 'Palácio das Artes' }
   minas.passagem = (
     await mockBackend.createItem(BRUNO, MINAS, {
       name: 'Passagem de som',
@@ -200,6 +200,24 @@ describe('TimelineScreen', () => {
     // No Field in Highlight: a plain row.
     expect(screen.getByText('Check-out')).not.toHaveStyle({ fontSize: 20 })
     expect(screen.getByText('Show')).toHaveStyle({ fontSize: 20 })
+  })
+
+  it('signs discreetly, for the production only, the item that is in the Resumo by itself', async () => {
+    await renderAs(OWNER, <TimelineScreen eventId={MANAUS} />)
+
+    const row = await screen.findByLabelText(/^05:30, Saída da sede/)
+    expect(within(row).getByText('NO RESUMO')).toBeOnTheScreen()
+    expect(row.props.accessibilityLabel).toMatch(/no Resumo$/)
+    // An item with a Field in Highlight and none of its own carries no sign.
+    expect(within(screen.getByLabelText(/^19:00, Show/)).queryByText('NO RESUMO')).toBeNull()
+  })
+
+  it('shows the item in the Resumo by itself as a featured card to a Participant, with no sign', async () => {
+    await renderAs(VIEWER, <TimelineScreen eventId={MANAUS} />)
+
+    const row = await screen.findByLabelText(/^05:30, Saída da sede/)
+    expect(screen.queryByText('NO RESUMO')).toBeNull()
+    expect(row.props.accessibilityLabel).not.toMatch(/no Resumo/)
   })
 
   it('cancels a published item of a published Event: CANCELADO and its name struck, until uncancelled', async () => {
@@ -367,16 +385,18 @@ describe('NewItemScreen', () => {
     createItem.mockRestore()
   })
 
-  it('refuses a place name over 200 characters and an address over 500, sending nothing', async () => {
+  it('refuses a place name over 200 characters and an address Field over 500, sending nothing', async () => {
     const createItem = jest.spyOn(mockBackend, 'createItem')
     await renderAs(OWNER, <NewItemScreen eventId={MINAS} />)
 
     await fireEvent.changeText(await screen.findByLabelText('Nome do item'), 'Ensaio')
     await fireEvent.changeText(field('Nome do lugar'), 'x'.repeat(201))
+    await press('+ Field de endereço')
     await fireEvent.changeText(field('Endereço'), 'x'.repeat(501))
     await press('Criar item')
 
-    expect(await screen.findAllByText(/^Use até (200|500) caracteres\.$/)).toHaveLength(2)
+    expect(await screen.findByText('Use até 200 caracteres.')).toBeOnTheScreen()
+    expect(screen.getByText('Use um endereço de até 500 caracteres.')).toBeOnTheScreen()
     expect(createItem).not.toHaveBeenCalled()
     createItem.mockRestore()
   })
@@ -387,7 +407,7 @@ describe('NewItemScreen', () => {
     await fireEvent.changeText(await screen.findByLabelText('Nome do item'), 'Voo para Manaus')
     await fireEvent.changeText(field('Dia'), '11032027')
     await fireEvent.changeText(field('Nome do lugar'), 'Manaus')
-    await press('Fuso do lugar: Fuso do Event · São Paulo (GMT−3)')
+    await press('Trocar o fuso do lugar')
     await press('Manaus (GMT−4)')
     expect(field('Hora · Manaus')).toBeOnTheScreen()
     await fireEvent.changeText(field('Hora · Manaus'), '0900')
@@ -396,7 +416,7 @@ describe('NewItemScreen', () => {
     await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
     expect((await allItems(MINAS)).find((i) => i.name === 'Voo para Manaus')).toMatchObject({
       when: { date: '2027-03-11', time: '09:00', timezone: 'America/Manaus' },
-      place: { name: 'Manaus', address: null, timezone: 'America/Manaus' },
+      place: { name: 'Manaus', timezone: 'America/Manaus' },
     })
   })
 
@@ -527,6 +547,102 @@ describe('NewItemScreen', () => {
   })
 })
 
+describe('NewItemScreen, the item\'s Highlight, address and "Onde" (ADR-0021)', () => {
+  it('marks the item "No Resumo" and creates it in Highlight with no Field', async () => {
+    await renderAs(OWNER, <NewItemScreen eventId={MINAS} />)
+
+    await fireEvent.changeText(await screen.findByLabelText('Nome do item'), 'Saída do hotel')
+    expect(screen.getByRole('switch', { name: 'Item no Resumo' })).not.toBeChecked()
+    expect(screen.queryByText(/Já aparece no Resumo/)).toBeNull()
+    await fireEvent.press(screen.getByRole('switch', { name: 'Item no Resumo' }))
+    expect(screen.getByRole('switch', { name: 'Item no Resumo' })).toBeChecked()
+    await press('Criar item')
+
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
+    expect((await allItems(MINAS)).find((i) => i.name === 'Saída do hotel')).toMatchObject({
+      highlight: true,
+      fields: [],
+    })
+  })
+
+  it('explains that a Field in Highlight already takes the item to the Resumo, by name', async () => {
+    await renderAs(OWNER, <NewItemScreen eventId={MINAS} />)
+
+    await screen.findByLabelText('Nome do item')
+    await press('+ Field de texto')
+    await fireEvent.changeText(field('Nome do Field'), 'Obs')
+    expect(screen.queryByText(/Já aparece no Resumo/)).toBeNull()
+    await fireEvent.press(screen.getByRole('switch', { name: 'Obs no Resumo' }))
+
+    expect(screen.getByText('Já aparece no Resumo por causa de Obs')).toBeOnTheScreen()
+    await press('+ Field de texto')
+    await fireEvent.changeText(screen.getAllByLabelText('Nome do Field')[1], 'Contato')
+    await fireEvent.press(screen.getByRole('switch', { name: 'Contato no Resumo' }))
+    expect(screen.getByText('Já aparece no Resumo por causa de Obs e Contato')).toBeOnTheScreen()
+  })
+
+  it('keeps the Highlight of a Field on its header, the bar below with only up, down and delete', async () => {
+    await renderAs(OWNER, <NewItemScreen eventId={MINAS} />)
+
+    await screen.findByLabelText('Nome do item')
+    await press('+ Field de texto')
+    await fireEvent.changeText(field('Nome do Field'), 'Obs')
+
+    expect(screen.getByRole('switch', { name: 'Obs no Resumo' })).toBeOnTheScreen()
+    for (const name of ['Subir Obs', 'Descer Obs', 'Apagar Obs']) {
+      expect(screen.getByRole('button', { name })).toBeOnTheScreen()
+    }
+  })
+
+  it('adds a Field of address named "Endereço", with "Abrir no mapa", and writes it as an address', async () => {
+    await renderAs(OWNER, <NewItemScreen eventId={MINAS} />)
+
+    await fireEvent.changeText(await screen.findByLabelText('Nome do item'), 'Check-in')
+    await press('+ Field de endereço')
+    expect(screen.getByDisplayValue('Endereço')).toBeOnTheScreen()
+    expect(screen.queryByRole('link', { name: /Abrir no mapa/ })).toBeNull()
+    await fireEvent.changeText(field('Endereço'), 'Av. Getúlio Vargas, 741')
+    expect(
+      screen.getByRole('link', { name: 'Abrir no mapa: Av. Getúlio Vargas, 741' }),
+    ).toBeOnTheScreen()
+    await fireEvent.press(screen.getByRole('switch', { name: 'Endereço no Resumo' }))
+    await press('Criar item')
+
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
+    const created = (await allItems(MINAS)).find((i) => i.name === 'Check-in')
+    expect(created?.fields).toEqual([
+      expect.objectContaining({
+        type: 'ADDRESS',
+        name: 'Endereço',
+        value: 'Av. Getúlio Vargas, 741',
+        highlight: true,
+      }),
+    ])
+    expect(created?.place).toBeNull()
+  })
+
+  it('hides the timezone of "Onde" behind "trocar" while the place has none of its own', async () => {
+    await renderAs(OWNER, <NewItemScreen eventId={MINAS} />)
+
+    expect(await screen.findByText('Fuso do Event · São Paulo')).toBeOnTheScreen()
+    expect(screen.getByLabelText('Hora · São Paulo')).toBeOnTheScreen()
+    expect(screen.queryByLabelText(/^Fuso do lugar:/)).toBeNull()
+    expect(screen.queryByLabelText('Endereço')).toBeNull()
+  })
+
+  it("shows the zone open, with the chosen one and the city on the time, once it differs from the Event's", async () => {
+    await renderAs(OWNER, <NewItemScreen eventId={MINAS} />)
+
+    await screen.findByLabelText('Nome do item')
+    await press('Trocar o fuso do lugar')
+    await press('Manaus (GMT−4)')
+
+    expect(screen.getByRole('button', { name: 'Fuso do lugar: Manaus (GMT−4)' })).toBeOnTheScreen()
+    expect(screen.getByLabelText('Hora · Manaus')).toBeOnTheScreen()
+    expect(screen.queryByText('Fuso do Event · São Paulo')).toBeNull()
+  })
+})
+
 describe('EditItemScreen', () => {
   it('opens with the item and saves only what changed', async () => {
     await renderAs(OWNER, <EditItemScreen eventId={MINAS} itemId={minas.passagem} />)
@@ -541,6 +657,33 @@ describe('EditItemScreen', () => {
       when: { date: '2027-03-13', time: '17:00', timezone: 'America/Sao_Paulo' },
       place: { name: 'Palácio das Artes' },
     })
+  })
+
+  it("opens with the zone open when the place's differs from the Event's, and the item's Highlight as it is", async () => {
+    // Saída da sede: in Vitória's zone (São Paulo) inside Manaus' Event, in the Resumo by itself.
+    await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={2} />)
+
+    expect(await screen.findByDisplayValue('Saída da sede')).toBeOnTheScreen()
+    expect(
+      screen.getByRole('button', { name: 'Fuso do lugar: São Paulo (GMT−3)' }),
+    ).toBeOnTheScreen()
+    expect(screen.getByLabelText('Hora · São Paulo')).toBeOnTheScreen()
+    expect(screen.getByRole('switch', { name: 'Item no Resumo' })).toBeChecked()
+  })
+
+  it("turns the item's own Highlight off and saves only that", async () => {
+    const updateItem = jest.spyOn(mockBackend, 'updateItem')
+    const id = (await mockBackend.createItem(BRUNO, MINAS, { name: 'Coletiva', highlight: true }))
+      .id
+    await renderAs(OWNER, <EditItemScreen eventId={MINAS} itemId={id} />)
+
+    await fireEvent.press(await screen.findByRole('switch', { name: 'Item no Resumo' }))
+    await press('Salvar')
+
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
+    expect(updateItem.mock.calls.at(-1)?.[3]).toEqual({ highlight: false })
+    expect((await allItems(MINAS)).find((i) => i.id === id)?.highlight).toBe(false)
+    updateItem.mockRestore()
   })
 
   it('ends with who changed the item last and when', async () => {

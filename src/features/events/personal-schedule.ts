@@ -31,7 +31,7 @@ export type ShownPeopleField = {
 }
 
 export type ShownField =
-  { kind: 'TEXT'; id: number; name: string; value: string } | ShownPeopleField
+  { kind: 'TEXT' | 'ADDRESS'; id: number; name: string; value: string } | ShownPeopleField
 
 /** An Event item as a person sees it (stories 27, 38–40, 43). */
 export type PersonalItem = {
@@ -54,8 +54,8 @@ export function personalItem(item: Pick<EventItem, 'fields'>, viewerId: number):
   const others: ShownPeopleField[] = []
   const yours: string[] = []
   for (const field of item.fields) {
-    if (field.type === 'TEXT') {
-      fields.push({ kind: 'TEXT', id: field.id, name: field.name, value: field.value })
+    if (field.type !== 'PEOPLE') {
+      fields.push({ kind: field.type, id: field.id, name: field.name, value: field.value })
       continue
     }
     const shown = shownPeopleField(field, viewerId)
@@ -110,7 +110,10 @@ export function yourFieldLabel(name: string): string {
   return `Seu ${kind.toLowerCase()}: ${/^\d+$/.test(remainder) ? remainder : name.trim()}`
 }
 
-/** A card of the Summary: the item, its day (none in the General info) and its Highlights. */
+/**
+ * A card of the Summary: the item (its header is always shown: name, day, time and place), its day
+ * (none in the General info) and its Highlights, none for an item only in Highlight itself.
+ */
 export type SummaryCard = {
   line: ItemLine
   date: LocalDate | null
@@ -120,8 +123,10 @@ export type SummaryCard = {
 
 /**
  * The Summary for a person (story 26, events-api Summary): the General info first, then the
- * Timeline in its order, one card per item with a Field in Highlight, showing only those: a text
- * Field as "Name: value", a Field of people only the viewer's own ("Seu carro: Carro 1 - EC"). An
+ * Timeline in its order, one card per item in Highlight or with a Field in Highlight (ADR-0021),
+ * always with the item's header and only the Fields in Highlight: a text or address Field as
+ * "Name: value", a Field of people only the viewer's own ("Seu carro: Carro 1 - EC"). An item in
+ * Highlight with no Field in Highlight (or none of them the viewer's) shows only its header; an
  * item left with nothing to show makes no card.
  */
 export function summaryCards(schedule: Schedule, period: Period, viewerId: number): SummaryCard[] {
@@ -133,10 +138,10 @@ export function summaryCards(schedule: Schedule, period: Period, viewerId: numbe
   return dated.flatMap(({ line, date }) => {
     const highlights = line.item.fields.flatMap((field) => {
       if (!field.highlight) return []
-      if (field.type === 'TEXT') return [`${field.name}: ${field.value}`]
+      if (field.type !== 'PEOPLE') return [`${field.name}: ${field.value}`]
       return field.people.some((p) => p.userId === viewerId) ? [yourFieldLabel(field.name)] : []
     })
-    return highlights.length === 0 ? [] : [{ line, date, highlights }]
+    return line.item.highlight || highlights.length > 0 ? [{ line, date, highlights }] : []
   })
 }
 

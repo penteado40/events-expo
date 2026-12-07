@@ -24,6 +24,7 @@ function item(
     when,
     place,
     state: 'PUBLISHED',
+    highlight: false,
     fields: [],
     audience: { kind: 'ALL' },
     updatedAt: null,
@@ -31,12 +32,8 @@ function item(
   }
 }
 
-const vitoria: ItemPlace = { name: 'Vitória', address: null, timezone: SAO_PAULO_TZ }
-const teatro: ItemPlace = {
-  name: 'Teatro Amazonas',
-  address: 'Largo de São Sebastião',
-  timezone: null,
-}
+const vitoria: ItemPlace = { name: 'Vitória', timezone: SAO_PAULO_TZ }
+const teatro: ItemPlace = { name: 'Teatro Amazonas', timezone: null }
 
 const oQueLevar = item('O que levar')
 const saida = item('Saída da sede', ['2026-11-20', '05:30'], vitoria)
@@ -138,11 +135,7 @@ describe('assembleSchedule', () => {
   })
 
   it('names the zone by its city when the place has no name either', () => {
-    const bh = item('Ensaio', ['2026-11-21', '10:00'], {
-      name: null,
-      address: 'Rua da Bahia, 1000',
-      timezone: SAO_PAULO_TZ,
-    })
+    const bh = item('Ensaio', ['2026-11-21', '10:00'], { name: null, timezone: SAO_PAULO_TZ })
 
     const [day] = assembleSchedule(
       { generalInfo: [], timeline: [{ date: '2026-11-21', items: [bh] }] },
@@ -151,7 +144,7 @@ describe('assembleSchedule', () => {
 
     expect(day.items[0]).toMatchObject({
       timezoneLabel: 'horário de São Paulo',
-      detail: 'Rua da Bahia, 1000 · horário de São Paulo',
+      detail: 'horário de São Paulo',
     })
   })
 

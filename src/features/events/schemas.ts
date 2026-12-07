@@ -68,10 +68,12 @@ export const itemWhenSchema = z.object({
 
 export type ItemWhen = z.infer<typeof itemWhenSchema>
 
-/** Where an Event item happens: each part optional; no zone of its own means the Event's. */
+/**
+ * Where an Event item happens: the place's name and its zone, each optional; no zone of its own
+ * means the Event's. The address is a Field of the item (`ADDRESS`, events-api ADR-0021).
+ */
 export const itemPlaceSchema = z.object({
   name: z.string().nullable(),
-  address: z.string().nullable(),
   timezone: z.string().nullable(),
 })
 
@@ -91,6 +93,14 @@ export const textFieldSchema = z.object({
 })
 
 export type TextField = z.infer<typeof textFieldSchema>
+
+/**
+ * A Field of address of an Event item (events-api ADR-0021): free text, no coordinates, with the
+ * action "Abrir no mapa" in the app. It takes the Highlight like any Field.
+ */
+export const addressFieldSchema = textFieldSchema.extend({ type: z.literal('ADDRESS') })
+
+export type AddressField = z.infer<typeof addressFieldSchema>
 
 /** Who sees the Personal notes of a Field of people: each their own, or everyone the item reaches. */
 export const personalNotesVisibilitySchema = z.enum(['PRIVATE', 'ALL'])
@@ -137,7 +147,7 @@ export type PeopleField = z.infer<typeof peopleFieldSchema>
 function fromApiField(raw: unknown): unknown {
   if (typeof raw !== 'object' || raw === null || !('kind' in raw)) return raw
   const { kind, value, ...rest } = raw as Record<string, unknown>
-  if (kind === 'TEXT') return { highlight: false, ...rest, type: 'TEXT', value }
+  if (kind === 'TEXT' || kind === 'ADDRESS') return { highlight: false, ...rest, type: kind, value }
   if (kind === 'PEOPLE') {
     const people = Array.isArray(value)
       ? value.map((person: object) => ({
@@ -152,10 +162,10 @@ function fromApiField(raw: unknown): unknown {
   return raw
 }
 
-/** A Field of an Event item: of one type, text or people. */
+/** A Field of an Event item: of one type, text, address or people. */
 export const itemFieldSchema = z.preprocess(
   fromApiField,
-  z.discriminatedUnion('type', [textFieldSchema, peopleFieldSchema]),
+  z.discriminatedUnion('type', [textFieldSchema, addressFieldSchema, peopleFieldSchema]),
 )
 
 export type ItemField = z.infer<typeof itemFieldSchema>
@@ -196,6 +206,11 @@ export const eventItemSchema = z.object({
    * is Cancelled until uncancelled, back to published (PROJ-195).
    */
   state: z.enum(['DRAFT', 'PUBLISHED', 'CANCELLED']),
+  /**
+   * The item's own Highlight (events-api ADR-0021): it takes the item to the Summary even with no
+   * Field in Highlight. Independent of the Fields' Highlights; off where the API does not send it.
+   */
+  highlight: z.boolean().default(false),
   /** In the production's order; none while the API does not send them (PROJ-198). */
   fields: z.array(itemFieldSchema).default([]),
   /** "Todos que vão" while the API does not send it (PROJ-197). */

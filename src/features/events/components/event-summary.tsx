@@ -140,7 +140,10 @@ function Fact({
   )
 }
 
-/** A card of the Summary: the day and the local time (or "INFO"), the name and its Highlights. */
+/**
+ * A card of the Summary: always the header (the day and the local time or "INFO", the name and
+ * the place), then only the Highlights; an item in Highlight with none shows the header alone.
+ */
 function Card({
   card,
   tone,
@@ -162,6 +165,7 @@ function Card({
         day ? `dia ${day}` : 'Informações gerais',
         line.time,
         line.name,
+        line.detail,
         ...card.highlights,
         cancelled ? 'cancelado' : null,
       ]
@@ -191,9 +195,14 @@ function Card({
           </Text>
           {cancelled && <Badge label="CANCELADO" tone="red" />}
         </View>
-        <Text style={[styles.highlights, { color: colors.textMuted }]}>
-          {card.highlights.join(' · ')}
-        </Text>
+        {line.detail && (
+          <Text style={[styles.detail, { color: colors.textMuted }]}>{line.detail}</Text>
+        )}
+        {card.highlights.length > 0 && (
+          <Text style={[styles.highlights, { color: colors.text }]}>
+            {card.highlights.join(' · ')}
+          </Text>
+        )}
       </View>
     </Pressable>
   )
@@ -233,5 +242,6 @@ const styles = StyleSheet.create({
   cardText: { flex: 1, gap: 2 },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   itemName: { flexShrink: 1, fontFamily: fonts.sans600, fontSize: 15 },
+  detail: { fontFamily: fonts.sans400, fontSize: 13 },
   highlights: { fontFamily: fonts.sans400, fontSize: 13 },
 })

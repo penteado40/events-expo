@@ -87,7 +87,7 @@ function lineOf(item: EventItem, eventTimezone: string): ItemLine {
     item.when && time !== null && item.when.timezone !== eventTimezone
       ? `horário de ${timezoneCity(item.when.timezone)}`
       : null
-  const where = item.place?.name ?? item.place?.address ?? null
+  const where = item.place?.name ?? null
   const detail = [where, timezoneLabel].filter(Boolean).join(' · ') || null
   return { id: item.id, name: item.name, time, timezoneLabel, detail, state: item.state, item }
 }

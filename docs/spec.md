@@ -47,7 +47,7 @@ Reescrever o events-expo para a primeira fatia da V2, com o design D (canvas "ev
 
 24. Como integrante, quero ver o cabeçalho do Event com a capa na cor dele, nome, onde, período e o fuso ("horário de Manaus"), para ter o contexto.
 25. Como Participant, quero ver onde e quando riscados ao lado do novo quando mudaram desde a última visita, para perceber uma mudança de data ou de cidade.
-26. Como Participant, quero ver o Resumo: General info primeiro, depois um cartão por Event item com Field em Highlight, só com esses Fields, para ter o essencial numa tela.
+26. Como Participant, quero ver o Resumo: General info primeiro, depois um cartão por Event item em Highlight ou com Field em Highlight, sempre com o cabeçalho (nome, dia, hora e lugar) e só com os Fields em Highlight (um item em Highlight sem Field em Highlight mostra só o cabeçalho), para ter o essencial numa tela.
 27. Como Participant, quero ver nos cartões os Fields de pessoas filtrados para mim ("Seu carro: Carro 1 - EC", "Seu quarto: 101"), para não procurar meu nome.
 28. Como Participant, quero ver a Timeline dia a dia, primeiro os itens com data e sem hora ("a definir") e depois os com hora, em ordem, para seguir o dia.
 29. Como Participant, quero ver cada hora na hora local do lugar, com o rótulo do fuso quando difere do Event ("horário de Vitória"), nunca convertida, para chegar no horário certo.
@@ -85,15 +85,15 @@ Reescrever o events-expo para a primeira fatia da V2, com o design D (canvas "ev
 58. Como Owner, quero que os Participants nasçam como cópia de todos os Group members ou de um ou mais Teams, para não montar a lista do zero.
 59. Como Owner, quero marcar e desmarcar Participants, com atalhos por Team, para ajustar quem vai.
 60. Como Owner, quero saber que quem sai deixa de ver os itens e fica marcado como fora do Event nos Fields de pessoas, para entender o efeito.
-61. Como Owner, quero criar um Event item com nome, data e hora opcionais (hora só com data, sempre locais) e lugar opcional (nome, endereço e fuso; sem fuso vale o do Event), para descrever cada passo.
+61. Como Owner, quero criar um Event item com nome, data e hora opcionais (hora só com data, sempre locais) e lugar opcional (só o nome; o fuso fica oculto atrás de "Fuso do Event · São Paulo · trocar" e aparece aberto, com o fuso escolhido, quando difere do Event; sem fuso vale o do Event, e o rótulo da hora mostra a cidade), para descrever cada passo. O endereço é um Field de endereço (história 65).
 62. Como Owner, quero que o item nasça publicado num Event em Draft e em Draft num Event publicado, com o selo "RASCUNHO" e o botão Publicar, para soltar a mudança quando estiver pronta.
 63. Como Owner, quero apagar um item em Draft, para descartar o que não vai acontecer.
 64. Como Owner, quero cancelar e descancelar um item publicado, para manter o histórico visível com o selo.
-65. Como Owner, quero adicionar, editar, apagar e reordenar Fields de texto, para registrar obs, contatos, voltagem e o que levar.
+65. Como Owner, quero adicionar, editar, apagar e reordenar Fields de texto e Fields de endereço ("+ Field de endereço", texto livre, com "Abrir no mapa", uma busca por texto no app de mapas), para registrar obs, contatos, voltagem, o que levar e onde fica.
 66. Como Owner, quero adicionar Fields de pessoas com Participants e nomes soltos, para montar carros e quartos.
 67. Como Owner, quero vincular um nome solto a um User, trocando o nome em todos os Fields do Event, para corrigir quando a pessoa ganhar conta.
 68. Como Owner, quero escrever uma Personal note para cada pessoa de um Field de pessoas e escolher se as notas ficam visíveis só para cada um ou para todos no item, para guardar localizadores e "dirigindo".
-69. Como Owner, quero ligar e desligar o Highlight de cada Field ("no Resumo"), para decidir o que vai para o Resumo.
+69. Como Owner, quero ligar e desligar o Highlight de cada Field ("no Resumo", no cabeçalho do Field, com a barra de baixo só com ↑ ↓ ✕) e o do próprio item (o switch "No Resumo" logo abaixo do cartão Dia/Hora, com a dica "Já aparece no Resumo por causa de Obs" quando um Field em Highlight já leva o item; na Timeline, um sinal discreto "NO RESUMO" só para a produção), para decidir o que vai para o Resumo (events-api ADR-0021).
 70. Como Owner, quero escolher quem vê o item: "Todos que vão" (acompanha os Participants) ou uma lista escolhida montada com Teams (copiados naquele momento) e avulsos, para alcançar só quem precisa.
 71. Como Owner, quero saber que quem está num Field de pessoas também vê o item, para não ter que repetir no Audience.
 72. Como Owner, quero ver quantas pessoas o Audience alcança antes de aplicar, para conferir.
@@ -153,14 +153,14 @@ Reescrever o events-expo para a primeira fatia da V2, com o design D (canvas "ev
 - `groups`: listar Groups, membros (nome, e-mail, telefone, papel, pendente), adicionar Viewer, novo Activation link, remover Viewer, Teams (CRUD e membros).
 - `events`: listar Events do Group, criar, editar, publicar, cancelar e descancelar; Participants (nascer de Group members ou Teams, ajustar).
 - `schedule`: `GET /events/:id/schedule` (General info, Timeline por dia, marcas de mudança, `seenUpTo`) e `POST /events/:id/last-seen` (PROJ-187, PROJ-196, PROJ-202, PROJ-207, PROJ-209).
-- `items`: criar, editar, apagar, publicar, cancelar e descancelar Event items; Fields de texto e de pessoas (Users e nomes soltos, Personal note, visibilidade, Highlight, ordem), vincular nome solto, Audience, ordem manual.
+- `items`: criar, editar, apagar, publicar, cancelar e descancelar Event items; Fields de texto, de endereço e de pessoas (Users e nomes soltos, Personal note, visibilidade, Highlight do Field e do item, ordem), vincular nome solto, Audience, ordem manual.
 - `admin`: Groups da plataforma, criar Group, definir e rebaixar Owner.
 - `profile`: tela sobre a Session.
 - Contratos: período do Event como `{ startDate, endDate, timezone }`; hora de item como `{ date, time, timezone }`, sem conversão; instantes técnicos em ISO 8601 UTC (PROJ-182, PROJ-187). Os nomes exatos dos campos de cada rota se fecham com o PRD #57 e as tarefas da events-api; o app segue o OpenAPI do Scalar quando cada módulo entrar em `LIVE_MODULES`.
 
 **Módulos puros (profundos, sem React, testáveis isolados)**
 
-- **Montagem da programação**: recebe o payload da `schedule` e quem está vendo, e devolve as linhas da tela: General info; dias com itens (sem hora primeiro, depois por hora, respeitando a ordem manual); por item, o estado visual (padrão, sem hora, mudou, novo, cancelado, fantasma, rascunho), os valores antigos riscados, os Fields filtrados para a pessoa ("Seu carro"), as Personal notes visíveis e o rótulo de fuso quando difere do Event. Usada pelo Resumo e pela Timeline.
+- **Montagem da programação**: recebe o payload da `schedule` e quem está vendo, e devolve as linhas da tela: General info; dias com itens (sem hora primeiro, depois por hora, respeitando a ordem manual); por item, o estado visual (padrão, sem hora, mudou, novo, cancelado, fantasma, rascunho), os valores antigos riscados, os Fields filtrados para a pessoa ("Seu carro"), as Personal notes visíveis e o rótulo de fuso quando difere do Event. O Resumo monta um cartão por item em Highlight ou com Field em Highlight: o cabeçalho sempre, e só os Fields em Highlight. Usada pelo Resumo e pela Timeline.
 - **Rascunho do item**: o estado do editor (nome, data, hora, lugar, Fields, Audience) com ações puras (adicionar Field, mover, trocar visibilidade, copiar Team para o Audience) e a geração do payload de escrita. Copiar um Team expande as pessoas naquele momento (o Team não fica vinculado). Também diz quantas pessoas o Audience alcança.
 - **Permissões**: a partir da Membership e do estado do Event, diz o que a pessoa pode fazer (editar Event, editar itens, gerenciar pessoas e Teams, ver Drafts, ver a programação, ser Super admin). Esconde ações; a API continua sendo quem decide.
 - **Cores automáticas**: tom categórico de um Event ou Team pelo id (coral, verde, roxo, rosa, turquesa, ouro; nunca o azul da marca), sem campo na API.
@@ -186,9 +186,9 @@ Reescrever o events-expo para a primeira fatia da V2, com o design D (canvas "ev
 
 - Um bom teste exercita comportamento externo pelos seams combinados (repositórios, módulos puros, hooks, telas com regra) e sobrevive à troca do mock pelo HTTP e à refatoração das telas. Não testa estilos nem a árvore de componentes.
 - **Contrato dos repositórios**: uma suíte por repositório, rodando contra o mock V2 e contra o HTTP com o `fetch` falso (`*-repository.contract.test.ts`). Cobre envelope de erro, `NETWORK`, `UNAUTHENTICATED`, `USER_NOT_INVITED`, `ALREADY_A_GROUP_MEMBER`, `403` de Viewer nas escritas, Event em Draft sem itens para Viewer, Viewer não Participant sem itens, regra do último Owner.
-- **Módulos puros**: tabelas de casos com o cenário de Manaus. Montagem da programação: translado de domingo 00:40 no domingo, item na véspera do período, sem hora antes de com hora, riscado só pela diferença líquida, novo, fantasma, Draft só como novo, Personal notes privadas e para todos, rótulo de fuso. Rascunho do item: Teams expandidos, contagem do Audience, ordem dos Fields, payload. Permissões: Owner, Viewer Participant, Viewer não Participant e Super admin × Draft, publicado, Cancelled e Finished. Cores e datas locais com relógio fixo. Prior art: os testes de domínio em `shared/domain` e a matriz de papéis da events-api (AccessPolicy em Vitest).
+- **Módulos puros**: tabelas de casos com o cenário de Manaus. Montagem da programação: translado de domingo 00:40 no domingo, item na véspera do período, sem hora antes de com hora, riscado só pela diferença líquida, novo, fantasma, Draft só como novo, Personal notes privadas e para todos, rótulo de fuso. Montagem do Resumo: item só em Highlight (só o cabeçalho), só Field em Highlight, os dois. Rascunho do item: Teams expandidos, contagem do Audience, ordem dos Fields, Highlight do item, Field de endereço, fuso oculto ou aberto, payload. Permissões: Owner, Viewer Participant, Viewer não Participant e Super admin × Draft, publicado, Cancelled e Finished. Cores e datas locais com relógio fixo. Prior art: os testes de domínio em `shared/domain` e a matriz de papéis da events-api (AccessPolicy em Vitest).
 - **Sessão e hooks** (`renderHook`): login pelo Clerk com um Clerk falso, restauração da Session, `UNAUTHENTICATED` limpando a Session uma vez, `USER_NOT_INVITED`, troca de Group, marcar o Last seen ao abrir o Event, invalidação após escritas da produção. Prior art: os testes de `auth-hooks` e `session-store`.
-- **Telas com regra** (RNTL, com os mocks de Reanimated e Worklets do `jest.setup`): editor de item (Fields, Highlight, Draft e Publicar), Quem vê (Todos vs escolhido, Teams copiados, contagem) e Field de pessoas (nota, visibilidade, nome solto).
+- **Telas com regra** (RNTL, com os mocks de Reanimated e Worklets do `jest.setup`): editor de item (Fields, Highlight do Field e do item com a dica do switch, Field de endereço, "Onde" com o fuso oculto, Draft e Publicar), Quem vê (Todos vs escolhido, Teams copiados, contagem) e Field de pessoas (nota, visibilidade, nome solto).
 - Fora dos testes automáticos: animações e navegação; validação manual no iPhone e no simulador iOS 26.
 
 ## Out of Scope

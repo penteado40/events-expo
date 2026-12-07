@@ -89,10 +89,9 @@ export interface GroupPeopleRepository {
   listTeams(groupId: number): Promise<Team[]>
 }
 
-/** A place as the Owner writes it: each part optional, but not all empty. */
+/** A place as the Owner writes it: its name and its zone, each optional, but not both empty. */
 export type ItemPlaceInput = {
   name?: string | null
-  address?: string | null
   timezone?: string | null
 }
 
@@ -105,6 +104,8 @@ export type EventItemInput = {
   date?: LocalDate | null
   time?: LocalTime | null
   place?: ItemPlaceInput | null
+  /** The item's own Highlight (ADR-0021): off when creating unless asked, as it was when editing. */
+  highlight?: boolean
   /**
    * Who sees it (PROJ-197): left out, "Todos que vão" when
    * creating and as it was when editing. A chosen list goes whole, only with Participants.
@@ -117,6 +118,9 @@ export type EventItemChanges = Partial<EventItemInput>
 
 /** A text Field as the Owner writes it (events-api PROJ-198): the Highlight is off unless asked. */
 export type TextFieldInput = { type: 'TEXT'; name: string; value: string; highlight?: boolean }
+
+/** A Field of address as the Owner writes it (events-api ADR-0021): free text, like a text Field. */
+export type AddressFieldInput = Omit<TextFieldInput, 'type'> & { type: 'ADDRESS' }
 
 /**
  * One person as a Field of people is written: a Participant by `userId`, or a loose name, each
@@ -137,11 +141,13 @@ export type PeopleFieldInput = {
   people: FieldPersonInput[]
 }
 
-export type ItemFieldInput = TextFieldInput | PeopleFieldInput
+export type ItemFieldInput = TextFieldInput | AddressFieldInput | PeopleFieldInput
 
 /** An edit of a Field: what is left out stays, the people go whole; its type never changes. */
 export type ItemFieldChanges =
-  Partial<Omit<TextFieldInput, 'type'>> | Partial<Omit<PeopleFieldInput, 'type'>>
+  | Partial<Omit<TextFieldInput, 'type'>>
+  | Partial<Omit<AddressFieldInput, 'type'>>
+  | Partial<Omit<PeopleFieldInput, 'type'>>
 
 /** Mirrors the events-api's Event item writes (`/events/:id/items`). */
 export interface EventItemsRepository {

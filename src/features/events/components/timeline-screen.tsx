@@ -27,6 +27,7 @@ import {
   audienceMark,
   DRAFT_BADGE,
   hasActions,
+  highlightMark,
   ITEM_STATE_MARKS,
   itemActions,
   lastChangeText,
@@ -286,10 +287,13 @@ function initialDay(lines: ScheduleLines, timezone: string): string | null {
   return lines.days.find((day) => day.date === today)?.date ?? lines.days[0]?.date ?? null
 }
 
-/** The Highlight Fields of an item as text: "Figurino: azul" (people Fields have no short form). */
+/**
+ * The Highlight Fields of an item as text: "Figurino: azul", "Endereço: Largo de São Sebastião"
+ * (people Fields have no short form).
+ */
 function highlightsOf(item: EventItem): string[] {
   return item.fields.flatMap((field) =>
-    field.highlight && field.type === 'TEXT' ? [`${field.name}: ${field.value}`] : [],
+    field.highlight && field.type !== 'PEOPLE' ? [`${field.name}: ${field.value}`] : [],
   )
 }
 
@@ -344,12 +348,16 @@ function ItemRow({
   const accent = palette[track.tone][500]
   const mark = ITEM_STATE_MARKS[line.state]
   const audience = production ? audienceMark(line.item) : null
-  const featured = !cancelled && line.item.fields.some((field) => field.highlight)
+  const inSummary = production ? highlightMark(line.item) : null
+  const featured =
+    !cancelled && (line.item.highlight || line.item.fields.some((field) => field.highlight))
   const detail =
     [line.detail, ...(featured ? highlightsOf(line.item) : []), ...yours]
       .filter(Boolean)
       .join(' · ') || null
-  const label = [when, line.name, detail, mark?.spoken, audience?.spoken].filter(Boolean).join(', ')
+  const label = [when, line.name, detail, mark?.spoken, audience?.spoken, inSummary?.spoken]
+    .filter(Boolean)
+    .join(', ')
   return (
     <Pressable
       onPress={onPress && (() => onPress(line))}
@@ -428,10 +436,11 @@ function ItemRow({
           >
             {line.name}
           </Text>
-          {(mark || audience) && (
+          {(mark || audience || inSummary) && (
             <View style={styles.badges}>
               {mark && <Badge label={mark.badge} tone={mark.tone} />}
               {audience && <Badge label={audience.badge} tone={audience.tone} />}
+              {inSummary && <Badge label={inSummary.badge} tone={inSummary.tone} />}
             </View>
           )}
         </View>
@@ -588,7 +597,7 @@ function ItemContent({ fields }: { fields: ItemField[] }) {
       {fields.map((field) => (
         <View key={field.id} style={styles.field}>
           <Text style={[styles.fieldName, { color: colors.textMuted }]}>{field.name}</Text>
-          {field.type === 'TEXT' ? (
+          {field.type !== 'PEOPLE' ? (
             <Text selectable style={[textStyles.body, { color: colors.text }]}>
               {field.value}
             </Text>

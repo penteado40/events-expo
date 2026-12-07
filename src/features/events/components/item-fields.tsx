@@ -11,7 +11,9 @@ import {
   type ItemDraftErrors,
   type PersonChoice,
 } from '../item-draft'
+import { OpenOnMap } from './open-on-map'
 import { PeopleField } from './people-field'
+import { SummarySwitch } from './summary-switch'
 
 /** The editor's actions on a Field of people, by the Field's key. */
 export type PeopleFieldActions = {
@@ -37,6 +39,7 @@ type Props = {
    */
   participants: PersonChoice[] | null | undefined
   onAdd: () => void
+  onAddAddress: () => void
   onAddPeople: () => void
   onEdit: (key: string, changes: FieldTextChanges) => void
   onToggleHighlight: (key: string) => void
@@ -46,9 +49,10 @@ type Props = {
 }
 
 /**
- * The item's Fields in D-Editar: text ones (PROJ-223) with their name and value, and of people
- * (PROJ-225) with their people and Personal notes; each with "no Resumo" (the Highlight), moved
- * up and down or deleted, in the order they are saved.
+ * The item's Fields in D-Editar: text ones (PROJ-223) with their name and value, of address
+ * (ADR-0021) with "Abrir no mapa", and of people (PROJ-225) with their people and Personal notes;
+ * each with "no Resumo" (the Highlight) on its header and, on the bar below, moved up and down or
+ * deleted, in the order they are saved.
  */
 export function ItemFields({
   fields,
@@ -58,6 +62,7 @@ export function ItemFields({
   canWriteNotes,
   participants,
   onAdd,
+  onAddAddress,
   onAddPeople,
   onEdit,
   onToggleHighlight,
@@ -81,21 +86,31 @@ export function ItemFields({
               index > 0 && { borderTopColor: colors.divider, borderTopWidth: 1 },
             ]}
           >
-            {field.type === 'TEXT' ? (
+            {canHighlight && (
+              <View style={styles.header}>
+                <SummarySwitch
+                  label={`${label} no Resumo`}
+                  value={field.highlight}
+                  onToggle={() => onToggleHighlight(field.key)}
+                />
+              </View>
+            )}
+            {field.type !== 'PEOPLE' ? (
               <>
                 <TextField
                   label="Nome do Field"
                   value={field.name}
                   onChangeText={(name) => onEdit(field.key, { name })}
-                  placeholder="Obs, Contatos, Voltagem…"
+                  placeholder={field.type === 'ADDRESS' ? 'Endereço' : 'Obs, Contatos, Voltagem…'}
                   autoCapitalize="sentences"
                 />
                 <TextField
-                  label="Valor"
+                  label={field.type === 'ADDRESS' ? 'Endereço' : 'Valor'}
                   value={field.value}
                   onChangeText={(value) => onEdit(field.key, { value })}
                   multiline
                 />
+                {field.type === 'ADDRESS' && <OpenOnMap address={field.value} />}
               </>
             ) : (
               <PeopleField
@@ -118,32 +133,6 @@ export function ItemFields({
               </Text>
             )}
             <View style={styles.actions}>
-              {canHighlight && (
-                <Pressable
-                  onPress={() => onToggleHighlight(field.key)}
-                  accessibilityRole="switch"
-                  accessibilityLabel={`${label} no Resumo`}
-                  accessibilityState={{ checked: field.highlight }}
-                  hitSlop={4}
-                  style={[
-                    styles.highlight,
-                    field.highlight
-                      ? { backgroundColor: colors.action, borderColor: colors.action }
-                      : { borderColor: colors.border },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.highlightLabel,
-                      field.highlight
-                        ? { color: colors.onAction, fontFamily: fonts.sans600 }
-                        : { color: colors.textMuted },
-                    ]}
-                  >
-                    no Resumo
-                  </Text>
-                </Pressable>
-              )}
               <View style={styles.spacer} />
               <IconButton
                 icon="chevronUp"
@@ -169,6 +158,9 @@ export function ItemFields({
       <View style={styles.adds}>
         <Pressable onPress={onAdd} accessibilityRole="button" style={styles.add}>
           <Text style={[styles.addLabel, { color: colors.link }]}>+ Field de texto</Text>
+        </Pressable>
+        <Pressable onPress={onAddAddress} accessibilityRole="button" style={styles.add}>
+          <Text style={[styles.addLabel, { color: colors.link }]}>+ Field de endereço</Text>
         </Pressable>
         {canAddPeopleFields && (
           <Pressable onPress={onAddPeople} accessibilityRole="button" style={styles.add}>
@@ -213,14 +205,7 @@ const styles = StyleSheet.create({
   field: { gap: 8, paddingVertical: 12 },
   error: { fontFamily: fonts.sans400, fontSize: 13, lineHeight: 18 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  highlight: {
-    height: 36,
-    paddingHorizontal: 12,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    justifyContent: 'center',
-  },
-  highlightLabel: { fontFamily: fonts.sans400, fontSize: 13 },
+  header: { flexDirection: 'row', justifyContent: 'flex-end' },
   spacer: { flex: 1 },
   iconButton: {
     width: spacing.touchTarget,
