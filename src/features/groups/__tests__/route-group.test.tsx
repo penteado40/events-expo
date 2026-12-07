@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react-native'
+import { act, render, screen, waitFor } from '@testing-library/react-native'
 import { Text } from 'react-native'
 
 import { mockBackend } from '@/shared/mock-backend'
 import { useSession, userSchema } from '@/shared/session'
 
-import { GroupFromLink } from '../components/group-from-link'
+import { RouteGroup } from '../components/route-group'
 import { useGroupChoice } from '../group-choice-store'
 
 jest.mock('expo-router', () => {
@@ -21,17 +21,19 @@ async function openAs(userId: number, groupId?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await render(
     <QueryClientProvider client={client}>
-      <GroupFromLink groupId={groupId}>{(id) => <Text>Tela do Group {id}</Text>}</GroupFromLink>
+      <RouteGroup groupId={groupId}>{(id) => <Text>Tela do Group {id}</Text>}</RouteGroup>
     </QueryClientProvider>,
   )
 }
 
 beforeEach(() => {
-  useGroupChoice.setState({ chosenBy: {} })
+  useGroupChoice.setState({ chosenBy: {}, hydrated: true })
 })
 
-describe('GroupFromLink', () => {
-  it('opens the screen in the Group the link names', async () => {
+afterEach(() => jest.restoreAllMocks())
+
+describe('RouteGroup', () => {
+  it('opens the screen in the Group the address names', async () => {
     await openAs(2, '1')
 
     expect(screen.getByText('Tela do Group 1')).toBeOnTheScreen()
@@ -47,7 +49,21 @@ describe('GroupFromLink', () => {
     expect(await screen.findByText(`Tela do Group ${other}`)).toBeOnTheScreen()
   })
 
-  it('goes back to the Início when the Group in the link is not a number', async () => {
+  it('waits for the remembered choice, so the screen never opens in another Group first', async () => {
+    const user = userSchema.parse(mockBackend.user(2))
+    const other = user.memberships.at(-1)!.groupId
+    useGroupChoice.setState({ chosenBy: {}, hydrated: false })
+
+    const groups = jest.spyOn(mockBackend, 'groups')
+    await openAs(2)
+    await waitFor(() => expect(groups).toHaveBeenCalled())
+
+    expect(screen.queryByText(/Tela do Group/)).toBeNull()
+    await act(() => useGroupChoice.setState({ chosenBy: { [user.id]: other }, hydrated: true }))
+    expect(await screen.findByText(`Tela do Group ${other}`)).toBeOnTheScreen()
+  })
+
+  it('goes back to the Início when the Group in the address is not a number', async () => {
     await openAs(2, 'abc')
 
     expect(screen.getByText('Redirect para /')).toBeOnTheScreen()

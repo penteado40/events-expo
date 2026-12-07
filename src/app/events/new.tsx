@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router'
 
 import { NewEventScreen } from '@/features/events'
-import { GroupFromLink } from '@/features/groups'
+import { RouteGroup } from '@/features/groups'
 
 /**
  * "Novo Event" in the Group the Início shows: the "+" names it (`?groupId=`); the address typed by
@@ -9,5 +9,5 @@ import { GroupFromLink } from '@/features/groups'
  */
 export default function NewEventRoute() {
   const { groupId } = useLocalSearchParams<{ groupId?: string }>()
-  return <GroupFromLink groupId={groupId}>{(id) => <NewEventScreen groupId={id} />}</GroupFromLink>
+  return <RouteGroup groupId={groupId}>{(id) => <NewEventScreen groupId={id} />}</RouteGroup>
 }
