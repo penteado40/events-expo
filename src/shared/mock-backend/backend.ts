@@ -17,6 +17,7 @@ import {
   type UserRow,
 } from './data'
 import { itemReaches, type Reader } from './item-reach'
+import { sinceLastSeen, type Snapshot } from './last-seen'
 
 /** Who reads a write's answer: the production, who sees it all. */
 const PRODUCTION: Reader = { userId: 0, production: true }
@@ -453,6 +454,20 @@ export type MockBackend = ReturnType<typeof createMockBackend>
 export function createMockBackend({ latencyMs = 0 }: Options = {}) {
   const data = createDataset()
   const delay = () => new Promise((resolve) => setTimeout(resolve, latencyMs))
+
+  /**
+   * The Last seen (PROJ-202): what each read showed, by person, Event and `seenUpTo`, and the one
+   * each person marked per Event. The mock keeps what was on screen instead of the Change log, so
+   * the net difference is what they saw against what is now.
+   */
+  const reads = new Map<string, Snapshot>()
+  const lastSeen = new Map<string, { seenUpTo: string; snapshot: Snapshot }>()
+  let lastStamp = 0
+  /** A `seenUpTo` that only goes forward, so two reads never share one. */
+  const stamp = () => {
+    lastStamp = Math.max(Date.now(), lastStamp + 1)
+    return new Date(lastStamp).toISOString()
+  }
 
   /** `GET /me`: the User, its Membership, and whether it is the Super admin (PROJ-178). */
   function userJson({ deactivatedAt: _deactivatedAt, isPending: _isPending, ...user }: UserRow) {
@@ -1326,7 +1341,22 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
         (i) => i.eventId === eventId && shown(i) && itemReaches(i, event, reader),
       )
       const dates = [...new Set(items.flatMap((i) => (i.date === null ? [] : [i.date])))].sort()
-      const json = (i: EventItemRow) => scheduleItemJson(i, event, reader)
+      const shownNow: Snapshot = {
+        items: items.map((i) => JSON.parse(JSON.stringify(scheduleItemJson(i, event, reader)))),
+        event: {
+          place: event.place,
+          period: { startDate: event.startDate, endDate: event.endDate, timezone: event.timezone },
+        },
+      }
+      const seenUpTo = stamp()
+      const key = `${asker.id}:${eventId}`
+      reads.set(`${key}:${seenUpTo}`, shownNow)
+      const marked = lastSeen.get(key)
+      const since = marked && sinceLastSeen(marked.snapshot, shownNow)
+      const json = (i: EventItemRow) => ({
+        ...scheduleItemJson(i, event, reader),
+        ...since?.marks.get(i.id),
+      })
       return {
         generalInfo: items.filter((i) => i.date === null).map(json),
         timeline: dates.map((date) => ({
@@ -1336,7 +1366,34 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
             .sort(byTimeUntimedFirst)
             .map(json),
         })),
+        seenUpTo,
+        ...(since?.removed.length ? { removed: since.removed } : {}),
+        ...(since?.eventSeen ? { eventSeen: since.eventSeen } : {}),
       }
+    },
+
+    /**
+     * `POST /events/:id/last-seen` (PROJ-202): marks the Last seen up to a read's `seenUpTo`,
+     * never back. Whoever reads the Event marks it; a `seenUpTo` that is not text is
+     * `VALIDATION_ERROR`, one of no read of theirs changes nothing.
+     */
+    async markSeen(
+      identity: VerifiedIdentity | null,
+      eventId: number,
+      body: { seenUpTo?: unknown },
+    ) {
+      await delay()
+      const asker = requester(identity)
+      reachEvent(asker, eventId, { write: false })
+      const { seenUpTo } = body
+      if (typeof seenUpTo !== 'string' || seenUpTo === '') {
+        throw validationError([{ path: 'seenUpTo', message: 'Envie o seenUpTo da leitura.' }])
+      }
+      const key = `${asker.id}:${eventId}`
+      const snapshot = reads.get(`${key}:${seenUpTo}`)
+      const current = lastSeen.get(key)
+      if (!snapshot || (current && current.seenUpTo >= seenUpTo)) return
+      lastSeen.set(key, { seenUpTo, snapshot })
     },
 
     /** A sample User as `GET /me` would return it, for Demo mode. */

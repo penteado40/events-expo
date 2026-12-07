@@ -12,6 +12,7 @@ import { participantsAvailable, useParticipants } from '../hooks/use-participant
 import { useSchedule } from '../hooks/use-schedule'
 import { illustrationOf } from '../illustration'
 import { itemsForYou } from '../personal-schedule'
+import { changeCount, changesLabel } from '../since-last-seen'
 import { CoverIllustration } from './event-cover'
 
 /** The featured card's foot shows this many faces before "N vão". */
@@ -111,7 +112,8 @@ function Row({ line }: { line: HomeLine }) {
 /**
  * The featured card (D-Início): the cover with the badge, the name and the Event's illustration;
  * under it the place, the days and how many items reach the person ("9 itens para você"), and on
- * the right the first faces of who goes and "N vão".
+ * the right the first faces of who goes and "N vão". Beside the badge, how many changes since the
+ * Last seen ("3 MUDANÇAS", story 18).
  */
 function Cover({ line }: { line: HomeLine }) {
   const theme = useTheme()
@@ -122,6 +124,7 @@ function Cover({ line }: { line: HomeLine }) {
   const participants = useParticipants(event.id, { enabled: participantsAvailable() })
   const viewerId = useSession((state) => state.session?.user.id)
   const forYou = schedule.data && viewerId ? itemsForYou(schedule.data, viewerId) : 0
+  const changes = schedule.data ? changeCount(schedule.data) : 0
   const details = [
     days > 1 ? `${days} dias` : longDate(event.period.startDate),
     forYou > 0 && plural(forYou, 'item para você', 'itens para você'),
@@ -140,9 +143,10 @@ function Cover({ line }: { line: HomeLine }) {
     >
       <View style={[styles.cover, { backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }]}>
         <CoverIllustration name={illustrationOf(event.name)} board="featured" />
-        {badge && (
+        {(badge || changes > 0) && (
           <View style={styles.coverBadge}>
-            <Badge {...BADGES[badge]} />
+            {badge && <Badge {...BADGES[badge]} />}
+            {changes > 0 && <Badge label={changesLabel(changes)} tone="coral" />}
           </View>
         )}
         <Text numberOfLines={2} style={styles.coverName}>
@@ -200,7 +204,7 @@ const styles = StyleSheet.create({
   struck: { textDecorationLine: 'line-through' },
   card: { flex: 1, borderRadius: 22, overflow: 'hidden' },
   cover: { height: 118, padding: 12, justifyContent: 'space-between' },
-  coverBadge: { flexDirection: 'row' },
+  coverBadge: { flexDirection: 'row', gap: 8 },
   coverName: { fontFamily: fonts.sans700, fontSize: 22, lineHeight: 26, color: '#FFFFFF' },
   cardBody: {
     paddingVertical: 12,

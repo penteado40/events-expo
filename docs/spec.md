@@ -152,7 +152,7 @@ Reescrever o events-expo para a primeira fatia da V2, com o design D (canvas "ev
 - `auth`: Clerk, `me`, editar perfil, deep link do convite.
 - `groups`: listar Groups, membros (nome, e-mail, telefone, papel, pendente), adicionar Viewer, novo Activation link, remover Viewer, Teams (CRUD e membros).
 - `events`: listar Events do Group, criar, editar, publicar, cancelar e descancelar; Participants (nascer de Group members ou Teams, ajustar).
-- `schedule`: `GET /events/:id/schedule` (General info, Timeline por dia, marcas de mudança, `seenUpTo`) e `POST /events/:id/last-seen` (PROJ-187, PROJ-196, PROJ-202, PROJ-207, PROJ-209).
+- `schedule`: `GET /events/:id/schedule` (General info, Timeline por dia, marcas de mudança, `seenUpTo`) e `POST /events/:id/last-seen` (PROJ-187, PROJ-196, PROJ-202, PROJ-207, PROJ-209). Formato das marcas, assumido pelo app enquanto a events-api não as envia (o mock V2 já envia): por item, `isNew` e `seen` (o que a pessoa viu por último onde difere: `name`, `when`, `place`, `fields` com o `value` antigo, `null` para Field novo, ou as `people` de antes); na leitura, `seenUpTo`, `removed` (os fantasmas, como ela os via) e `eventSeen` (`place` e `period` de antes). Sem `seenUpTo`, o app não chama `last-seen`.
 - `items`: criar, editar, apagar, publicar, cancelar e descancelar Event items; Fields de texto, de endereço e de pessoas (Users e nomes soltos, Personal note, visibilidade, Highlight do Field e do item, ordem), vincular nome solto, Audience, ordem manual.
 - `admin`: Groups da plataforma, criar Group, definir e rebaixar Owner.
 - `profile`: tela sobre a Session.
@@ -177,7 +177,7 @@ Reescrever o events-expo para a primeira fatia da V2, com o design D (canvas "ev
 
 **Dados e sincronização**
 
-- Ao abrir um Event, o app lê a `schedule` e então chama `last-seen` com o `seenUpTo` recebido, para que as marcas apareçam nesta visita e sumam na próxima.
+- Ao abrir um Event, o app lê a `schedule` e então chama `last-seen` com o `seenUpTo` recebido, uma vez por visita, para que as marcas apareçam nesta visita e sumam na próxima. A visita dura enquanto o Resumo ou a Timeline do Event estiver aberto: a leitura marcada fica na tela (o item aberto dali também a usa) e só o puxar para atualizar a relê; a abertura seguinte lê e marca de novo. Só quem vai marca: a produção (Owners e Super admin), que vê os Drafts e faz as mudanças, não tem marcas.
 - As escritas da produção invalidam a `schedule`, a lista de Events e os Participants do Event. Sem atualização otimista nesta fatia, exceto a ordem manual.
 - A última leitura de cada Event fica em cache persistido no aparelho, para a consulta sem conexão.
 - Os módulos entram em `LIVE_MODULES` um a um, conforme as tarefas da events-api ficam prontas; até lá, o mock V2 responde com o cenário de Manaus.

@@ -392,3 +392,77 @@ describe('firstItemFor', () => {
     expect(firstItemFor(schedule, saidaManaus, LU)?.name).toBe('Voo')
   })
 })
+
+describe('personalItem since the Last seen', () => {
+  const swapped = {
+    ...translado,
+    seen: {
+      fields: [
+        {
+          id: 3,
+          people: [
+            { userId: MATIAS, name: 'Matias Costa' },
+            { userId: JACQUE, name: 'Jacque Moreira' },
+            { userId: null, name: 'Seu Raimundo' },
+          ],
+        },
+      ],
+    },
+  }
+
+  it('marks who joined a Field of people and puts who left at its end, struck', () => {
+    const [car] = personalItem(swapped, LU).fields
+    const shownPeople = car.kind === 'PEOPLE' ? car.people : []
+
+    expect(shownPeople.map((p) => [p.name, p.change])).toEqual([
+      ['Matias Costa', null],
+      ['Você', 'joined'],
+      ['Seu Raimundo', null],
+      ['Jacque Moreira', 'left'],
+    ])
+  })
+
+  it('keeps a Field the viewer left out of theirs, with them struck in it', () => {
+    const before = { ...swapped, fields: [people(3, 'Carro 1 - EC', [person(MATIAS, 'Matias')])] }
+    const seenWithLu = { fields: [{ id: 3, people: [{ userId: LU, name: 'Lu Andrade' }] }] }
+
+    const shown = personalItem({ ...before, seen: seenWithLu }, LU)
+
+    expect(shown.fields).toEqual([])
+    expect(shown.others[0].people.map((p) => [p.name, p.change])).toEqual([
+      ['Matias', 'joined'],
+      ['Você', 'left'],
+    ])
+  })
+
+  it('gives a text Field changed the value seen, struck; one that was not there is new', () => {
+    const obs = text(1, 'Obs', 'Despachar o som no Carro 2')
+    const local = text(2, 'Local', 'Teatro')
+    const changed = item(6, 'Passagem de som', '2026-11-21', '16:00', [obs, local])
+
+    const shown = personalItem(
+      {
+        ...changed,
+        seen: {
+          fields: [
+            { id: 1, value: 'Despachar no Carro 1' },
+            { id: 2, value: null },
+          ],
+        },
+      },
+      LU,
+    )
+
+    expect(shown.fields).toEqual([
+      expect.objectContaining({ name: 'Obs', was: 'Despachar no Carro 1', added: false }),
+      expect.objectContaining({ name: 'Local', was: null, added: true }),
+    ])
+  })
+
+  it('marks nothing in an item that is only new (a Draft published)', () => {
+    const [car] = personalItem({ ...swapped, isNew: true }, LU).fields
+    const shownPeople = car.kind === 'PEOPLE' ? car.people : []
+
+    expect(shownPeople.map((p) => p.change)).toEqual([null, null, null])
+  })
+})

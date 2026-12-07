@@ -31,7 +31,9 @@ import {
   type PersonalItem,
 } from '../personal-schedule'
 import { scheduleItems } from '../schedule-lines'
+import { itemSince } from '../since-last-seen'
 import { EventCover } from './event-cover'
+import { WasText } from './was-text'
 import { OpenOnMap } from './open-on-map'
 
 /**
@@ -41,7 +43,9 @@ import { OpenOnMap } from './open-on-map'
  * the viewer's own, the others behind "Ver todos" (the other cars); each person with the Personal
  * note the viewer may see ("Sua nota · só você e a produção"), a loose name marked "SEM LOGIN",
  * someone who left marked "fora do Event", and a tap on a Participant's phone opening WhatsApp.
- * Under it, who changed it last.
+ * Under it, who changed it last. Since the Last seen (stories 32, 33, 41): "NOVO PARA VOCÊ", the
+ * old time and value struck beside the new, who joined a Field of people marked and who left it
+ * struck.
  */
 export function ItemScreen({ eventId, itemId }: { eventId: number; itemId: number }) {
   const { colors } = useTheme()
@@ -99,6 +103,9 @@ function Item({
   const illustration = illustrationOf(item.name, ...peopleFieldNames)
   const yoursTint = theme.badge(tone)
   const cancelled = item.state === 'CANCELLED'
+  const since = itemSince(item)
+  const changed = since?.kind === 'changed' ? since : null
+  const coral = theme.badge('coral')
   const lastChange = lastChangeText(item, new Date())
   const phoneOf = (userId: number | null) =>
     participants.find((p) => p.userId === userId)?.phone ?? null
@@ -125,6 +132,8 @@ function Item({
             ]}
           >
             {cancelled && <Badge label="CANCELADO" tone="red" />}
+            {since?.kind === 'new' && <Badge label="NOVO PARA VOCÊ" tone="coral" />}
+            {changed?.name !== undefined && <WasText value={changed.name} />}
             <Text
               accessibilityRole="header"
               style={[styles.name, { color: colors.text }, cancelled && styles.struck]}
@@ -142,7 +151,13 @@ function Item({
                   </Text>
                 </View>
                 <View style={styles.whenCell}>
-                  <Text style={[styles.whenValue, { color: palette[tone][700] }]}>
+                  {changed?.time !== undefined && <WasText value={changed.time} />}
+                  <Text
+                    style={[
+                      styles.whenValue,
+                      { color: changed?.time !== undefined ? coral.text : palette[tone][700] },
+                    ]}
+                  >
                     {item.when.time ?? 'a definir'}
                   </Text>
                   <Text style={[textStyles.caption, { color: colors.textMuted }]}>
@@ -188,8 +203,18 @@ function Item({
               <PeopleBox key={field.id} field={field} phoneOf={phoneOf} />
             ) : (
               <View key={field.id} style={[styles.box, { backgroundColor: colors.surface }]}>
-                <Text style={[textStyles.caption, { color: colors.textMuted }]}>{field.name}</Text>
-                <Text style={[styles.strong, { color: colors.text }]}>{field.value}</Text>
+                <View style={styles.peopleTop}>
+                  <Text style={[textStyles.caption, { color: colors.textMuted }]}>
+                    {field.name}
+                  </Text>
+                  {field.added && <Badge label="NOVO" tone="coral" />}
+                </View>
+                {field.was !== null && <WasText value={field.was} />}
+                <Text
+                  style={[styles.strong, { color: field.was !== null ? coral.text : colors.text }]}
+                >
+                  {field.value}
+                </Text>
                 {field.kind === 'ADDRESS' && <OpenOnMap address={field.value} />}
               </View>
             ),
@@ -198,6 +223,7 @@ function Item({
           {where !== '' && (
             <View style={[styles.box, { backgroundColor: colors.surface }]}>
               <Text style={[textStyles.caption, { color: colors.textMuted }]}>Local</Text>
+              {changed?.place ? <WasText value={changed.place} /> : null}
               <Text style={[styles.strong, { color: colors.text }]}>{where}</Text>
             </View>
           )}
@@ -255,20 +281,40 @@ function PeopleBox({
   )
 }
 
+/**
+ * Someone of a Field of people: who left since the Last seen faded and struck, "SAIU"; who
+ * joined, "ENTROU".
+ */
 function PersonRow({ person, phone }: { person: ShownPerson; phone: string | null }) {
   const { colors, badge } = useTheme()
-  const url = phone && !person.outOfEvent ? whatsappUrl(phone) : null
+  const left = person.change === 'left'
+  const url = phone && !person.outOfEvent && !left ? whatsappUrl(phone) : null
   const contact = badge('blue')
-  const subtitle = person.outOfEvent ? 'fora do Event' : person.noteLabel ? null : person.note
+  const subtitle = left
+    ? null
+    : person.outOfEvent
+      ? 'fora do Event'
+      : person.noteLabel
+        ? null
+        : person.note
   return (
-    <View style={[styles.person, person.outOfEvent && styles.faded]}>
+    <View
+      accessibilityLabel={
+        left
+          ? `${person.name}, saiu`
+          : person.change === 'joined'
+            ? `${person.name}, entrou`
+            : undefined
+      }
+      style={[styles.person, (person.outOfEvent || left) && styles.faded]}
+    >
       <Avatar name={person.avatarName} background={colors.divider} color={colors.text} />
       <View style={styles.personText}>
         <Text
           style={[
             person.isYou ? styles.you : styles.personName,
             { color: colors.text },
-            person.outOfEvent && styles.struck,
+            (person.outOfEvent || left) && styles.struck,
           ]}
         >
           {person.name}
@@ -285,7 +331,9 @@ function PersonRow({ person, phone }: { person: ShownPerson; phone: string | nul
           </>
         )}
       </View>
-      {person.loose && <Badge label="SEM LOGIN" tone="gray" />}
+      {person.loose && !left && <Badge label="SEM LOGIN" tone="gray" />}
+      {person.change === 'joined' && <Badge label="ENTROU" tone="coral" />}
+      {left && <Badge label="SAIU" tone="gray" />}
       {url && (
         <Pressable
           onPress={() => Linking.openURL(url)}

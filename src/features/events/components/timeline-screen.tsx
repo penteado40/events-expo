@@ -32,6 +32,7 @@ import { fonts, palette, spacing, textStyles, useTheme, type Tone } from '@/shar
 import type { Event } from '../api'
 import type { EventItem, ItemField } from '../schemas'
 import { useEvent } from '../hooks/use-event'
+import { useMarkSeen } from '../hooks/use-mark-seen'
 import { useDeleteItem, useMoveItem, type ItemMove } from '../hooks/use-item-writes'
 import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
@@ -52,6 +53,7 @@ import {
   type ScheduleLines,
 } from '../schedule-lines'
 import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
+import { WasText } from './was-text'
 
 /**
  * The Owner's Timeline (D-Timeline, PROJ-220, PROJ-234): the whole schedule, Drafts and every
@@ -62,7 +64,9 @@ import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
  * person (`itemActions`: editar, publicar, cancelar, descancelar, apagar) opens them, with its last
  * change; a Cancelled Event has none. A Participant of a published Event (PROJ-224) sees the items
  * that reach them, each with their own Fields of people ("Seu carro: Carro 1 - EC"), opening the
- * item, and the Event's bar below.
+ * item, and the Event's bar below. Since the Last seen (stories 32–35), a changed item has what
+ * was seen struck beside what is now, in coral; a new one "NOVO"; one that no longer reaches the
+ * person stays as a ghost, struck, "você não está mais neste item". Opening it marks the Last seen.
  */
 export function TimelineScreen({
   eventId,
@@ -81,6 +85,8 @@ export function TimelineScreen({
   const role = event.data && user ? roleIn(user, event.data.groupId) : null
   const can = event.data && role ? eventPermissions(role, event.data) : null
   const schedule = useSchedule(eventId, { enabled: !!can?.seesSchedule })
+  // The production edits here: its own changes are not marked for it (stories 32–36 are who goes).
+  useMarkSeen(eventId, { enabled: !!can?.seesSchedule && !can.seesDrafts })
 
   if (can && !can.seesSchedule) {
     return (
@@ -104,7 +110,7 @@ export function TimelineScreen({
     return (
       <Timeline
         event={event.data}
-        lines={assembleSchedule(schedule.data, event.data.period)}
+        lines={assembleSchedule(schedule.data, event.data.period, { withRemoved: true })}
         role={role}
         can={can}
         viewerId={user.id}
@@ -169,11 +175,13 @@ function Timeline({
   const production = can.seesDrafts
   const openItem = (line: ItemLine) => router.push(`/events/${event.id}/items/${line.id}`)
   const onPressFor = (line: ItemLine) =>
-    !production
-      ? openItem
-      : hasActions(itemActions(role, event, line.state))
-        ? setChosen
-        : undefined
+    line.since?.kind === 'removed'
+      ? undefined
+      : !production
+        ? openItem
+        : hasActions(itemActions(role, event, line.state))
+          ? setChosen
+          : undefined
   const yoursOf = (line: ItemLine) => (production ? [] : personalItem(line.item, viewerId).yours)
 
   const jumpTo = (date: string) => {
@@ -489,19 +497,39 @@ function ItemRow({
   const theme = useTheme()
   const { colors } = theme
   const untimed = line.time === null
+  const since = line.since
+  const removed = since?.kind === 'removed'
+  const changed = since?.kind === 'changed' ? since : null
+  // Changed or new since the Last seen: in coral, the struck values beside what is now.
+  const marked = !!changed || since?.kind === 'new'
+  const coral = theme.badge('coral')
   const cancelled = line.state === 'CANCELLED'
   const when = general ? '' : (line.time ?? 'a definir')
-  const accent = palette[track.tone][500]
-  const mark = ITEM_STATE_MARKS[line.state]
+  const accent = marked ? palette.coral[500] : palette[track.tone][500]
+  const mark = removed ? null : ITEM_STATE_MARKS[line.state]
   const audience = production ? audienceMark(line.item) : null
   const inSummary = production ? highlightMark(line.item) : null
   const featured =
-    !cancelled && (line.item.highlight || line.item.fields.some((field) => field.highlight))
-  const detail =
-    [line.detail, ...(featured ? highlightsOf(line.item) : []), ...yours]
-      .filter(Boolean)
-      .join(' · ') || null
-  const label = [when, line.name, detail, mark?.spoken, audience?.spoken, inSummary?.spoken]
+    !cancelled &&
+    !removed &&
+    (line.item.highlight || line.item.fields.some((field) => field.highlight))
+  const detail = removed
+    ? 'você não está mais neste item'
+    : [line.detail, ...(featured ? highlightsOf(line.item) : []), ...yours]
+        .filter(Boolean)
+        .join(' · ') || null
+  const label = [
+    changed?.time !== undefined && `antes ${changed.time}`,
+    when,
+    changed?.name !== undefined && `antes ${changed.name}`,
+    line.name,
+    changed?.place && `antes ${changed.place}`,
+    detail,
+    since?.kind === 'new' && 'novo',
+    mark?.spoken,
+    audience?.spoken,
+    inSummary?.spoken,
+  ]
     .filter(Boolean)
     .join(', ')
   return (
@@ -510,7 +538,7 @@ function ItemRow({
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={label}
-      style={styles.row}
+      style={[styles.row, removed && styles.ghost]}
     >
       {!(track.first && track.last) && (
         <View
@@ -531,16 +559,25 @@ function ItemRow({
           ]}
         />
       )}
-      {!general && (
-        <Text
-          style={[
-            untimed ? styles.untimed : styles.time,
-            { color: untimed || cancelled ? colors.textMuted : colors.text },
-          ]}
-        >
-          {when}
-        </Text>
-      )}
+      {!general &&
+        (changed?.time !== undefined ? (
+          <View style={styles.timeChanged}>
+            <WasText value={changed.time} style={styles.timeWas} />
+            <Text style={[untimed ? styles.untimedNow : styles.timeNow, { color: coral.text }]}>
+              {when}
+            </Text>
+          </View>
+        ) : (
+          <Text
+            style={[
+              untimed ? styles.untimed : styles.time,
+              { color: untimed || cancelled ? colors.textMuted : colors.text },
+              removed && styles.struck,
+            ]}
+          >
+            {when}
+          </Text>
+        ))}
       <View
         style={[
           styles.dot,
@@ -548,42 +585,55 @@ function ItemRow({
           { boxShadow: `0 0 0 4px ${colors.bg}` },
           // Filled when the item has its time, a bare ring when "a definir"; a featured item's
           // dot is larger, like its card, and a Cancelled one is gray.
-          cancelled
-            ? { borderColor: colors.border, backgroundColor: colors.border }
-            : untimed
-              ? { borderWidth: 2, borderColor: accent, backgroundColor: colors.bg }
-              : { borderColor: accent, backgroundColor: accent },
+          removed
+            ? {
+                borderWidth: 2,
+                borderStyle: 'dashed',
+                borderColor: colors.textMuted,
+                backgroundColor: colors.bg,
+              }
+            : cancelled
+              ? { borderColor: colors.border, backgroundColor: colors.border }
+              : untimed
+                ? { borderWidth: 2, borderColor: accent, backgroundColor: colors.bg }
+                : { borderColor: accent, backgroundColor: accent },
           featured && styles.dotFeatured,
         ]}
       />
       <View
         style={[
           styles.card,
-          cancelled
-            ? { backgroundColor: colors.divider }
-            : featured
-              ? [
-                  styles.featured,
-                  { backgroundImage: `linear-gradient(135deg, ${cover.from}, ${cover.to})` },
-                ]
-              : untimed && !general
-                ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.border }
-                : { backgroundColor: colors.surface },
+          removed
+            ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.textMuted }
+            : cancelled
+              ? { backgroundColor: colors.divider }
+              : featured
+                ? [
+                    styles.featured,
+                    { backgroundImage: `linear-gradient(135deg, ${cover.from}, ${cover.to})` },
+                  ]
+                : marked
+                  ? { backgroundColor: coral.bg }
+                  : untimed && !general
+                    ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.border }
+                    : { backgroundColor: colors.surface },
         ]}
       >
+        {changed?.name !== undefined && <WasText value={changed.name} style={styles.detail} />}
         <View style={styles.cardTop}>
           <Text
             style={[
               styles.itemName,
               { color: cancelled ? colors.textMuted : featured ? '#FFFFFF' : colors.text },
               featured && styles.featuredName,
-              cancelled && styles.struck,
+              (cancelled || removed) && styles.struck,
             ]}
           >
             {line.name}
           </Text>
-          {(mark || audience || inSummary) && (
+          {(mark || audience || inSummary || since?.kind === 'new') && (
             <View style={styles.badges}>
+              {since?.kind === 'new' && <Badge label="NOVO" tone="coral" />}
               {mark && <Badge label={mark.badge} tone={mark.tone} />}
               {audience && <Badge label={audience.badge} tone={audience.tone} />}
               {inSummary && <Badge label={inSummary.badge} tone={inSummary.tone} />}
@@ -592,6 +642,11 @@ function ItemRow({
         </View>
         {(detail || (untimed && !general)) && (
           <Text style={[styles.detail, { color: featured ? cover.soft : colors.textMuted }]}>
+            {changed?.place ? (
+              <>
+                <Text style={styles.struck}>{changed.place}</Text>{' '}
+              </>
+            ) : null}
             {detail ?? 'horário a confirmar'}
           </Text>
         )}
@@ -855,6 +910,11 @@ const styles = StyleSheet.create({
   dayHeading: { fontFamily: fonts.sans700, fontSize: 20 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: spacing.touchTarget },
   time: { width: 52, fontFamily: fonts.sans700, fontSize: 15 },
+  timeChanged: { width: 52 },
+  timeWas: { fontFamily: fonts.sans400, fontSize: 12 },
+  timeNow: { fontFamily: fonts.sans700, fontSize: 15 },
+  untimedNow: { fontFamily: fonts.sans600, fontSize: 12 },
+  ghost: { opacity: 0.6 },
   untimed: { width: 52, fontFamily: fonts.sans600, fontSize: 12 },
   dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2.5 },
   // 4px larger, its center kept on the line by taking back the extra width on each side.

@@ -197,13 +197,24 @@ export function createFakeApi({
       }
       const schedule = route.match(/^GET \/events\/(\d+)\/schedule$/)
       if (schedule) {
-        const { generalInfo, timeline } = await backend.schedule(identity, Number(schedule[1]))
+        const { generalInfo, timeline, removed, ...rest } = await backend.schedule(
+          identity,
+          Number(schedule[1]),
+        )
         return json(200, {
           data: {
             generalInfo: generalInfo.map(itemToApi),
             timeline: timeline.map((day) => ({ ...day, items: day.items.map(itemToApi) })),
+            ...(removed ? { removed: removed.map(itemToApi) } : {}),
+            ...rest,
           },
         })
+      }
+      const lastSeenRoute = route.match(/^POST \/events\/(\d+)\/last-seen$/)
+      if (lastSeenRoute) {
+        const seenBody = JSON.parse(String(init?.body ?? '{}')) as { seenUpTo?: unknown }
+        await backend.markSeen(identity, Number(lastSeenRoute[1]), seenBody)
+        return noContent()
       }
       const participants = route.match(/^GET \/events\/(\d+)\/participants$/)
       if (participants) {

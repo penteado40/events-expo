@@ -1,7 +1,8 @@
 import { timeIn, todayIn, type LocalDate, type Period } from '@/shared/domain/local-dates'
 
 import { assembleSchedule, scheduleItems, type ItemLine } from './schedule-lines'
-import type { EventItem, FieldPerson, PeopleField, Schedule } from './schemas'
+import type { EventItem, FieldPerson, FieldSeen, PeopleField, Schedule } from './schemas'
+import { personKey } from './since-last-seen'
 
 /** One person of a Field of people as the viewer sees them. */
 export type ShownPerson = {
@@ -19,6 +20,8 @@ export type ShownPerson = {
   note: string | null
   /** Over the viewer's own note: who else sees it. */
   noteLabel: string | null
+  /** Since the Last seen: "ENTROU", or "saiu", struck at the Field's end. */
+  change: 'joined' | 'left' | null
 }
 
 export type ShownPeopleField = {
@@ -30,8 +33,18 @@ export type ShownPeopleField = {
   people: ShownPerson[]
 }
 
-export type ShownField =
-  { kind: 'TEXT' | 'ADDRESS'; id: number; name: string; value: string } | ShownPeopleField
+export type ShownTextField = {
+  kind: 'TEXT' | 'ADDRESS'
+  id: number
+  name: string
+  value: string
+  /** The value seen at the Last seen, struck beside the new one; `null` unchanged or new. */
+  was: string | null
+  /** Not there at the Last seen: "NOVO". */
+  added: boolean
+}
+
+export type ShownField = ShownTextField | ShownPeopleField
 
 /** An Event item as a person sees it (stories 27, 38–40, 43). */
 export type PersonalItem = {
@@ -47,18 +60,34 @@ export type PersonalItem = {
  * An item for the person who sees it (PRD, schedule assembly): the Fields of people filtered to
  * the viewer's own, the rest kept for "Ver todos"; each Personal note shown where it may be, the
  * viewer's own always (the API already leaves out the ones they may not see) and the others' only
- * where the Field shows them to everyone in the item.
+ * where the Field shows them to everyone in the item. Since the Last seen, what changed: a text
+ * Field's old value, a new Field, who joined a Field of people and who left it (at its end, struck);
+ * nothing in an item that is only new (a Draft published), as `itemSince`.
  */
-export function personalItem(item: Pick<EventItem, 'fields'>, viewerId: number): PersonalItem {
+export function personalItem(
+  item: Pick<EventItem, 'fields' | 'seen' | 'isNew'>,
+  viewerId: number,
+): PersonalItem {
   const fields: ShownField[] = []
   const others: ShownPeopleField[] = []
   const yours: string[] = []
+  const seenFields = item.isNew ? [] : (item.seen?.fields ?? [])
   for (const field of item.fields) {
+    const seen = seenFields.find((f) => f.id === field.id)
     if (field.type !== 'PEOPLE') {
-      fields.push({ kind: field.type, id: field.id, name: field.name, value: field.value })
+      const added = seen !== undefined && seen.value === null
+      const was = seen?.value != null && seen.value !== field.value ? seen.value : null
+      fields.push({
+        kind: field.type,
+        id: field.id,
+        name: field.name,
+        value: field.value,
+        was,
+        added,
+      })
       continue
     }
-    const shown = shownPeopleField(field, viewerId)
+    const shown = shownPeopleField(field, viewerId, seen)
     if (shown.isYours) {
       fields.push(shown)
       yours.push(yourFieldLabel(field.name))
@@ -69,8 +98,14 @@ export function personalItem(item: Pick<EventItem, 'fields'>, viewerId: number):
   return { fields, others, yours }
 }
 
-function shownPeopleField(field: PeopleField, viewerId: number): ShownPeopleField {
+function shownPeopleField(
+  field: PeopleField,
+  viewerId: number,
+  seen: FieldSeen | undefined,
+): ShownPeopleField {
   const forAll = field.personalNotesVisibility === 'ALL'
+  const before = seen?.people && new Set(seen.people.map(personKey))
+  const now = new Set(field.people.map(personKey))
   const people = field.people.map((person: FieldPerson): ShownPerson => {
     const isYou = person.userId === viewerId
     return {
@@ -87,14 +122,31 @@ function shownPeopleField(field: PeopleField, viewerId: number): ShownPeopleFiel
             ? 'Sua nota · todos no item veem'
             : 'Sua nota · só você e a produção'
           : null,
+      change: before && !before.has(personKey(person)) ? 'joined' : null,
     }
   })
+  const left = (seen?.people ?? [])
+    .filter((person) => !now.has(personKey(person)))
+    .map((person): ShownPerson => {
+      const isYou = person.userId === viewerId
+      return {
+        userId: person.userId,
+        name: isYou ? 'Você' : person.name,
+        avatarName: person.name,
+        isYou,
+        loose: person.userId === null,
+        outOfEvent: false,
+        note: null,
+        noteLabel: null,
+        change: 'left',
+      }
+    })
   return {
     kind: 'PEOPLE',
     id: field.id,
     name: field.name,
     isYours: people.some((p) => p.isYou),
-    people,
+    people: [...people, ...left],
   }
 }
 

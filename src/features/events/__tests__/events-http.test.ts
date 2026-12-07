@@ -127,6 +127,23 @@ describe('HTTP items and schedule over the events-api as it is', () => {
     expect(fetch.mock.calls[0][0]).toBe('https://api.test/events/7/schedule')
   })
 
+  it('marks the Last seen with the seenUpTo of the read, answered with no content (PROJ-202)', async () => {
+    const fetch = jest.fn(async () => new Response(null, { status: 204 }))
+    const http = createHttpClient({
+      baseUrl: 'https://api.test',
+      getToken: async () => 'token',
+      fetch: fetch as unknown as typeof globalThis.fetch,
+    })
+
+    await expect(
+      createHttpScheduleRepository(http).markSeen(7, '2026-11-20T12:00:00.000Z'),
+    ).resolves.toBeUndefined()
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://api.test/events/7/last-seen')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toEqual({ seenUpTo: '2026-11-20T12:00:00.000Z' })
+  })
+
   it('creates an item with the body the API takes, dropping what the app does not use', async () => {
     const { http, fetch } = clientAnswering({ data: API_ITEM }, 201)
     const input = { name: 'Passagem de som', date: '2026-11-14', time: '15:00', place: null }
