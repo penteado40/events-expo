@@ -108,6 +108,24 @@ describe('"Agora"', () => {
     expect(mockRouter.push).toHaveBeenCalledWith('/events/3')
   })
 
+  it('shows an Event starting today as the next one until its first item', async () => {
+    setToday('2026-11-20T00:30:00-04:00')
+
+    await renderAsOwner(<NowScreen groupId={VOCAL_LIVRE} />)
+
+    expect(await screen.findByText(/^Começa hoje às \d\d:\d\d$/)).toBeOnTheScreen()
+    expect(screen.getByText('SEU PRÓXIMO EVENT')).toBeOnTheScreen()
+  })
+
+  it('has only its title in the header', async () => {
+    setToday('2030-01-01T12:00:00-03:00')
+
+    await renderAsOwner(<NowScreen groupId={VOCAL_LIVRE} />)
+
+    expect(await screen.findByRole('header', { name: 'Agora·' })).toBeOnTheScreen()
+    expect(screen.queryByRole('button', { name: 'Perfil' })).toBeNull()
+  })
+
   it('says so when the person goes to no Event ahead, and leads to Início', async () => {
     setToday('2030-01-01T12:00:00-03:00')
 

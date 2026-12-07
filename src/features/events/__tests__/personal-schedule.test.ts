@@ -1,6 +1,12 @@
 import type { Period } from '@/shared/domain/local-dates'
 
-import { itemsForYou, nextItemFor, personalItem, summaryCards } from '../personal-schedule'
+import {
+  firstItemFor,
+  itemsForYou,
+  nextItemFor,
+  personalItem,
+  summaryCards,
+} from '../personal-schedule'
 import type { EventItem, ItemField, PeopleField, Schedule } from '../schemas'
 
 const LU = 5
@@ -362,5 +368,27 @@ describe('nextItemFor', () => {
 
   it('is null when nothing is ahead', () => {
     expect(next([item(2, 'Check-in', '2026-11-21', '14:30')])).toBeNull()
+  })
+})
+
+describe('firstItemFor', () => {
+  it("is the person's first timed item of the Event, past or not", () => {
+    const schedule: Schedule = {
+      generalInfo: [item(1, 'Contato', null, null)],
+      timeline: [
+        {
+          date: '2026-11-20',
+          items: [
+            item(2, 'Almoço', '2026-11-20', null),
+            {
+              ...item(3, 'Só Bruno', '2026-11-20', '06:00'),
+              audience: { kind: 'SELECTED', userIds: [BRUNO] },
+            },
+            item(4, 'Voo', '2026-11-20', '08:10'),
+          ],
+        },
+      ],
+    }
+    expect(firstItemFor(schedule, saidaManaus, LU)?.name).toBe('Voo')
   })
 })

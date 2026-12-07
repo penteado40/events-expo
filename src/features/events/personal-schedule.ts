@@ -176,6 +176,22 @@ export function isAhead(line: ItemLine, now: Date): boolean {
 }
 
 /**
+ * The person's first timed item of the Event, past or not: when the Event begins for them. An
+ * Event starting today has begun once it is behind (`nowView`).
+ */
+export function firstItemFor(
+  schedule: Schedule,
+  period: Period,
+  viewerId: number,
+): ItemLine | null {
+  return (
+    assembleSchedule(schedule, period)
+      .days.flatMap((day) => day.items)
+      .find((line) => line.time !== null && reachesYou(line.item, viewerId)) ?? null
+  )
+}
+
+/**
  * The next item for the person in an Event happening now ("Próximo: Passagem de som · 16:00"): the
  * first timed one that reaches them still ahead today, each read by the clock of its own zone, or
  * else the first of a later day. `null` when nothing is ahead.

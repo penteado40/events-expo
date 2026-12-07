@@ -6,7 +6,6 @@ import {
   Badge,
   Button,
   ErrorState,
-  GroupGreeting,
   GroupHeader,
   Icon,
   QueryNotice,
@@ -14,13 +13,14 @@ import {
 } from '@/shared/components/ui'
 import { loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
-import { periodLabel, todayIn, weekday } from '@/shared/domain/local-dates'
+import { periodLabel, todayIn, weekday, type LocalTime } from '@/shared/domain/local-dates'
 import { plural } from '@/shared/domain/plural'
 import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import type { Event } from '../api'
 import { useGroupEvents } from '../hooks/use-group-events'
+import { useFirstItems } from '../hooks/use-first-items'
 import { useParticipationLookups } from '../hooks/use-participation-lookups'
 import { useSchedule } from '../hooks/use-schedule'
 import { illustrationOf } from '../illustration'
@@ -28,40 +28,38 @@ import { eventDay, nowView, startsIn } from '../now-view'
 import { itemsForYou, nextItemFor, summaryCards } from '../personal-schedule'
 import { CoverIllustration } from './event-cover'
 import { SummaryCardRow } from './event-summary'
-import { ProfileButton } from './profile-button'
 import { TimelineScreen } from './timeline-screen'
 
 /** The next Event's card shows this many Highlights under the General info. */
 const HIGHLIGHTS = 3
 
-type Props = {
-  groupId: number
-  /** The header's Group pill, which opens "Seus Groups". */
-  groupSwitcher?: ReactNode
-}
+type Props = { groupId: number }
 
 /**
  * "Agora" (PROJ-231, D-Hoje): what is happening, or will, in the Events the person goes to. One
  * Event happening today opens its Timeline in the tab; more are cards, by start date; with none,
  * the next one in a card that opens its Summary in place; with none at all, a line saying so. The
  * Group's list does not say where the person goes, so the Events it leaves open are read one by
- * one first. The day turning changes the scene on the next read.
+ * one first; an Event starting today is read too, to know whether its first item has come. The day turning changes the scene on the next read.
  */
-export function NowScreen({ groupId, groupSwitcher }: Props) {
+export function NowScreen({ groupId }: Props) {
   const { colors } = useTheme()
   const events = useGroupEvents(groupId)
   const now = new Date()
+  const viewerId = useSession((state) => state.session?.user.id)
   const lookups = useParticipationLookups(events.data, now)
-  const view = lookups.known ? nowView(lookups.known, now) : null
+  const starts = useFirstItems(lookups.known, viewerId, now)
+  const view =
+    lookups.known && starts.firstItems ? nowView(lookups.known, now, starts.firstItems) : null
 
   if (view?.kind === 'happening' && view.events.length === 1) {
     return <TimelineScreen eventId={view.events[0].id} embedded />
   }
 
-  const refresh = () => Promise.all([events.refetch(), lookups.refetch()])
+  const refresh = () => Promise.all([events.refetch(), lookups.refetch(), starts.refetch()])
 
   return (
-    <Frame groupSwitcher={groupSwitcher} onRefresh={refresh}>
+    <Frame onRefresh={refresh}>
       <QueryNotice query={events} />
       {view?.kind === 'happening' ? (
         <>
@@ -73,7 +71,7 @@ export function NowScreen({ groupId, groupSwitcher }: Props) {
           ))}
         </>
       ) : view?.kind === 'next' ? (
-        <NextCard event={view.event} />
+        <NextCard event={view.event} startsAt={view.startsAt} />
       ) : view?.kind === 'none' ? (
         <Empty />
       ) : events.error && !events.data ? (
@@ -85,13 +83,11 @@ export function NowScreen({ groupId, groupSwitcher }: Props) {
   )
 }
 
-/** The Group's header with the date and "Agora·", above the scene, which pulls to refresh. */
+/** The Group's header with only "Agora·", above the scene, which pulls to refresh. */
 function Frame({
-  groupSwitcher,
   onRefresh,
   children,
 }: {
-  groupSwitcher?: ReactNode
   onRefresh: () => Promise<unknown>
   children: ReactNode
 }) {
@@ -109,11 +105,10 @@ function Frame({
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <GroupHeader>
-        <View style={styles.topRow}>
-          <View style={styles.switcher}>{groupSwitcher}</View>
-          <ProfileButton />
-        </View>
-        <GroupGreeting title="Agora" />
+        <Text accessibilityRole="header" style={styles.title}>
+          Agora
+          <Text style={{ color: palette.coral[100] }}>·</Text>
+        </Text>
       </GroupHeader>
       <ScrollView
         style={styles.screen}
@@ -226,13 +221,13 @@ function HappeningCard({ event }: { event: Event }) {
  * collapsed; a touch unfolds its Summary in the card (the General info and the first Highlights),
  * and "Abrir Event" is the one way out.
  */
-function NextCard({ event }: { event: Event }) {
+function NextCard({ event, startsAt }: { event: Event; startsAt: LocalTime | null }) {
   const theme = useTheme()
   const { colors } = theme
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const tone = autoTone(event.id)
-  const when = startsIn(event, new Date())
+  const when = startsIn(event, new Date(), startsAt)
   const period = `${periodLabel(event.period)} · ${event.place}`
   const cardStyle = useCardStyle(event)
 
@@ -324,8 +319,7 @@ function Empty() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  switcher: { flexShrink: 1 },
+  title: { ...textStyles.display, color: '#FFFFFF' },
   body: { padding: 20, paddingTop: 18, gap: 14, paddingBottom: spacing.tabBarClearance },
   section: { fontFamily: fonts.sans700, fontSize: 13, letterSpacing: 0.5 },
   pressed: { opacity: 0.75 },

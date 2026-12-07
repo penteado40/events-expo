@@ -7,7 +7,7 @@ import { useSession } from '@/shared/session'
 import { fonts, palette, spacing } from '@/shared/theme'
 
 /**
- * The User's initials in the Group header (D-Início, D-Hoje): opens the Perfil over the tabs. A
+ * The User's initials in the Group header (D-Início): opens the Perfil over the tabs. A
  * ring in the User's own color.
  */
 export function ProfileButton() {
