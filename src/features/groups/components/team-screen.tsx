@@ -3,7 +3,15 @@ import { useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { Button, ErrorState, Icon, ListSkeleton, Notice, Sheet } from '@/shared/components/ui'
+import {
+  BackButton,
+  Button,
+  ErrorState,
+  Icon,
+  ListSkeleton,
+  Notice,
+  Sheet,
+} from '@/shared/components/ui'
 import { autoTone, type AutoTone } from '@/shared/domain/auto-tone'
 import { firstName, initials } from '@/shared/domain/initials'
 import { groupPermissions } from '@/shared/domain/permissions'
@@ -38,16 +46,7 @@ export function TeamScreen({ groupId, teamId }: Props) {
   const teams = useGroupTeams(groupId)
   const team = teams.data?.find((t) => t.id === teamId)
 
-  const back = (
-    <Pressable
-      onPress={() => router.back()}
-      accessibilityRole="button"
-      accessibilityLabel="Voltar"
-      style={styles.back}
-    >
-      <Icon name="back" color="#FFFFFF" size={20} />
-    </Pressable>
-  )
+  const back = <BackButton onPress={() => router.back()} />
 
   if (team) return <Details groupId={groupId} team={team} back={back} />
 
@@ -324,14 +323,6 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  back: {
-    width: spacing.touchTarget,
-    height: spacing.touchTarget,
-    borderRadius: spacing.touchTarget / 2,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   rename: {
     height: spacing.touchTarget,
     paddingHorizontal: 14,

@@ -1,16 +1,8 @@
 import type { ReactNode } from 'react'
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { BrandMark, Icon } from '@/shared/components/ui'
+import { BackButton, BrandMark } from '@/shared/components/ui'
 import { fonts, palette, spacing, useTheme } from '@/shared/theme'
 
 type Props = {
@@ -56,18 +48,7 @@ export function AuthLayout({ title, subtitle, onBack, eyebrow, children, footer 
           <View accessible={false} style={[styles.dot, styles.coralDot]} />
           <View accessible={false} style={[styles.dot, styles.greenDot]} />
           <View accessible={false} style={[styles.dot, styles.purpleDot]} />
-          {onBack ? (
-            <Pressable
-              onPress={onBack}
-              accessibilityRole="button"
-              accessibilityLabel="Voltar"
-              style={styles.back}
-            >
-              <Icon name="back" color="#FFFFFF" size={20} />
-            </Pressable>
-          ) : (
-            (eyebrow ?? <BrandMark />)
-          )}
+          {onBack ? <BackButton onPress={onBack} /> : (eyebrow ?? <BrandMark />)}
           <View style={styles.titles}>
             <Text accessibilityRole="header" style={styles.title}>
               {title}
@@ -109,14 +90,6 @@ const styles = StyleSheet.create({
   coralDot: { right: 30, top: 90, width: 14, height: 14, backgroundColor: palette.coral[500] },
   greenDot: { right: 120, top: 230, width: 10, height: 10, backgroundColor: palette.green[500] },
   purpleDot: { right: -10, top: 200, width: 12, height: 12, backgroundColor: palette.purple[500] },
-  back: {
-    width: spacing.touchTarget,
-    height: spacing.touchTarget,
-    borderRadius: spacing.touchTarget / 2,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   titles: { gap: 6 },
   title: { fontFamily: fonts.sans700, fontSize: 36, lineHeight: 38, color: '#FFFFFF' },
   subtitle: { fontFamily: fonts.sans400, fontSize: 16, color: palette.blue[100] },

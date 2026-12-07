@@ -79,6 +79,7 @@ export default function RootLayout() {
             </Stack.Protected>
             <Stack.Protected guard={signedIn}>
               <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="profile/index" />
               <Stack.Screen name="profile/edit" options={{ presentation: 'fullScreenModal' }} />
               <Stack.Screen
                 name="groups/[groupId]/people/add"

@@ -58,12 +58,6 @@ const ICONS = {
   flight: (
     <Path d="M2.5 19.5h19M5.5 15.5 3 9.5l2-.5 3 3 4.5-1.5L9 3.5l2.5-.5 6 6.5 3.5-1c1-.3 2 .3 2 1.3s-.7 1.7-1.7 2L6.5 16z" />
   ),
-  profile: (
-    <>
-      <Circle cx={12} cy={8} r={4} />
-      <Path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
-    </>
-  ),
 }
 
 export type IconName = keyof typeof ICONS

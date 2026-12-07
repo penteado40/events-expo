@@ -1,14 +1,14 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { Avatar, ErrorState, Icon, ListSkeleton, Notice } from '@/shared/components/ui'
+import { Avatar, BackButton, ErrorState, ListSkeleton, Notice } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { canEditEvent, roleIn } from '@/shared/domain/group-role'
 import { errorMessage, loadErrorMessage } from '@/shared/lib/api-error'
 import { useSession } from '@/shared/session'
-import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
+import { fonts, palette, textStyles, useTheme } from '@/shared/theme'
 
 import type { Event } from '../api'
 import { useEvent } from '../hooks/use-event'
@@ -97,14 +97,7 @@ function Participants({ event }: { event: Event }) {
           ]}
         >
           <View style={styles.topRow}>
-            <Pressable
-              onPress={() => router.back()}
-              accessibilityRole="button"
-              accessibilityLabel="Voltar"
-              style={styles.back}
-            >
-              <Icon name="back" color="#FFFFFF" size={20} strokeWidth={2} />
-            </Pressable>
+            <BackButton onPress={() => router.back()} />
             <Text numberOfLines={1} style={[styles.eventName, { color: palette[tone][100] }]}>
               {event.name}
             </Text>
@@ -258,14 +251,6 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  back: {
-    width: spacing.touchTarget,
-    height: spacing.touchTarget,
-    borderRadius: spacing.touchTarget / 2,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   eventName: { flexShrink: 1, fontFamily: fonts.sans400, fontSize: 14 },
   titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   title: { fontFamily: fonts.sans700, fontSize: 28, color: '#FFFFFF' },

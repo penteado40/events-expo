@@ -1,4 +1,5 @@
 export { Avatar } from './avatar'
+export { BackButton } from './back-button'
 export { Badge } from './badge'
 export { BrandMark } from './brand-mark'
 export { Button } from './button'

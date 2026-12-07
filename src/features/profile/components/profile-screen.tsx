@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { Badge, Button } from '@/shared/components/ui'
+import { BackButton, Badge, Button } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { GROUP_ROLE_LABELS } from '@/shared/domain/group-role'
 import { initials } from '@/shared/domain/initials'
@@ -11,7 +11,8 @@ import { useSession, type GroupMembership, type User } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 /**
- * The Perfil tab (D-Perfil, PROJ-214), over the Session's User: the avatar, name and email, the
+ * The Perfil (D-Perfil, PROJ-214; PROJ-295), opened from the avatar on Início and over the tabs, with
+ * "Voltar" back to it. Over the Session's User: the avatar, name and email, the
  * phone, each Group with the role there, "Editar" and "Sair". In Demo mode a `demo` chip by the
  * name, so sample data is never taken for real.
  */
@@ -27,7 +28,7 @@ export function ProfileScreen() {
   return (
     <ScrollView
       style={{ backgroundColor: colors.bg }}
-      contentContainerStyle={{ paddingBottom: spacing.tabBarClearance }}
+      contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
     >
       <View
         style={[
@@ -39,6 +40,8 @@ export function ProfileScreen() {
         ]}
       >
         <View style={styles.titleRow}>
+          {/* Reached with no history (a link, a cold start), Voltar still lands on Início. */}
+          <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
           <Text accessibilityRole="header" style={[textStyles.display, styles.title]}>
             Perfil<Text style={{ color: palette.coral[100] }}>·</Text>
           </Text>
@@ -169,8 +172,8 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
   },
-  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { color: '#FFFFFF' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  title: { flex: 1, color: '#FFFFFF' },
   edit: {
     height: EDIT_HEIGHT,
     paddingHorizontal: 16,

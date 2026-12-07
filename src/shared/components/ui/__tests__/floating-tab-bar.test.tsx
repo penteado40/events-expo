@@ -9,7 +9,6 @@ const TABS = [
   ['index', 'Início'],
   ['today', 'Hoje'],
   ['people', 'Pessoas'],
-  ['profile', 'Perfil'],
 ] as const
 
 /** The props expo-router's Tabs hands its tabBar, on the tab at `index`. */
@@ -36,12 +35,7 @@ describe('FloatingTabBar', () => {
     await render(<FloatingTabBar {...tabBarProps(0).props} />)
 
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.props.accessibilityLabel)).toEqual([
-      'Início',
-      'Hoje',
-      'Pessoas',
-      'Perfil',
-    ])
+    expect(tabs.map((tab) => tab.props.accessibilityLabel)).toEqual(['Início', 'Hoje', 'Pessoas'])
     expect(screen.getByRole('tab', { name: 'Início', selected: true })).toBeTruthy()
     expect(screen.getByRole('tab', { name: 'Hoje', selected: false })).toBeTruthy()
   })
@@ -63,7 +57,7 @@ describe('FloatingTabBar', () => {
 
     const prevented = tabBarProps(1, { defaultPrevented: true })
     await render(<FloatingTabBar {...prevented.props} />)
-    fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }))
+    fireEvent.press(screen.getByRole('tab', { name: 'Pessoas' }))
     expect(prevented.navigateToTab).not.toHaveBeenCalled()
   })
 })
