@@ -28,7 +28,8 @@ const EXIT = { duration: 220, easing: DRAWER }
 /**
  * A low sheet (Media kit, Navegação e folhas): floating 8 pt off the edges, with the handle and the
  * title with the coral "·". The backdrop only fades while the sheet rises on its own; tapping
- * outside or the system back lowers the sheet first and only then asks to close.
+ * outside or the system back lowers the sheet first and only then asks to close. The owner closes
+ * it in `onClose` (sets `visible` to false): every sheet of the app does.
  */
 export function Sheet({ visible, title, onClose, children }: Props) {
   const { colors } = useTheme()
@@ -45,33 +46,35 @@ export function Sheet({ visible, title, onClose, children }: Props) {
   // Off screen until measured, so the first frame never shows the sheet in place.
   const travel = useSharedValue(window.height)
 
+  /** Lowers the sheet and the scrim, then runs `then` on the JS thread. */
+  const lower = (then: () => void) => {
+    progress.set(
+      withTiming(0, EXIT, (finished) => {
+        if (finished) scheduleOnRN(then)
+      }),
+    )
+  }
+
   useEffect(() => {
     if (visible) {
       closing.current = false
       progress.set(withTiming(1, ENTER))
     } else if (wasVisible.current) {
       // Closed by its owner (an option picked): lower the sheet, then let the Modal go.
-      progress.set(
-        withTiming(0, EXIT, (finished) => {
-          if (finished) scheduleOnRN(setMounted, false)
-        }),
-      )
+      lower(() => setMounted(false))
     }
     wasVisible.current = visible
+    // `lower` only reads the shared value and the stable `setMounted`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, progress])
 
-  const closed = () => {
-    setMounted(false)
-    onClose()
-  }
   const requestClose = () => {
     if (closing.current) return
     closing.current = true
-    progress.set(
-      withTiming(0, EXIT, (finished) => {
-        if (finished) scheduleOnRN(closed)
-      }),
-    )
+    lower(() => {
+      setMounted(false)
+      onClose()
+    })
   }
 
   const scrim = useAnimatedStyle(() => ({ opacity: progress.get() }))

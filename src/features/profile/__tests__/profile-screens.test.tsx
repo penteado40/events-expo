@@ -10,7 +10,12 @@ import { fakeClerk } from '@/shared/session/__tests__/fake-clerk'
 import { EditProfileScreen } from '../components/edit-profile-screen'
 import { ProfileScreen } from '../components/profile-screen'
 
-const mockRouter = { push: jest.fn(), back: jest.fn() }
+const mockRouter = {
+  push: jest.fn(),
+  back: jest.fn(),
+  replace: jest.fn(),
+  canGoBack: jest.fn(() => true),
+}
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
 
 const USERS = {
@@ -40,6 +45,7 @@ let fetchSpy: jest.SpyInstance
 beforeEach(() => {
   mockRouter.push.mockClear()
   mockRouter.back.mockClear()
+  mockRouter.replace.mockClear()
   fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation(createFakeApi({ baseUrl: API_URL }))
 })
 
@@ -82,6 +88,17 @@ describe('ProfileScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Voltar' }))
 
     expect(mockRouter.back).toHaveBeenCalledTimes(1)
+  })
+
+  it('lands on Início from "Voltar" when there is nothing to go back to', async () => {
+    mockRouter.canGoBack.mockReturnValueOnce(false)
+    signInLive(USERS.viewer)
+    await renderWithQuery(<ProfileScreen />)
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Voltar' }))
+
+    expect(mockRouter.replace).toHaveBeenCalledWith('/')
+    expect(mockRouter.back).not.toHaveBeenCalled()
   })
 
   it('opens the editing from "Editar"', async () => {

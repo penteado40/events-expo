@@ -41,7 +41,8 @@ export function ProfileScreen() {
       >
         <View style={styles.titleRow}>
           <Pressable
-            onPress={() => router.back()}
+            // Reached with no history (a link, a cold start), Voltar still lands on Início.
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
             accessibilityRole="button"
             accessibilityLabel="Voltar"
             style={({ pressed }) => [styles.back, pressed && { opacity: 0.75 }]}
