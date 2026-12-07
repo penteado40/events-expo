@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { Badge, Button, Icon } from '@/shared/components/ui'
+import { BackButton, Badge, Button } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { GROUP_ROLE_LABELS } from '@/shared/domain/group-role'
 import { initials } from '@/shared/domain/initials'
@@ -40,15 +40,8 @@ export function ProfileScreen() {
         ]}
       >
         <View style={styles.titleRow}>
-          <Pressable
-            // Reached with no history (a link, a cold start), Voltar still lands on Início.
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-            accessibilityRole="button"
-            accessibilityLabel="Voltar"
-            style={({ pressed }) => [styles.back, pressed && { opacity: 0.75 }]}
-          >
-            <Icon name="back" color="#FFFFFF" size={20} />
-          </Pressable>
+          {/* Reached with no history (a link, a cold start), Voltar still lands on Início. */}
+          <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
           <Text accessibilityRole="header" style={[textStyles.display, styles.title]}>
             Perfil<Text style={{ color: palette.coral[100] }}>·</Text>
           </Text>
@@ -180,14 +173,6 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 32,
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  back: {
-    width: spacing.touchTarget,
-    height: spacing.touchTarget,
-    borderRadius: spacing.touchTarget / 2,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   title: { flex: 1, color: '#FFFFFF' },
   edit: {
     height: EDIT_HEIGHT,

@@ -1,13 +1,13 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import {
+  BackButton,
   Badge,
   Button,
   ErrorState,
-  Icon,
   ListSkeleton,
   Notice,
   Sheet,
@@ -77,14 +77,10 @@ export function PersonScreen({ groupId, userId }: Props) {
           Esta pessoa não está mais no Group.
         </Text>
       )}
-      <Pressable
+      <BackButton
         onPress={() => router.back()}
-        accessibilityRole="button"
-        accessibilityLabel="Voltar"
-        style={[styles.back, { top: insets.top + BACK_TOP }]}
-      >
-        <Icon name="back" color="#FFFFFF" size={20} />
-      </Pressable>
+        style={[styles.backPlacement, { top: insets.top + BACK_TOP }]}
+      />
     </View>
   )
 }
@@ -245,16 +241,7 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
   },
-  back: {
-    position: 'absolute',
-    left: 16,
-    width: spacing.touchTarget,
-    height: spacing.touchTarget,
-    borderRadius: spacing.touchTarget / 2,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  backPlacement: { position: 'absolute', left: 16 },
   padded: { paddingTop: HEADER_HEIGHT + 18, paddingHorizontal: 20 },
   gone: { paddingTop: HEADER_HEIGHT + 24, paddingBottom: 24, textAlign: 'center' },
   body: { paddingHorizontal: 16, gap: 12 },

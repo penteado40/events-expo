@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router'
 import type { ReactNode } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { Icon } from '@/shared/components/ui'
+import { BackButton, Icon } from '@/shared/components/ui'
 import type { AutoTone } from '@/shared/domain/auto-tone'
-import { spacing, useTheme } from '@/shared/theme'
+import { useTheme } from '@/shared/theme'
 
 import type { Illustration } from '../illustration'
 
@@ -79,14 +79,7 @@ export function EventCover({ tone, height, illustration, children }: Props) {
     >
       {illustration && <CoverIllustration {...illustration} />}
       <View style={[styles.bar, { top: insets.top + 8 }]}>
-        <Pressable
-          onPress={() => router.back()}
-          accessibilityRole="button"
-          accessibilityLabel="Voltar"
-          style={styles.back}
-        >
-          <Icon name="back" color="#FFFFFF" size={20} strokeWidth={2} />
-        </Pressable>
+        <BackButton onPress={() => router.back()} />
         {children}
       </View>
     </View>
@@ -104,13 +97,5 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 12,
-  },
-  back: {
-    width: spacing.touchTarget,
-    height: spacing.touchTarget,
-    borderRadius: spacing.touchTarget / 2,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 })

@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import {
+  BackButton,
   Badge,
   Button,
   ErrorState,
@@ -201,16 +202,9 @@ function Timeline({
         >
           <View style={styles.bar}>
             {embedded ? (
-              <View style={styles.back} />
+              <View style={styles.backSpace} />
             ) : (
-              <Pressable
-                onPress={() => router.back()}
-                accessibilityRole="button"
-                accessibilityLabel="Voltar"
-                style={styles.back}
-              >
-                <Icon name="back" color="#FFFFFF" size={20} strokeWidth={2} />
-              </Pressable>
+              <BackButton onPress={() => router.back()} />
             )}
             <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
               {event.name}
@@ -686,6 +680,8 @@ function blend(color: string, base: string, amount: number): string {
 }
 
 const styles = StyleSheet.create({
+  /** Holds the back button's place when the Timeline is embedded and has none. */
+  backSpace: { width: spacing.touchTarget, height: spacing.touchTarget },
   content: { maxHeight: 280, borderRadius: 14 },
   contentInner: { padding: 12, gap: 12 },
   field: { gap: 2 },
@@ -701,14 +697,6 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 32,
   },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  back: {
-    width: spacing.touchTarget,
-    height: spacing.touchTarget,
-    borderRadius: spacing.touchTarget / 2,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   title: {
     flex: 1,
     textAlign: 'center',
