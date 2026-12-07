@@ -18,7 +18,7 @@ import type { Audience, EventItem, ItemField, PersonalNotesVisibility } from './
  * (ADR-0021): `key` names it on screen (`field-<id>` for one the item has, `new-<n>` for one added
  * here), `id` is the API's, `null` until it is saved.
  */
-export type TextFieldDraft = {
+export type ValueFieldDraft = {
   type: 'TEXT' | 'ADDRESS'
   key: string
   id: number | null
@@ -51,7 +51,7 @@ export type PeopleFieldDraft = {
   people: PersonDraft[]
 }
 
-export type FieldDraft = TextFieldDraft | PeopleFieldDraft
+export type FieldDraft = ValueFieldDraft | PeopleFieldDraft
 
 /** A Participant as a Field of people takes them: who and their name. */
 export type PersonChoice = { userId: number; name: string }
@@ -93,7 +93,7 @@ export type ItemDraftErrors = Partial<
 export const fieldErrorKey = (key: string) => `field:${key}` as const
 
 /** Typing in a Field: its name or, of a text Field, its value. */
-export type FieldTextChanges = Partial<Pick<TextFieldDraft, 'name' | 'value'>>
+export type FieldTextChanges = Partial<Pick<ValueFieldDraft, 'name' | 'value'>>
 
 const NAME_MAX = 200
 const PLACE_NAME_MAX = 200
@@ -124,6 +124,12 @@ const MESSAGES = {
     'Alguém escolhido em Quem vê não vai mais ao Event. Tire a pessoa marcada e salve de novo.',
   saveFailed: 'Não foi possível salvar. Tente de novo.',
 }
+
+/** How long the value of a text Field and of an address Field may be, and what to say past it. */
+const VALUE_LIMITS = {
+  TEXT: { max: FIELD_VALUE_MAX, message: MESSAGES.fieldValueLong },
+  ADDRESS: { max: ADDRESS_MAX, message: MESSAGES.addressLong },
+} as const
 
 /** The draft as it opens: empty for a new item, or the item as it is. */
 export function initialItemDraft(item?: EventItem): ItemDraft {
@@ -188,7 +194,7 @@ const newFieldKey = (draft: ItemDraft) =>
 
 /** "+ Field de texto": an empty text Field at the end, out of the Resumo. */
 export function addTextField(draft: ItemDraft): ItemDraft {
-  const field: TextFieldDraft = {
+  const field: ValueFieldDraft = {
     type: 'TEXT',
     key: newFieldKey(draft),
     id: null,
@@ -201,7 +207,7 @@ export function addTextField(draft: ItemDraft): ItemDraft {
 
 /** "+ Field de endereço": an empty one at the end, already named "Endereço", out of the Resumo. */
 export function addAddressField(draft: ItemDraft): ItemDraft {
-  const field: TextFieldDraft = {
+  const field: ValueFieldDraft = {
     type: 'ADDRESS',
     key: newFieldKey(draft),
     id: null,
@@ -641,9 +647,8 @@ function fieldError(field: FieldDraft): string | null {
   if (!name) return MESSAGES.fieldNameMissing
   if (name.length > FIELD_NAME_MAX) return MESSAGES.fieldNameLong
   if (field.type !== 'PEOPLE') {
-    const isAddress = field.type === 'ADDRESS'
-    if (field.value.trim().length <= (isAddress ? ADDRESS_MAX : FIELD_VALUE_MAX)) return null
-    return isAddress ? MESSAGES.addressLong : MESSAGES.fieldValueLong
+    const { max, message } = VALUE_LIMITS[field.type]
+    return field.value.trim().length > max ? message : null
   }
   if (field.people.some((p) => p.userId === null && p.name.trim().length > LOOSE_NAME_MAX)) {
     return MESSAGES.looseNameLong

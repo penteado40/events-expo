@@ -10,12 +10,10 @@ export function SummarySwitch({
   label,
   value,
   onToggle,
-  text = 'no Resumo',
 }: {
   label: string
   value: boolean
   onToggle: () => void
-  text?: string
 }) {
   const { colors } = useTheme()
   return (
@@ -40,7 +38,7 @@ export function SummarySwitch({
             : { color: colors.textMuted },
         ]}
       >
-        {text}
+        no Resumo
       </Text>
     </Pressable>
   )

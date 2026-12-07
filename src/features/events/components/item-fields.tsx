@@ -24,9 +24,6 @@ export type PeopleFieldActions = {
   onVisibility: (key: string, visibility: PersonalNotesVisibility) => void
 }
 
-/** What each type of Field is called on its header. */
-const KIND_LABELS = { TEXT: 'TEXTO', ADDRESS: 'ENDEREÇO', PEOPLE: 'PESSOAS' } as const
-
 type Props = {
   fields: FieldDraft[]
   errors: ItemDraftErrors
@@ -89,18 +86,15 @@ export function ItemFields({
               index > 0 && { borderTopColor: colors.divider, borderTopWidth: 1 },
             ]}
           >
-            <View style={styles.header}>
-              <Text style={[styles.kind, { color: colors.textMuted }]}>
-                {KIND_LABELS[field.type]}
-              </Text>
-              {canHighlight && (
+            {canHighlight && (
+              <View style={styles.header}>
                 <SummarySwitch
                   label={`${label} no Resumo`}
                   value={field.highlight}
                   onToggle={() => onToggleHighlight(field.key)}
                 />
-              )}
-            </View>
+              </View>
+            )}
             {field.type !== 'PEOPLE' ? (
               <>
                 <TextField
@@ -116,9 +110,7 @@ export function ItemFields({
                   onChangeText={(value) => onEdit(field.key, { value })}
                   multiline
                 />
-                {field.type === 'ADDRESS' && field.value.trim() !== '' && (
-                  <OpenOnMap address={field.value} />
-                )}
+                {field.type === 'ADDRESS' && <OpenOnMap address={field.value} />}
               </>
             ) : (
               <PeopleField
@@ -213,8 +205,7 @@ const styles = StyleSheet.create({
   field: { gap: 8, paddingVertical: 12 },
   error: { fontFamily: fonts.sans400, fontSize: 13, lineHeight: 18 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  kind: { fontFamily: fonts.sans700, fontSize: 12, letterSpacing: 0.5 },
+  header: { flexDirection: 'row', justifyContent: 'flex-end' },
   spacer: { flex: 1 },
   iconButton: {
     width: spacing.touchTarget,

@@ -98,13 +98,7 @@ export type TextField = z.infer<typeof textFieldSchema>
  * A Field of address of an Event item (events-api ADR-0021): free text, no coordinates, with the
  * action "Abrir no mapa" in the app. It takes the Highlight like any Field.
  */
-export const addressFieldSchema = z.object({
-  id: z.number().int(),
-  type: z.literal('ADDRESS'),
-  name: z.string(),
-  value: z.string(),
-  highlight: z.boolean(),
-})
+export const addressFieldSchema = textFieldSchema.extend({ type: z.literal('ADDRESS') })
 
 export type AddressField = z.infer<typeof addressFieldSchema>
 

@@ -588,7 +588,6 @@ describe('NewItemScreen, the item\'s Highlight, address and "Onde" (ADR-0021)', 
     await press('+ Field de texto')
     await fireEvent.changeText(field('Nome do Field'), 'Obs')
 
-    expect(screen.getByText('TEXTO')).toBeOnTheScreen()
     expect(screen.getByRole('switch', { name: 'Obs no Resumo' })).toBeOnTheScreen()
     for (const name of ['Subir Obs', 'Descer Obs', 'Apagar Obs']) {
       expect(screen.getByRole('button', { name })).toBeOnTheScreen()
@@ -600,7 +599,6 @@ describe('NewItemScreen, the item\'s Highlight, address and "Onde" (ADR-0021)', 
 
     await fireEvent.changeText(await screen.findByLabelText('Nome do item'), 'Check-in')
     await press('+ Field de endereço')
-    expect(screen.getByText('ENDEREÇO')).toBeOnTheScreen()
     expect(screen.getByDisplayValue('Endereço')).toBeOnTheScreen()
     expect(screen.queryByRole('link', { name: /Abrir no mapa/ })).toBeNull()
     await fireEvent.changeText(field('Endereço'), 'Av. Getúlio Vargas, 741')

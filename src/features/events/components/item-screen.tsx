@@ -189,9 +189,7 @@ function Item({
               <View key={field.id} style={[styles.box, { backgroundColor: colors.surface }]}>
                 <Text style={[textStyles.caption, { color: colors.textMuted }]}>{field.name}</Text>
                 <Text style={[styles.strong, { color: colors.text }]}>{field.value}</Text>
-                {field.kind === 'ADDRESS' && field.value.trim() !== '' && (
-                  <OpenOnMap address={field.value} />
-                )}
+                {field.kind === 'ADDRESS' && <OpenOnMap address={field.value} />}
               </View>
             ),
           )}

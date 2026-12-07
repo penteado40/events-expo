@@ -4,9 +4,13 @@ import { Icon } from '@/shared/components/ui'
 import { mapSearchUrl } from '@/shared/domain/map-link'
 import { fonts, spacing, useTheme } from '@/shared/theme'
 
-/** "Abrir no mapa": a search of the address text in the maps app (ADR-0021), no coordinates. */
+/**
+ * "Abrir no mapa": a search of the address text in the maps app (ADR-0021), no coordinates.
+ * Nothing while the address is empty.
+ */
 export function OpenOnMap({ address }: { address: string }) {
   const { colors } = useTheme()
+  if (address.trim() === '') return null
   return (
     <Pressable
       onPress={() => Linking.openURL(mapSearchUrl(address, Platform.OS))}

@@ -120,12 +120,7 @@ export type EventItemChanges = Partial<EventItemInput>
 export type TextFieldInput = { type: 'TEXT'; name: string; value: string; highlight?: boolean }
 
 /** A Field of address as the Owner writes it (events-api ADR-0021): free text, like a text Field. */
-export type AddressFieldInput = {
-  type: 'ADDRESS'
-  name: string
-  value: string
-  highlight?: boolean
-}
+export type AddressFieldInput = Omit<TextFieldInput, 'type'> & { type: 'ADDRESS' }
 
 /**
  * One person as a Field of people is written: a Participant by `userId`, or a loose name, each

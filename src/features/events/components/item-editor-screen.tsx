@@ -12,15 +12,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import {
-  Badge,
-  Button,
-  ErrorState,
-  Icon,
-  ListSkeleton,
-  Notice,
-  TextField,
-} from '@/shared/components/ui'
+import { Badge, Button, ErrorState, ListSkeleton, Notice, TextField } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { canEditEvent, roleIn, writesEvents } from '@/shared/domain/group-role'
 import { dateFromTyping, typingTime } from '@/shared/domain/local-dates'
@@ -81,6 +73,7 @@ import { AudienceChips } from './audience-chips'
 import { AudienceSheet } from './audience-sheet'
 import { DateField } from './date-field'
 import { ItemFields } from './item-fields'
+import { PlaceZone } from './place-zone'
 import { SummarySwitch } from './summary-switch'
 import { TimezoneSheet } from './timezone-sheet'
 
@@ -221,7 +214,7 @@ type ItemEditorViewProps<Input> = {
 }
 
 /** "A, B e C": names in a sentence. */
-function listOf(names: string[]): string {
+function joinNames(names: string[]): string {
   if (names.length <= 1) return names.join('')
   return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`
 }
@@ -267,7 +260,6 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
   const tone = autoTone(event.id)
   const [from, to] = theme.cover(tone)
   const muted = palette[tone][100]
-  const danger = theme.badge('red').text
 
   const edit =
     <K extends keyof ItemDraft>(key: K) =>
@@ -396,13 +388,12 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
                 <Text style={[styles.section, { color: colors.text }]}>No Resumo</Text>
                 {highlightedFields.length > 0 && (
                   <Text style={[textStyles.caption, { color: colors.textMuted }]}>
-                    {`Já aparece no Resumo por causa de ${listOf(highlightedFields)}`}
+                    {`Já aparece no Resumo por causa de ${joinNames(highlightedFields)}`}
                   </Text>
                 )}
               </View>
               <SummarySwitch
                 label="Item no Resumo"
-                text={draft.highlight ? 'no Resumo' : 'fora do Resumo'}
                 value={draft.highlight}
                 onToggle={() => setDraft(toggleItemHighlight)}
               />
@@ -429,52 +420,13 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
             error={errors.placeName}
             autoCapitalize="words"
           />
-          {zoneOpen ? (
-            <>
-              <Pressable
-                onPress={() => setPicking(true)}
-                accessibilityRole="button"
-                accessibilityLabel={`Fuso do lugar: ${placeTimezoneLabel(draft.placeTimezone)}`}
-                style={[
-                  styles.picker,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: errors.placeTimezone ? danger : colors.border,
-                  },
-                ]}
-              >
-                <View style={styles.pickerText}>
-                  <Text style={[styles.pickerLabel, { color: colors.textMuted }]}>
-                    Fuso do lugar
-                  </Text>
-                  <Text style={[styles.pickerValue, { color: colors.text }]}>
-                    {placeTimezoneLabel(draft.placeTimezone)}
-                  </Text>
-                </View>
-                <Icon name="chevronDown" color={colors.textMuted} size={18} strokeWidth={2} />
-              </Pressable>
-              {errors.placeTimezone && (
-                <Text style={[styles.error, { color: danger }]}>{errors.placeTimezone}</Text>
-              )}
-              <Text style={[textStyles.caption, { color: colors.textMuted }]}>
-                A hora é sempre a do lugar, nunca convertida.
-              </Text>
-            </>
-          ) : (
-            <View style={styles.zoneHidden}>
-              <Text style={[textStyles.caption, styles.zoneText, { color: colors.textMuted }]}>
-                {`Fuso do Event · ${timezoneCity(eventTimezone)}`}
-              </Text>
-              <Pressable
-                onPress={() => setPicking(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Trocar o fuso do lugar"
-                style={styles.swap}
-              >
-                <Text style={[styles.swapLabel, { color: colors.link }]}>trocar</Text>
-              </Pressable>
-            </View>
-          )}
+          <PlaceZone
+            open={zoneOpen}
+            eventTimezone={eventTimezone}
+            zoneLabel={placeTimezoneLabel(draft.placeTimezone)}
+            error={errors.placeTimezone}
+            onPick={() => setPicking(true)}
+          />
 
           <ItemFields
             fields={draft.fields}
@@ -537,7 +489,8 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
         value={draft.placeTimezone}
         choices={choices}
         labelOf={placeTimezoneLabel}
-        onChoose={edit('placeTimezone')}
+        // The Event's own zone is no zone of the place's own: it stays `null`.
+        onChoose={(zone) => edit('placeTimezone')(zone === eventTimezone ? null : zone)}
         onClose={() => setPicking(false)}
       />
       {canChooseAudience && participantChoices && (
@@ -592,10 +545,6 @@ const styles = StyleSheet.create({
   where: { marginTop: 4 },
   summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   summaryText: { flex: 1, gap: 2 },
-  zoneHidden: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  zoneText: { flexShrink: 1 },
-  swap: { minHeight: spacing.touchTarget, justifyContent: 'center', paddingHorizontal: 8 },
-  swapLabel: { fontFamily: fonts.sans700, fontSize: 14 },
   row: { flexDirection: 'row', gap: 10 },
   half: { flex: 1 },
   picker: {
