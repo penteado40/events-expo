@@ -118,8 +118,7 @@ export function createHttpEventItemsRepository(http: HttpClient): EventItemsRepo
     // The schedule does not send the Audience back yet: see `audienceAvailable` in the repository.
     audienceAvailable: () => false,
     highlightAvailable: () => true,
-    // The events-api's item has no Highlight yet (ADR-0021): its POST and PATCH refuse it.
-    itemHighlightAvailable: () => false,
+    itemHighlightAvailable: () => true,
     // The events-api has no Personal notes (PROJ-204, PROJ-205) yet.
     personalNotesAvailable: () => false,
     create: (eventId, input) =>

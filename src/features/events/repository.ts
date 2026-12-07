@@ -165,9 +165,9 @@ export interface EventItemsRepository {
    */
   highlightAvailable(): boolean
   /**
-   * Whether the item itself can be put in the Summary (ADR-0021). False over HTTP until the
-   * events-api takes `highlight` in the item's POST and PATCH (it refuses it with "Dados
-   * inválidos."): the editor then shows no switch for the item.
+   * Whether the item itself can be put in the Summary (ADR-0021): true over HTTP (events-api
+   * PR 112) and in the mock. Where false, the editor shows no switch for the item, as an API
+   * that refuses `highlight` in the item's POST and PATCH answers "Dados inválidos.".
    */
   itemHighlightAvailable(): boolean
   /**
