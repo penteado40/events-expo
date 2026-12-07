@@ -378,8 +378,7 @@ describe('HTTP items and schedule over the events-api as it is', () => {
 
     expect(items.peopleFieldsAvailable()).toBe(true)
     expect(items.highlightAvailable()).toBe(true)
-    // The events-api's item does not take a Highlight yet (ADR-0021): no switch, no `highlight` sent.
-    expect(items.itemHighlightAvailable()).toBe(false)
+    expect(items.itemHighlightAvailable()).toBe(true)
     expect(items.personalNotesAvailable()).toBe(false)
   })
 
