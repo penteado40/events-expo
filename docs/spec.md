@@ -40,7 +40,7 @@ Reescrever o events-expo para a primeira fatia da V2, com o design D (canvas "ev
 19. Como Viewer que não é Participant, quero ver o Event com "você não vai", para saber que ele existe sem achar que fui esquecido.
 20. Como integrante, quero ver um Event cancelado com o nome riscado e o selo "CANCELADO", para não me programar para ele.
 21. Como Owner, quero ver os Events em Draft com o selo "RASCUNHO", para lembrar o que falta publicar.
-22. Como integrante, quero um atalho "Hoje" na barra, que abre a Timeline do Event em andamento ou do próximo em que vou, para ver o dia sem procurar.
+22. Como integrante, quero um atalho "Agora" na barra, que abre a Timeline do Event em andamento (vários em andamento viram cartões) ou, sem nenhum, o cartão do próximo em que vou com o Resumo, para ver o dia sem procurar.
 23. Como integrante, quero puxar para atualizar e ver os dados atualizados ao voltar ao app, para não ficar com a versão velha.
 
 ### Event para quem vai
@@ -171,7 +171,7 @@ Reescrever o events-expo para a primeira fatia da V2, com o design D (canvas "ev
 - Tokens por papel (`bg`, `surface`, `surface-brand`, `text`, `text-muted`, `action`, `link`, `badge-bg`, `badge-text`, `team-chip`, `cover`, `timeline-dot`), com valores claro e escuro. Paleta em 5 passos (50, 100, 500, 700, 900): azul da identidade, 6 categóricas, vermelho para cancelado e cinza.
 - Estados em selos pequenos e sempre com texto: coral = mudou/novo, verde = agora/você vai, ouro = rascunho, vermelho = cancelado, cinza = removido. Event items ficam neutros. Ações sempre azuis, mesmo dentro de um Event colorido.
 - Tipografia: Outfit, com IBM Plex Mono só para links e códigos; o "·" colorido nos títulos.
-- Navegação: barra flutuante azul do Group (Início, Hoje, Pessoas); o Perfil abre pelo avatar à esquerda do seletor de Group no Início, por cima das abas e sem a barra; dentro do Event, a barra troca para Resumo, Timeline e Pessoas. Cabeçalho azul no Group e na cor do Event dentro dele, com cartão flutuante sobre a capa. Folhas baixas e altas e ações fixas no rodapé como no Media kit.
+- Navegação: barra flutuante azul do Group (Início, Agora, Pessoas); o Perfil abre pelo avatar à esquerda do seletor de Group no Início, por cima das abas e sem a barra; dentro do Event, a barra troca para Resumo, Timeline e Pessoas. Cabeçalho azul no Group e na cor do Event dentro dele, com cartão flutuante sobre a capa. Folhas baixas e altas e ações fixas no rodapé como no Media kit.
 - O glass da V1 (`expo-glass-effect`, `expo-blur`, fundo com orbs) sai.
 - Ícone do app: W2 (cartão branco com a linha do tempo azul, o ponto coral e os itens nas cores da paleta) e a versão escura dele. Splash: fundo azul 900 → 500 com o ícone ao centro. O nome "Events" é provisório.
 

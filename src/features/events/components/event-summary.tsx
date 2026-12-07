@@ -115,7 +115,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
             </Text>
           ) : (
             cards.map((card) => (
-              <Card
+              <SummaryCardRow
                 key={card.line.id}
                 card={card}
                 tone={tone}
@@ -159,15 +159,19 @@ function Fact({
 /**
  * A card of the Summary: always the header (the day and the local time or "INFO", the name and
  * the place), then only the Highlights; an item in Highlight with none shows the header alone.
+ * Opens its item, where it has `onPress`; on a background other than the screen's, `muted` draws
+ * it in the screen's color (the next Event's card in "Agora").
  */
-function Card({
+export function SummaryCardRow({
   card,
   tone,
   onPress,
+  muted = false,
 }: {
   card: SummaryCard
   tone: ReturnType<typeof autoTone>
-  onPress: () => void
+  onPress?: () => void
+  muted?: boolean
 }) {
   const { colors } = useTheme()
   const { line, date } = card
@@ -176,7 +180,8 @@ function Card({
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="button"
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={[
         day ? `dia ${day}` : 'Informações gerais',
         line.time,
@@ -187,7 +192,10 @@ function Card({
       ]
         .filter(Boolean)
         .join(', ')}
-      style={[styles.summaryCard, { backgroundColor: cancelled ? colors.divider : colors.surface }]}
+      style={[
+        styles.summaryCard,
+        { backgroundColor: cancelled ? colors.divider : muted ? colors.bg : colors.surface },
+      ]}
     >
       <View style={styles.when}>
         {day ? (

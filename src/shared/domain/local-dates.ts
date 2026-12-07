@@ -47,6 +47,16 @@ export function todayIn(timezone: string, now: Date): LocalDate {
   }).format(now)
 }
 
+/** The clock time now in a timezone, "15:20". */
+export function timeIn(timezone: string, now: Date): LocalTime {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(now)
+}
+
 /** A real calendar date written `YYYY-MM-DD` (no 30 Feb). */
 export function isLocalDate(text: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false
@@ -71,9 +81,14 @@ export function isFinished(period: Period, now: Date): boolean {
   return period.endDate < todayIn(period.timezone, now)
 }
 
+/** How many calendar days from one date to another: 1 from today to tomorrow. */
+export function daysBetween(from: LocalDate, to: LocalDate): number {
+  return Math.round((asUtc(to) - asUtc(from)) / DAY_MS)
+}
+
 /** How many calendar days a period spans, both ends included. */
 export function periodDays({ startDate, endDate }: Period): number {
-  return Math.round((asUtc(endDate) - asUtc(startDate)) / DAY_MS) + 1
+  return daysBetween(startDate, endDate) + 1
 }
 
 /** The date column of a list: "05" and "NOV". */

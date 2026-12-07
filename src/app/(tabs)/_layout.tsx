@@ -4,7 +4,7 @@ import { FloatingTabBar, Icon } from '@/shared/components/ui'
 import { useTheme } from '@/shared/theme'
 
 /**
- * The Group's tabs: Início, Hoje, Pessoas, on the floating blue bar. The Perfil is no tab: it opens
+ * The Group's tabs: Início, Agora, Pessoas, on the floating blue bar. The Perfil is no tab: it opens
  * over them from the avatar on Início (`/profile`).
  */
 export default function TabsLayout() {
@@ -27,7 +27,7 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="today"
-        options={{ title: 'Hoje', tabBarIcon: (props) => <Icon name="today" {...props} /> }}
+        options={{ title: 'Agora', tabBarIcon: (props) => <Icon name="today" {...props} /> }}
       />
       <Tabs.Screen
         name="people"

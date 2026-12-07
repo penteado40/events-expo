@@ -21,6 +21,7 @@ const ICONS = {
   close: <Path d="M6 6l12 12M18 6 6 18" />,
   chevronDown: <Path d="m6 9 6 6 6-6" />,
   chevronUp: <Path d="m6 15 6-6 6 6" />,
+  chevronRight: <Path d="m9 6 6 6-6 6" />,
   check: <Path d="M5 12.5l4.5 4.5L19 7.5" />,
   calendar: (
     <Path d="M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1M4 10h16M8 3v4M16 3v4" />
