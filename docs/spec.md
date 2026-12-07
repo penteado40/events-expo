@@ -171,7 +171,7 @@ Reescrever o events-expo para a primeira fatia da V2, com o design D (canvas "ev
 - Tokens por papel (`bg`, `surface`, `surface-brand`, `text`, `text-muted`, `action`, `link`, `badge-bg`, `badge-text`, `team-chip`, `cover`, `timeline-dot`), com valores claro e escuro. Paleta em 5 passos (50, 100, 500, 700, 900): azul da identidade, 6 categóricas, vermelho para cancelado e cinza.
 - Estados em selos pequenos e sempre com texto: coral = mudou/novo, verde = agora/você vai, ouro = rascunho, vermelho = cancelado, cinza = removido. Event items ficam neutros. Ações sempre azuis, mesmo dentro de um Event colorido.
 - Tipografia: Outfit, com IBM Plex Mono só para links e códigos; o "·" colorido nos títulos.
-- Navegação: barra flutuante azul do Group (Início, Hoje, Pessoas, Perfil); dentro do Event, a barra troca para Resumo, Timeline e Pessoas. Cabeçalho azul no Group e na cor do Event dentro dele, com cartão flutuante sobre a capa. Folhas baixas e altas e ações fixas no rodapé como no Media kit.
+- Navegação: barra flutuante azul do Group (Início, Hoje, Pessoas); o Perfil abre pelo avatar à esquerda do seletor de Group no cabeçalho do Início, como tela empilhada sem a barra, com voltar; dentro do Event, a barra troca para Resumo, Timeline e Pessoas. Cabeçalho azul no Group e na cor do Event dentro dele, com cartão flutuante sobre a capa. Folhas baixas e altas e ações fixas no rodapé como no Media kit.
 - O glass da V1 (`expo-glass-effect`, `expo-blur`, fundo com orbs) sai.
 - Ícone do app: W2 (cartão branco com a linha do tempo azul, o ponto coral e os itens nas cores da paleta) e a versão escura dele. Splash: fundo azul 900 → 500 com o ícone ao centro. O nome "Events" é provisório.
 
