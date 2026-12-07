@@ -93,6 +93,7 @@ export function TimelineScreen({
     const offline = failed.length
       ? {
           readAt: Math.min(event.dataUpdatedAt, schedule.dataUpdatedAt),
+          error: failed[0].error,
           retry: () => failed.forEach((query) => void query.refetch()),
         }
       : null
@@ -139,7 +140,7 @@ function Timeline({
   viewerId: number
   embedded: boolean
   /** The last read is what shows: when it is from, and how to read again. */
-  offline: { readAt: number; retry: () => void } | null
+  offline: { readAt: number; error: unknown; retry: () => void } | null
 }) {
   const theme = useTheme()
   const { colors } = theme
@@ -265,7 +266,9 @@ function Timeline({
         </View>
 
         <View style={styles.body}>
-          {offline && <OfflineNotice readAt={offline.readAt} onRetry={offline.retry} />}
+          {offline && (
+            <OfflineNotice readAt={offline.readAt} onRetry={offline.retry} error={offline.error} />
+          )}
           {lines.isEmpty && (
             <Text style={[textStyles.body, { color: colors.textMuted }]}>
               Nenhum item ainda.{editable ? ' Toque em + Item para começar.' : ''}

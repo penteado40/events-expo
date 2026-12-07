@@ -1,5 +1,5 @@
 import type { Event } from '../api'
-import { todayEvent } from '../today-event'
+import { participationToLookUp, todayEvent } from '../today-event'
 
 /** Saturday, 31 Oct 2026, noon in Vitória. */
 const NOW = new Date('2026-10-31T12:00:00-03:00')
@@ -48,10 +48,10 @@ describe('todayEvent', () => {
     expect(todayEvent([event(1, ['2026-10-31', '2026-10-31'], extra)], NOW)).toBeNull()
   })
 
-  it('keeps one whose participation the list does not say', () => {
+  it('does not take one whose participation the list does not say', () => {
     expect(
-      todayEvent([event(1, ['2026-10-31', '2026-10-31'], { isParticipant: null })], NOW)?.id,
-    ).toBe(1)
+      todayEvent([event(1, ['2026-10-31', '2026-10-31'], { isParticipant: null })], NOW),
+    ).toBeNull()
   })
 
   it('skips a Finished event', () => {
@@ -60,5 +60,26 @@ describe('todayEvent', () => {
 
   it('is null without Events', () => {
     expect(todayEvent([], NOW)).toBeNull()
+  })
+})
+
+describe('participationToLookUp', () => {
+  const unknown = (id: number, start: string, extra: Partial<Event> = {}) =>
+    event(id, [start, start], { isParticipant: null, ...extra })
+
+  it('is the Events the list does not say, soonest first, at most five', () => {
+    const events = [8, 7, 6, 5, 4, 3, 2].map((d) => unknown(d, `2026-11-0${d}`))
+    expect(participationToLookUp(events, NOW).map((e) => e.id)).toEqual([2, 3, 4, 5, 6])
+  })
+
+  it('leaves out what is known, Cancelled, in Draft or Finished', () => {
+    const events = [
+      event(1, ['2026-11-01', '2026-11-01']),
+      unknown(2, '2026-11-02', { cancelled: true }),
+      unknown(3, '2026-11-03', { state: 'DRAFT' }),
+      unknown(4, '2026-10-10'),
+      unknown(5, '2026-11-05'),
+    ]
+    expect(participationToLookUp(events, NOW).map((e) => e.id)).toEqual([5])
   })
 })

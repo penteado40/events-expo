@@ -12,6 +12,9 @@ const isKeptRead = (key: readonly unknown[]) =>
   (key[0] === 'events' && typeof key[1] === 'number') ||
   (key[0] === 'groups' && typeof key[1] === 'number' && key[2] === 'events')
 
+/** The first parts of the keys of the reads worth keeping (see `isKeptRead`). */
+export const KEPT_READ_ROOTS = [['events'], ['groups']] as const
+
 /** How long a persisted read may live without being used: it must outlast the app being closed. */
 export const KEPT_READS_GC_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -45,8 +48,13 @@ export function persistReads(
     const done = state.queries.length ? storage.write(JSON.stringify(state)) : storage.remove()
     done.catch(() => {})
   }
-  const unsubscribe = client.getQueryCache().subscribe(() => {
-    timer ??= setTimeout(save, delay)
+  const cache = client.getQueryCache()
+  const unsubscribe = cache.subscribe(() => {
+    // An emptied cache (sign-out) wipes the file at once: nobody else's reads stay on the device.
+    if (cache.getAll().length === 0) {
+      if (timer) clearTimeout(timer)
+      save()
+    } else timer ??= setTimeout(save, delay)
   })
   return () => {
     unsubscribe()

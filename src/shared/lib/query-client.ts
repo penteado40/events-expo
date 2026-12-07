@@ -3,7 +3,7 @@ import { AppState } from 'react-native'
 
 import { useSession } from '@/shared/session'
 
-import { KEPT_READS_GC_MS } from './query-persistence'
+import { KEPT_READ_ROOTS, KEPT_READS_GC_MS } from './query-persistence'
 import { ApiError, type ApiErrorCode, type KnownApiErrorCode } from './api-error'
 
 const TRANSIENT: ReadonlySet<ApiErrorCode> = new Set<KnownApiErrorCode>([
@@ -18,14 +18,18 @@ export const shouldRetry = (failureCount: number, error: unknown) =>
 /** Data counts as fresh for 30 s; after that a remount or a return to the app refetches it. */
 const STALE_TIME_MS = 30_000
 
-/** Mutations never retry automatically. */
-export const createQueryClient = () =>
-  new QueryClient({
+/** Mutations never retry automatically. Queries keep their own gc time per root (below). */
+export const createQueryClient = () => {
+  const client = new QueryClient({
     defaultOptions: {
-      queries: { retry: shouldRetry, staleTime: STALE_TIME_MS, gcTime: KEPT_READS_GC_MS },
+      queries: { retry: shouldRetry, staleTime: STALE_TIME_MS },
       mutations: { retry: false },
     },
   })
+  // Only the reads kept for the plane must outlive the app being closed; the rest go as usual.
+  for (const root of KEPT_READ_ROOTS) client.setQueryDefaults(root, { gcTime: KEPT_READS_GC_MS })
+  return client
+}
 
 /**
  * React Native has no window focus: tell TanStack Query the app is focused while it is in the

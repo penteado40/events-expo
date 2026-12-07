@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
-import { Badge, ErrorState, Icon, ListSkeleton, OfflineNotice } from '@/shared/components/ui'
+import { Badge, ErrorState, Icon, ListSkeleton, QueryNotice } from '@/shared/components/ui'
 import { loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { dayAndMonth, periodLabel, weekday } from '@/shared/domain/local-dates'
@@ -101,9 +101,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
             </View>
           </View>
 
-          {schedule.error && schedule.data && (
-            <OfflineNotice readAt={schedule.dataUpdatedAt} onRetry={() => schedule.refetch()} />
-          )}
+          <QueryNotice query={schedule} />
           {schedule.error && !schedule.data ? (
             <ErrorState
               message={loadErrorMessage(schedule.error)}

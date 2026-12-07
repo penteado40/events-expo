@@ -2,14 +2,7 @@ import { useRouter } from 'expo-router'
 import { Fragment, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
-import {
-  Badge,
-  Button,
-  ErrorState,
-  Icon,
-  ListSkeleton,
-  OfflineNotice,
-} from '@/shared/components/ui'
+import { Badge, Button, ErrorState, Icon, ListSkeleton, QueryNotice } from '@/shared/components/ui'
 import { loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { roleIn } from '@/shared/domain/group-role'
@@ -239,9 +232,7 @@ function ScheduleSummary({ event, editable }: { event: Event; editable: boolean 
           </Pressable>
         )}
       </View>
-      {schedule.error && schedule.data && (
-        <OfflineNotice readAt={schedule.dataUpdatedAt} onRetry={() => schedule.refetch()} />
-      )}
+      <QueryNotice query={schedule} />
       {schedule.error && !schedule.data ? (
         <ErrorState message={loadErrorMessage(schedule.error)} onRetry={() => schedule.refetch()} />
       ) : !lines ? (

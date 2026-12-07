@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native'
 
-import { networkError } from '@/shared/lib/api-error'
+import { internalError, networkError } from '@/shared/lib/api-error'
 import { mockBackend } from '@/shared/mock-backend'
 import { useSession, userSchema } from '@/shared/session'
 
-import { scheduleRepository } from '../api'
+import { eventsRepository, scheduleRepository } from '../api'
 import { TimelineScreen } from '../components/timeline-screen'
 import { TodayScreen } from '../components/today-screen'
 
@@ -71,6 +71,20 @@ describe('"Hoje"', () => {
   })
 })
 
+describe('"Hoje" when the list does not say where the person goes', () => {
+  it('reads the Event itself and opens the one they go to', async () => {
+    setToday('2026-11-21T12:00:00-04:00')
+    const list = await eventsRepository.listByGroup(VOCAL_LIVRE)
+    jest
+      .spyOn(eventsRepository, 'listByGroup')
+      .mockResolvedValue(list.map((e) => ({ ...e, isParticipant: null })))
+
+    await renderAsOwner(<TodayScreen groupId={VOCAL_LIVRE} />)
+
+    expect(await screen.findByText('Saída Manaus')).toBeOnTheScreen()
+  })
+})
+
 describe('the Timeline without a connection', () => {
   it('keeps the last read, says when it is from and reads again on "Tentar de novo"', async () => {
     const client = await renderAsOwner(<TimelineScreen eventId={MANAUS} />)
@@ -91,5 +105,16 @@ describe('the Timeline without a connection', () => {
     })
     await waitFor(() => expect(screen.queryByText('Sem conexão')).toBeNull())
     expect(screen.getByText('Saída Manaus')).toBeOnTheScreen()
+  })
+
+  it('does not say "Sem conexão" for a failure that is not the connection', async () => {
+    const client = await renderAsOwner(<TimelineScreen eventId={MANAUS} />)
+    expect(await screen.findByText('Saída Manaus')).toBeOnTheScreen()
+
+    jest.spyOn(scheduleRepository, 'get').mockRejectedValue(internalError())
+    await act(() => client.refetchQueries({ queryKey: ['events', MANAUS, 'schedule'] }))
+
+    expect(await screen.findByText('Não foi possível atualizar')).toBeOnTheScreen()
+    expect(screen.queryByText('Sem conexão')).toBeNull()
   })
 })

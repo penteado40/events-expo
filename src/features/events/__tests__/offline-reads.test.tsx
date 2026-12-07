@@ -7,7 +7,9 @@ import { persistReads, restoreReads, type CacheStorage } from '@/shared/lib/quer
 import { mockBackend } from '@/shared/mock-backend'
 import { useSession, userSchema } from '@/shared/session'
 
-import { scheduleRepository } from '../api'
+import { eventsRepository, scheduleRepository } from '../api'
+import { useEvent } from '../hooks/use-event'
+import { useGroupEvents } from '../hooks/use-group-events'
 import { useSchedule } from '../hooks/use-schedule'
 
 const ENSAIO_DA_BANDA = 4
@@ -102,5 +104,49 @@ describe('the last read of an Event on the device', () => {
 
     await expect(restoreReads(client, storage)).resolves.toBeUndefined()
     expect(client.getQueryCache().getAll()).toHaveLength(0)
+  })
+
+  it('keeps the Event and the Group list too, with the moment they were read', async () => {
+    const storage = memoryStorage()
+    const first = newRun()
+    const stop = persistReads(first, storage, { delay: 0 })
+    const online = await renderHook(
+      () => ({ event: useEvent(ENSAIO_DA_BANDA), list: useGroupEvents(1) }),
+      { wrapper: wrapperFor(first) },
+    )
+    await waitFor(() => expect(online.result.current.event.data).toBeDefined())
+    await waitFor(() => expect(online.result.current.list.data).toBeDefined())
+    await waitFor(() => expect(storage.text).toContain('"groups"'))
+    stop()
+
+    const second = newRun()
+    await restoreReads(second, storage)
+    jest.spyOn(eventsRepository, 'get').mockRejectedValue(networkError())
+    jest.spyOn(eventsRepository, 'listByGroup').mockRejectedValue(networkError())
+    const offline = await renderHook(
+      () => ({ event: useEvent(ENSAIO_DA_BANDA), list: useGroupEvents(1) }),
+      { wrapper: wrapperFor(second) },
+    )
+
+    await waitFor(() => expect(offline.result.current.event.isError).toBe(true))
+    await waitFor(() => expect(offline.result.current.list.isError).toBe(true))
+    expect(offline.result.current.event.data).toEqual(online.result.current.event.data)
+    expect(offline.result.current.list.data).toEqual(online.result.current.list.data)
+    expect(offline.result.current.event.dataUpdatedAt).toBe(
+      online.result.current.event.dataUpdatedAt,
+    )
+  })
+
+  it('is wiped at once on sign-out, not after the write delay', async () => {
+    const storage = memoryStorage()
+    const client = newRun()
+    const stop = persistReads(client, storage, { delay: 60_000 })
+    client.setQueryData(['events', 4], { id: 4 })
+    storage.text = '{"saved":"before"}'
+
+    client.clear()
+
+    await waitFor(() => expect(storage.text).toBeNull())
+    stop()
   })
 })

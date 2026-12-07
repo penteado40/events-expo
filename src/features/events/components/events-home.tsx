@@ -17,7 +17,7 @@ import {
   GroupHeader,
   Icon,
   ListSkeleton,
-  OfflineNotice,
+  QueryNotice,
 } from '@/shared/components/ui'
 import { loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
@@ -219,9 +219,7 @@ export function EventsHome({ groupId, role, groupSwitcher, onRefresh }: Props) {
           <RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={colors.action} />
         }
       >
-        {events.error && events.data && (
-          <OfflineNotice readAt={events.dataUpdatedAt} onRetry={() => events.refetch()} />
-        )}
+        <QueryNotice query={events} />
         {events.isPending ? (
           <ListSkeleton />
         ) : events.error && !events.data ? (
