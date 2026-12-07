@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 
 import { ErrorState, GroupHeader, Icon, ListSkeleton } from '@/shared/components/ui'
+import { loadErrorMessage } from '@/shared/lib/api-error'
 import { groupPermissions, type GroupPermissions } from '@/shared/domain/permissions'
 import { plural } from '@/shared/domain/plural'
 import { useSession } from '@/shared/session'
@@ -161,7 +162,10 @@ export function GroupPeople({ group, onRefresh }: Props) {
         {shownQuery.isPending ? (
           <ListSkeleton />
         ) : shownQuery.error && !shownQuery.data ? (
-          <ErrorState message={shownQuery.error.message} onRetry={() => shownQuery.refetch()} />
+          <ErrorState
+            message={loadErrorMessage(shownQuery.error)}
+            onRetry={() => shownQuery.refetch()}
+          />
         ) : tab === 'teams' ? (
           <TeamsList
             teams={joined.teams}

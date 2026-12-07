@@ -2,7 +2,15 @@ import { useRouter } from 'expo-router'
 import { Fragment, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
-import { Badge, Button, ErrorState, Icon, ListSkeleton } from '@/shared/components/ui'
+import {
+  Badge,
+  Button,
+  ErrorState,
+  Icon,
+  ListSkeleton,
+  OfflineNotice,
+} from '@/shared/components/ui'
+import { loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { roleIn } from '@/shared/domain/group-role'
 import { periodLabel } from '@/shared/domain/local-dates'
@@ -68,7 +76,7 @@ export function EventScreen({ eventId }: { eventId: number }) {
               {can?.seesDrafts && <ScheduleSummary event={event.data} editable={can.editsItems} />}
             </>
           ) : event.error ? (
-            <ErrorState message={event.error.message} onRetry={() => event.refetch()} />
+            <ErrorState message={loadErrorMessage(event.error)} onRetry={() => event.refetch()} />
           ) : (
             <ListSkeleton />
           )}
@@ -220,8 +228,11 @@ function ScheduleSummary({ event, editable }: { event: Event; editable: boolean 
           </Pressable>
         )}
       </View>
-      {schedule.error ? (
-        <ErrorState message={schedule.error.message} onRetry={() => schedule.refetch()} />
+      {schedule.error && schedule.data && (
+        <OfflineNotice readAt={schedule.dataUpdatedAt} onRetry={() => schedule.refetch()} />
+      )}
+      {schedule.error && !schedule.data ? (
+        <ErrorState message={loadErrorMessage(schedule.error)} onRetry={() => schedule.refetch()} />
       ) : !lines ? (
         <ListSkeleton />
       ) : lines.isEmpty ? (

@@ -8,6 +8,8 @@ import { useEffect, type ReactNode } from 'react'
 
 import { useSessionCheck } from '@/features/auth'
 import { CLERK_PUBLISHABLE_KEY } from '@/shared/lib/clerk-key'
+import { deviceCacheStorage } from '@/shared/lib/cache-storage'
+import { persistReads, restoreReads } from '@/shared/lib/query-persistence'
 import {
   clearCacheOnSignOut,
   createQueryClient,
@@ -20,6 +22,10 @@ SplashScreen.preventAutoHideAsync()
 
 const queryClient = createQueryClient()
 clearCacheOnSignOut(queryClient)
+// The last reads come back before they start being kept, so an empty cache never wipes them.
+restoreReads(queryClient, deviceCacheStorage).then(() =>
+  persistReads(queryClient, deviceCacheStorage),
+)
 endIdentityWithSession()
 refetchOnAppFocus()
 

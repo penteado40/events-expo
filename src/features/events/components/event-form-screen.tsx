@@ -21,6 +21,7 @@ import {
   Notice,
   TextField,
 } from '@/shared/components/ui'
+import { loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone, type AutoTone } from '@/shared/domain/auto-tone'
 import { canEditEvent, groupNameIn, roleIn } from '@/shared/domain/group-role'
 import { dateFromTyping, deviceToday, weekday } from '@/shared/domain/local-dates'
@@ -101,7 +102,7 @@ export function EditEventScreen({ eventId }: { eventId: number }) {
       {event.data ? (
         <Notice message="Você não pode editar este Event." alert={false} />
       ) : event.error ? (
-        <ErrorState message={event.error.message} onRetry={() => event.refetch()} />
+        <ErrorState message={loadErrorMessage(event.error)} onRetry={() => event.refetch()} />
       ) : (
         <ListSkeleton />
       )}

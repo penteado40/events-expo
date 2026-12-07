@@ -3,6 +3,7 @@ import { AppState } from 'react-native'
 
 import { useSession } from '@/shared/session'
 
+import { KEPT_READS_GC_MS } from './query-persistence'
 import { ApiError, type ApiErrorCode, type KnownApiErrorCode } from './api-error'
 
 const TRANSIENT: ReadonlySet<ApiErrorCode> = new Set<KnownApiErrorCode>([
@@ -21,7 +22,7 @@ const STALE_TIME_MS = 30_000
 export const createQueryClient = () =>
   new QueryClient({
     defaultOptions: {
-      queries: { retry: shouldRetry, staleTime: STALE_TIME_MS },
+      queries: { retry: shouldRetry, staleTime: STALE_TIME_MS, gcTime: KEPT_READS_GC_MS },
       mutations: { retry: false },
     },
   })

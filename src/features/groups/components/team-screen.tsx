@@ -8,7 +8,7 @@ import { autoTone, type AutoTone } from '@/shared/domain/auto-tone'
 import { firstName, initials } from '@/shared/domain/initials'
 import { groupPermissions } from '@/shared/domain/permissions'
 import { plural } from '@/shared/domain/plural'
-import { errorMessage } from '@/shared/lib/api-error'
+import { errorMessage, loadErrorMessage } from '@/shared/lib/api-error'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import type { GroupMember, Team } from '../api'
@@ -68,7 +68,7 @@ export function TeamScreen({ groupId, teamId }: Props) {
         {teams.isPending ? (
           <ListSkeleton />
         ) : teams.error && !teams.data ? (
-          <ErrorState message={teams.error.message} onRetry={() => teams.refetch()} />
+          <ErrorState message={loadErrorMessage(teams.error)} onRetry={() => teams.refetch()} />
         ) : (
           <Text style={[textStyles.body, styles.empty, { color: colors.textMuted }]}>
             Este Team não existe mais.
@@ -178,7 +178,7 @@ function Details({ groupId, team, back }: { groupId: number; team: Team; back: R
         {members.isPending ? (
           <ListSkeleton />
         ) : members.error && !members.data ? (
-          <ErrorState message={members.error.message} onRetry={() => members.refetch()} />
+          <ErrorState message={loadErrorMessage(members.error)} onRetry={() => members.refetch()} />
         ) : inTeam.length === 0 ? (
           <Text style={[textStyles.body, styles.empty, { color: colors.textMuted }]}>
             Ninguém neste Team ainda.

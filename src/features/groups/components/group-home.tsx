@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import { ErrorState, GroupGreeting, GroupHeader, ListSkeleton } from '@/shared/components/ui'
+import { loadErrorMessage } from '@/shared/lib/api-error'
 import { useSession } from '@/shared/session'
 import { spacing, useTheme } from '@/shared/theme'
 
@@ -68,7 +69,7 @@ export function GroupHome({ onRefresh, withGroupNote, children }: Props) {
         </View>
       ) : error ? (
         <View style={styles.padded}>
-          <ErrorState message={error.message} onRetry={() => refetch()} />
+          <ErrorState message={loadErrorMessage(error)} onRetry={() => refetch()} />
         </View>
       ) : (
         <NoGroup
