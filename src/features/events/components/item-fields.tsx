@@ -29,7 +29,7 @@ type Props = {
   errors: ItemDraftErrors
   /** Whether Fields of people can be added here. */
   canAddPeopleFields: boolean
-  /** Whether a Field can go "no Resumo" (the Highlight; not over the events-api yet). */
+  /** Whether a Field can go "no Resumo" (the Highlight). */
   canHighlight: boolean
   /** Whether Fields of people take Personal notes (not over the events-api yet). */
   canWriteNotes: boolean

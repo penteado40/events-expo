@@ -57,6 +57,7 @@ export function createMockEventItemsRepository({
     peopleFieldsAvailable: () => true,
     audienceAvailable: () => true,
     highlightAvailable: () => true,
+    itemHighlightAvailable: () => true,
     personalNotesAvailable: () => true,
     create: async (eventId, input) =>
       eventItemSchema.parse(await backend.createItem(await identity(), eventId, input)),
