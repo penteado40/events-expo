@@ -117,7 +117,22 @@ export function EventsHome({ groupId, role, groupSwitcher, onRefresh }: Props) {
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <GroupHeader>
         <View style={styles.topRow}>
-          {groupSwitcher}
+          <View style={styles.identity}>
+            {user && (
+              <Pressable
+                onPress={() => router.push('/profile')}
+                accessibilityRole="button"
+                accessibilityLabel="Perfil"
+                style={[
+                  styles.avatar,
+                  { boxShadow: `0 0 0 3px ${palette[autoTone(user.id)][100]}` },
+                ]}
+              >
+                <Text style={styles.avatarLabel}>{initials(user.name)}</Text>
+              </Pressable>
+            )}
+            {groupSwitcher}
+          </View>
           <View style={styles.topActions}>
             {canCreateEvent(role) && (
               <Pressable
@@ -129,19 +144,6 @@ export function EventsHome({ groupId, role, groupSwitcher, onRefresh }: Props) {
                 style={({ pressed }) => [styles.newEvent, pressed && { opacity: 0.75 }]}
               >
                 <Icon name="plus" color="#FFFFFF" size={22} strokeWidth={2.2} />
-              </Pressable>
-            )}
-            {user && (
-              <Pressable
-                onPress={() => router.navigate('/profile')}
-                accessibilityRole="button"
-                accessibilityLabel="Perfil"
-                style={[
-                  styles.avatar,
-                  { boxShadow: `0 0 0 3px ${palette[autoTone(user.id)][100]}` },
-                ]}
-              >
-                <Text style={styles.avatarLabel}>{initials(user.name)}</Text>
               </Pressable>
             )}
           </View>
@@ -245,6 +247,7 @@ const styles = StyleSheet.create({
   fold: { overflow: 'hidden' },
   greeting: { flexShrink: 0 },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
   topActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   newEvent: {
     width: spacing.touchTarget,

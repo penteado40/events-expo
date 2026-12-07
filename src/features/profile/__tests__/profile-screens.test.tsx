@@ -75,6 +75,15 @@ describe('ProfileScreen', () => {
     expect(screen.queryByText('Seus Groups')).toBeNull()
   })
 
+  it('goes back to Início from "Voltar"', async () => {
+    signInLive(USERS.viewer)
+    await renderWithQuery(<ProfileScreen />)
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Voltar' }))
+
+    expect(mockRouter.back).toHaveBeenCalledTimes(1)
+  })
+
   it('opens the editing from "Editar"', async () => {
     signInLive(USERS.viewer)
     await renderWithQuery(<ProfileScreen />)

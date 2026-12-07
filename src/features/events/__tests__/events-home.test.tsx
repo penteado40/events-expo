@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native'
+import { Pressable } from 'react-native'
 
 import { mockBackend } from '@/shared/mock-backend'
 import { useSession, userSchema } from '@/shared/session'
@@ -13,13 +14,18 @@ jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
 const VIEWER: GroupRole = 'VIEWER'
 const OWNER: GroupRole = 'OWNER'
 
-async function renderHome(role: GroupRole, userId = 5, onRefresh?: () => Promise<unknown>) {
+async function renderHome(
+  role: GroupRole,
+  userId = 5,
+  onRefresh?: () => Promise<unknown>,
+  groupSwitcher: React.ReactNode = null,
+) {
   const user = userSchema.parse(mockBackend.user(userId))
   useSession.setState({ session: { id: `demo-${userId}`, user, live: false } })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await render(
     <QueryClientProvider client={client}>
-      <EventsHome groupId={1} role={role} groupSwitcher={null} onRefresh={onRefresh} />
+      <EventsHome groupId={1} role={role} groupSwitcher={groupSwitcher} onRefresh={onRefresh} />
     </QueryClientProvider>,
   )
   await screen.findByText('Saída Manaus')
@@ -29,6 +35,7 @@ const row = (name: string) => screen.getByLabelText(new RegExp(`^${name},`))
 
 beforeEach(() => {
   mockRouter.push.mockClear()
+  mockRouter.navigate.mockClear()
   // Saturday, 31 Oct 2026, morning in Vitória.
   jest.useFakeTimers({ now: new Date('2026-10-31T09:00:00-03:00'), advanceTimers: true })
 })
@@ -132,5 +139,21 @@ describe('EventsHome', () => {
     await renderHome(VIEWER)
 
     expect(screen.queryByRole('button', { name: 'Novo Event' })).toBeNull()
+  })
+
+  it("shows the person's avatar left of the Group pill, and it opens the Perfil", async () => {
+    await renderHome(
+      VIEWER,
+      5,
+      undefined,
+      <Pressable accessibilityRole="button" accessibilityLabel="Vocal Livre" />,
+    )
+
+    const buttons = screen.getAllByRole('button').map((button) => button.props.accessibilityLabel)
+    expect(buttons.slice(0, 2)).toEqual(['Perfil', 'Vocal Livre'])
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Perfil' }))
+
+    expect(mockRouter.push).toHaveBeenCalledWith('/profile')
   })
 })

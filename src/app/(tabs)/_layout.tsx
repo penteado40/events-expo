@@ -3,7 +3,10 @@ import { Tabs } from 'expo-router/js-tabs'
 import { FloatingTabBar, Icon } from '@/shared/components/ui'
 import { useTheme } from '@/shared/theme'
 
-/** The Group's tabs: Início, Hoje, Pessoas, Perfil, on the floating blue bar. */
+/**
+ * The Group's tabs: Início, Hoje, Pessoas, on the floating blue bar. The Perfil is no tab: it opens
+ * over them from the avatar on Início (`/profile`).
+ */
 export default function TabsLayout() {
   const { colors } = useTheme()
 
@@ -29,10 +32,6 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="people"
         options={{ title: 'Pessoas', tabBarIcon: (props) => <Icon name="people" {...props} /> }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{ title: 'Perfil', tabBarIcon: (props) => <Icon name="profile" {...props} /> }}
       />
     </Tabs>
   )
