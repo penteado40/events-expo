@@ -20,16 +20,14 @@ import {
   QueryNotice,
 } from '@/shared/components/ui'
 import { loadErrorMessage } from '@/shared/lib/api-error'
-import { autoTone } from '@/shared/domain/auto-tone'
-import { initials } from '@/shared/domain/initials'
 import { canCreateEvent, type GroupRole } from '@/shared/domain/group-role'
-import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import { headerSnap } from '../header-snap'
 import { homeLines, type HomeTab } from '../home-lines'
 import { useGroupEvents } from '../hooks/use-group-events'
 import { EventLine } from './event-line'
+import { ProfileButton } from './profile-button'
 
 const TABS: { tab: HomeTab; label: string; empty: string }[] = [
   { tab: 'upcoming', label: 'Próximos', empty: 'Nenhum Event marcado ainda.' },
@@ -61,7 +59,6 @@ const RESTING_VELOCITY = 0.1
 export function EventsHome({ groupId, role, groupSwitcher, onRefresh }: Props) {
   const { colors } = useTheme()
   const router = useRouter()
-  const user = useSession((state) => state.session?.user)
   const [tab, setTab] = useState<HomeTab>('upcoming')
   const [query, setQuery] = useState('')
   const [pulling, setPulling] = useState(false)
@@ -118,19 +115,7 @@ export function EventsHome({ groupId, role, groupSwitcher, onRefresh }: Props) {
       <GroupHeader>
         <View style={styles.topRow}>
           <View style={styles.identity}>
-            {user && (
-              <Pressable
-                onPress={() => router.push('/profile')}
-                accessibilityRole="button"
-                accessibilityLabel="Perfil"
-                style={[
-                  styles.avatar,
-                  { boxShadow: `0 0 0 3px ${palette[autoTone(user.id)][100]}` },
-                ]}
-              >
-                <Text style={styles.avatarLabel}>{initials(user.name)}</Text>
-              </Pressable>
-            )}
+            <ProfileButton />
             {groupSwitcher}
           </View>
           <View style={styles.topActions}>
@@ -259,15 +244,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatar: {
-    width: spacing.touchTarget,
-    height: spacing.touchTarget,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarLabel: { fontFamily: fonts.sans700, fontSize: 14, color: palette.blue[900] },
   search: {
     height: 46,
     borderRadius: 16,

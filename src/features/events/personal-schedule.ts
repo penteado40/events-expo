@@ -1,4 +1,4 @@
-import type { LocalDate, Period } from '@/shared/domain/local-dates'
+import { timeIn, todayIn, type LocalDate, type Period } from '@/shared/domain/local-dates'
 
 import { assembleSchedule, scheduleItems, type ItemLine } from './schedule-lines'
 import type { EventItem, FieldPerson, PeopleField, Schedule } from './schemas'
@@ -152,13 +152,43 @@ export function summaryCards(schedule: Schedule, period: Period, viewerId: numbe
  * already cut to theirs; an Owner's is whole, so the rule is applied here too.
  */
 export function itemsForYou(schedule: Schedule, viewerId: number): number {
-  return scheduleItems(schedule).filter(
-    (item) =>
-      item.state === 'PUBLISHED' &&
-      (item.audience.kind === 'ALL' ||
-        item.audience.userIds.includes(viewerId) ||
-        item.fields.some(
-          (f) => f.type === 'PEOPLE' && f.people.some((p) => p.userId === viewerId),
-        )),
-  ).length
+  return scheduleItems(schedule).filter((item) => reachesYou(item, viewerId)).length
+}
+
+function reachesYou(item: EventItem, viewerId: number): boolean {
+  return (
+    item.state === 'PUBLISHED' &&
+    (item.audience.kind === 'ALL' ||
+      item.audience.userIds.includes(viewerId) ||
+      item.fields.some((f) => f.type === 'PEOPLE' && f.people.some((p) => p.userId === viewerId)))
+  )
+}
+
+/**
+ * Whether a timed item is still ahead: on a later day, or later today, each read by the clock of
+ * its own zone. An item "a definir" never is.
+ */
+export function isAhead(line: ItemLine, now: Date): boolean {
+  const when = line.item.when
+  if (!when || line.time === null) return false
+  const today = todayIn(when.timezone, now)
+  return when.date > today || (when.date === today && line.time > timeIn(when.timezone, now))
+}
+
+/**
+ * The next item for the person in an Event happening now ("Próximo: Passagem de som · 16:00"): the
+ * first timed one that reaches them still ahead today, each read by the clock of its own zone, or
+ * else the first of a later day. `null` when nothing is ahead.
+ */
+export function nextItemFor(
+  schedule: Schedule,
+  period: Period,
+  viewerId: number,
+  now: Date,
+): ItemLine | null {
+  for (const day of assembleSchedule(schedule, period).days) {
+    const found = day.items.find((line) => reachesYou(line.item, viewerId) && isAhead(line, now))
+    if (found) return found
+  }
+  return null
 }

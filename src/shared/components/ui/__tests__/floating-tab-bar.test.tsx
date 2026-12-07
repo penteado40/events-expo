@@ -7,7 +7,7 @@ type Props = ComponentProps<typeof FloatingTabBar>
 
 const TABS = [
   ['index', 'Início'],
-  ['today', 'Hoje'],
+  ['today', 'Agora'],
   ['people', 'Pessoas'],
 ] as const
 
@@ -35,9 +35,9 @@ describe('FloatingTabBar', () => {
     await render(<FloatingTabBar {...tabBarProps(0).props} />)
 
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.props.accessibilityLabel)).toEqual(['Início', 'Hoje', 'Pessoas'])
+    expect(tabs.map((tab) => tab.props.accessibilityLabel)).toEqual(['Início', 'Agora', 'Pessoas'])
     expect(screen.getByRole('tab', { name: 'Início', selected: true })).toBeTruthy()
-    expect(screen.getByRole('tab', { name: 'Hoje', selected: false })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Agora', selected: false })).toBeTruthy()
   })
 
   it('goes to the tab pressed', async () => {
@@ -52,7 +52,7 @@ describe('FloatingTabBar', () => {
   it('stays put when the current tab is pressed again, or a listener prevents it', async () => {
     const current = tabBarProps(1)
     await render(<FloatingTabBar {...current.props} />)
-    fireEvent.press(screen.getByRole('tab', { name: 'Hoje' }))
+    fireEvent.press(screen.getByRole('tab', { name: 'Agora' }))
     expect(current.navigateToTab).not.toHaveBeenCalled()
 
     const prevented = tabBarProps(1, { defaultPrevented: true })

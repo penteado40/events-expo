@@ -17,14 +17,14 @@ import {
   Button,
   ErrorState,
   Icon,
-  ListSkeleton,
   OfflineNotice,
   Sheet,
+  TimelineSkeleton,
 } from '@/shared/components/ui'
 import { loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
-import { roleIn, type GroupRole } from '@/shared/domain/group-role'
-import { todayIn, weekday } from '@/shared/domain/local-dates'
+import { groupNameIn, roleIn, type GroupRole } from '@/shared/domain/group-role'
+import { deviceToday, longDate, timeIn, todayIn, weekday } from '@/shared/domain/local-dates'
 import { eventPermissions, type EventPermissions } from '@/shared/domain/permissions'
 import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme, type Tone } from '@/shared/theme'
@@ -44,7 +44,7 @@ import {
   itemActions,
   lastChangeText,
 } from '../item-state'
-import { personalItem } from '../personal-schedule'
+import { isAhead, personalItem } from '../personal-schedule'
 import {
   assembleSchedule,
   type DayLines,
@@ -69,7 +69,10 @@ export function TimelineScreen({
   embedded = false,
 }: {
   eventId: number
-  /** Inside the Group's "Hoje" tab: the Group's bar stays, so no Event bar and no way back. */
+  /**
+   * Inside the Group's "Agora" tab (D-Hoje-Andamento): the Group's bar stays, so no Event bar and
+   * no way back; the header says the Group and today's date, and "AGORA" by the name.
+   */
   embedded?: boolean
 }) {
   const { colors } = useTheme()
@@ -119,7 +122,7 @@ export function TimelineScreen({
           onRetry={() => (event.error ? event.refetch() : schedule.refetch())}
         />
       ) : (
-        <ListSkeleton />
+        <TimelineSkeleton />
       )}
     </View>
   )
@@ -150,6 +153,10 @@ function Timeline({
   const scroll = useRef<ScrollViewInstance>(null)
   const refresh = usePullRefresh(event.id)
   const dayTops = useRef(new Map<string, number>())
+  const today = todayIn(event.period.timezone, new Date())
+  // Opened on today's day, once: later layouts (a refresh) leave the scroll where the person is.
+  const scrolledToToday = useRef(false)
+  const groupName = useSession((state) => groupNameIn(state.session?.user, event.groupId))
   const [chosen, setChosen] = useState<ItemLine | null>(null)
   const [selectedDay, setSelectedDay] = useState<string | null>(
     initialDay(lines, event.period.timezone),
@@ -200,28 +207,37 @@ function Timeline({
             },
           ]}
         >
-          <View style={styles.bar}>
-            {embedded ? (
-              <View style={styles.backSpace} />
-            ) : (
+          {embedded ? (
+            <>
+              <View style={styles.bar}>
+                <Text numberOfLines={1} style={[styles.context, { color: muted }]}>
+                  {[groupName, longDate(deviceToday(new Date()))].filter(Boolean).join(' · ')}
+                </Text>
+                {editable && (
+                  <AddItem onPress={() => router.push(`/events/${event.id}/items/new`)} />
+                )}
+              </View>
+              <View style={styles.embeddedTitle}>
+                <Text accessibilityRole="header" numberOfLines={2} style={styles.embeddedName}>
+                  {event.name}
+                  <Text style={{ color: palette.coral[100] }}>·</Text>
+                </Text>
+                <Badge label="AGORA" tone="green" />
+              </View>
+            </>
+          ) : (
+            <View style={styles.bar}>
               <BackButton onPress={() => router.back()} />
-            )}
-            <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
-              {event.name}
-            </Text>
-            {editable ? (
-              <Pressable
-                onPress={() => router.push(`/events/${event.id}/items/new`)}
-                accessibilityRole="button"
-                accessibilityLabel="+ Item"
-                style={styles.add}
-              >
-                <Text style={styles.addLabel}>+ Item</Text>
-              </Pressable>
-            ) : (
-              <View style={styles.spacer} />
-            )}
-          </View>
+              <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
+                {event.name}
+              </Text>
+              {editable ? (
+                <AddItem onPress={() => router.push(`/events/${event.id}/items/new`)} />
+              ) : (
+                <View style={styles.spacer} />
+              )}
+            </View>
+          )}
           {lines.days.length > 0 && (
             <ScrollView
               horizontal
@@ -230,6 +246,7 @@ function Timeline({
             >
               {lines.days.map((day) => {
                 const active = day.date === selectedDay
+                const isToday = day.date === today
                 return (
                   <Pressable
                     key={day.date}
@@ -240,9 +257,13 @@ function Timeline({
                     style={[styles.chip, active && styles.chipActive]}
                   >
                     <Text
-                      style={[styles.chipWeekday, { color: active ? palette[tone][700] : muted }]}
+                      style={[
+                        styles.chipWeekday,
+                        isToday && styles.chipToday,
+                        { color: active ? palette[tone][700] : muted },
+                      ]}
                     >
-                      {weekday(day.date).replace('.', '')}
+                      {isToday ? 'hoje' : weekday(day.date).replace('.', '')}
                     </Text>
                     <Text
                       style={[styles.chipDay, { color: active ? palette[tone][900] : '#FFFFFF' }]}
@@ -291,28 +312,48 @@ function Timeline({
               </View>
             </View>
           )}
-          {lines.days.map((day) => (
-            <View
-              key={day.date}
-              style={styles.day}
-              onLayout={(e) => dayTops.current.set(day.date, e.nativeEvent.layout.y)}
-            >
-              <DayHeading day={day} tone={tone} />
-              <View style={styles.items}>
-                {day.items.map((line, index) => (
-                  <ItemRow
-                    key={line.id}
-                    line={line}
-                    yours={yoursOf(line)}
-                    production={production}
-                    onPress={onPressFor(line)}
-                    cover={{ from, to, soft: muted }}
-                    track={{ tone, first: index === 0, last: index === day.items.length - 1 }}
-                  />
-                ))}
+          {lines.days.map((day) => {
+            const isToday = day.date === today
+            const nowAt = isToday ? nowLineIndex(day) : -1
+            const rows = day.items.map((line, index) => (
+              <ItemRow
+                key={line.id}
+                line={line}
+                yours={yoursOf(line)}
+                production={production}
+                onPress={onPressFor(line)}
+                cover={{ from, to, soft: muted }}
+                track={{
+                  tone,
+                  first: index === 0 && nowAt !== 0,
+                  last: index === day.items.length - 1 && nowAt !== day.items.length,
+                }}
+              />
+            ))
+            if (nowAt >= 0)
+              rows.splice(
+                nowAt,
+                0,
+                <NowLine key="now" tone={tone} timezone={event.period.timezone} />,
+              )
+            return (
+              <View
+                key={day.date}
+                style={styles.day}
+                onLayout={(e) => {
+                  const top = e.nativeEvent.layout.y
+                  dayTops.current.set(day.date, top)
+                  if (isToday && !scrolledToToday.current) {
+                    scrolledToToday.current = true
+                    scroll.current?.scrollTo({ y: top, animated: false })
+                  }
+                }}
+              >
+                <DayHeading day={day} tone={tone} isToday={isToday} />
+                <View style={styles.items}>{rows}</View>
               </View>
-            </View>
-          ))}
+            )
+          })}
         </View>
       </ScrollView>
 
@@ -350,12 +391,74 @@ function Heading({ label, tone }: { label: string; tone: Tone }) {
   )
 }
 
-function DayHeading({ day, tone }: { day: DayLines; tone: Tone }) {
+function DayHeading({ day, tone, isToday }: { day: DayLines; tone: Tone; isToday: boolean }) {
   return (
     <View style={styles.dayHeadingRow}>
       <Heading label={day.heading} tone={tone} />
+      {isToday && <Badge label="HOJE" tone="green" />}
       {day.outsidePeriod && <Badge label="FORA DO PERÍODO" tone="gold" />}
     </View>
+  )
+}
+
+/**
+ * Where the "agora" line goes among today's items: before the first timed one still ahead, read by
+ * the clock of its own zone; after the last when all are behind. Untimed items stay above it.
+ */
+function nowLineIndex(day: DayLines): number {
+  const now = new Date()
+  const ahead = day.items.findIndex((line) => isAhead(line, now))
+  return ahead === -1 ? day.items.length : ahead
+}
+
+/**
+ * The "agora" line of today (D-Hoje-Andamento): green, across the Timeline, with its dot; read
+ * aloud with the time in the Event's zone.
+ */
+function NowLine({ tone, timezone }: { tone: Tone; timezone: string }) {
+  const theme = useTheme()
+  const { colors } = theme
+  const green = theme.badge('green').text
+  const at = timeIn(timezone, new Date())
+  return (
+    <View accessible accessibilityLabel={`Agora, ${at}`} style={styles.row}>
+      <View
+        pointerEvents="none"
+        style={[
+          styles.track,
+          {
+            backgroundColor: blend(palette[tone][500], colors.bg, TRACK_STRENGTH),
+            top: 0,
+            bottom: -TRACK_GAP,
+          },
+        ]}
+      />
+      <Text style={[styles.nowLabel, { color: green }]}>agora</Text>
+      <View
+        style={[
+          styles.dot,
+          {
+            boxShadow: `0 0 0 4px ${colors.bg}`,
+            borderColor: palette.green[500],
+            backgroundColor: palette.green[500],
+          },
+        ]}
+      />
+      <View style={[styles.nowRule, { backgroundColor: palette.green[500] }]} />
+    </View>
+  )
+}
+
+function AddItem({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="+ Item"
+      style={styles.add}
+    >
+      <Text style={styles.addLabel}>+ Item</Text>
+    </Pressable>
   )
 }
 
@@ -680,8 +783,18 @@ function blend(color: string, base: string, amount: number): string {
 }
 
 const styles = StyleSheet.create({
-  /** Holds the back button's place when the Timeline is embedded and has none. */
-  backSpace: { width: spacing.touchTarget, height: spacing.touchTarget },
+  context: { flex: 1, fontFamily: fonts.sans400, fontSize: 14 },
+  embeddedTitle: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  embeddedName: {
+    flexShrink: 1,
+    fontFamily: fonts.sans700,
+    fontSize: 28,
+    lineHeight: 30,
+    color: '#FFFFFF',
+  },
+  chipToday: { fontFamily: fonts.sans600 },
+  nowLabel: { width: 52, fontFamily: fonts.sans700, fontSize: 12 },
+  nowRule: { flex: 1, height: 2, borderRadius: 1 },
   content: { maxHeight: 280, borderRadius: 14 },
   contentInner: { padding: 12, gap: 12 },
   field: { gap: 2 },

@@ -1,6 +1,6 @@
 import type { Period } from '@/shared/domain/local-dates'
 
-import { itemsForYou, personalItem, summaryCards } from '../personal-schedule'
+import { itemsForYou, nextItemFor, personalItem, summaryCards } from '../personal-schedule'
 import type { EventItem, ItemField, PeopleField, Schedule } from '../schemas'
 
 const LU = 5
@@ -302,5 +302,65 @@ describe('itemsForYou', () => {
     }
 
     expect(itemsForYou(schedule, BRUNO)).toBe(3)
+  })
+})
+
+describe('nextItemFor', () => {
+  /** Saturday 21 Nov, 15:20 in Manaus. */
+  const NOW = new Date('2026-11-21T15:20:00-04:00')
+  const schedule = (items: EventItem[]): Schedule => ({
+    generalInfo: [item(1, 'Contato da produção', null, null)],
+    timeline: [...new Set(items.map((i) => i.when!.date))].map((date) => ({
+      date,
+      items: items.filter((i) => i.when!.date === date),
+    })),
+  })
+  const next = (items: EventItem[], viewerId = LU) =>
+    nextItemFor(schedule(items), saidaManaus, viewerId, NOW)?.name ?? null
+
+  it('is the first item still ahead today, by its own clock', () => {
+    expect(
+      next([
+        item(2, 'Check-in', '2026-11-21', '14:30'),
+        item(4, 'Show', '2026-11-21', '19:00'),
+        item(3, 'Passagem de som', '2026-11-21', '16:00'),
+      ]),
+    ).toBe('Passagem de som')
+  })
+
+  it('is the first one of a later day when today has no more', () => {
+    expect(
+      next([
+        item(2, 'Check-in', '2026-11-21', '14:30'),
+        item(5, 'Voo de volta', '2026-11-22', '09:00'),
+      ]),
+    ).toBe('Voo de volta')
+  })
+
+  it('reads the time in the zone of the item, not the Event', () => {
+    // 15:20 in Manaus is 16:20 in São Paulo: a 16:00 item there is behind.
+    const saoPaulo = item(2, 'Ensaio em SP', '2026-11-21', '16:00')
+    saoPaulo.when!.timezone = 'America/Sao_Paulo'
+    expect(next([saoPaulo, item(3, 'Show', '2026-11-21', '19:00')])).toBe('Show')
+  })
+
+  it('skips Drafts, Cancelled items, ones not for the person and ones "a definir"', () => {
+    const draft = { ...item(2, 'Rascunho', '2026-11-21', '16:00'), state: 'DRAFT' as const }
+    const cancelled = {
+      ...item(3, 'Cancelado', '2026-11-21', '17:00'),
+      state: 'CANCELLED' as const,
+    }
+    const others = {
+      ...item(4, 'Só Bruno', '2026-11-21', '18:00'),
+      audience: { kind: 'SELECTED' as const, userIds: [BRUNO] },
+    }
+    const untimed = item(5, 'Almoço', '2026-11-21', null)
+    expect(next([draft, cancelled, others, untimed, item(6, 'Show', '2026-11-21', '19:00')])).toBe(
+      'Show',
+    )
+  })
+
+  it('is null when nothing is ahead', () => {
+    expect(next([item(2, 'Check-in', '2026-11-21', '14:30')])).toBeNull()
   })
 })
