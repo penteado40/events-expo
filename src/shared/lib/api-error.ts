@@ -42,3 +42,17 @@ export const internalError = (details?: unknown) =>
 /** A refused write as a screen says it: the API's message (a Viewer's 403 too), or a generic one. */
 export const errorMessage = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Não foi possível concluir. Tente de novo.'
+
+/**
+ * A failed load as a screen says it, with "Tentar de novo" (PROJ-231): the connection and the
+ * internal errors in the app's own words, never the backend's; a refusal written for the person
+ * (an Event without access, a pending invite) as the API says it; anything else, generic. Never a
+ * code, never a stack or a Zod issue.
+ */
+export function loadErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return 'Não foi possível carregar. Tente de novo.'
+  if (error.code === 'NETWORK') return networkError().message
+  if (error.code === 'INTERNAL_ERROR' || error.code === 'VALIDATION_ERROR')
+    return internalError().message
+  return error.message
+}

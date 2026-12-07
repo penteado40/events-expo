@@ -10,6 +10,7 @@ import {
   ListSkeleton,
   Sheet,
 } from '@/shared/components/ui'
+import { loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { dayHeading, dayLabel } from '@/shared/domain/local-dates'
 import { whatsappUrl } from '@/shared/domain/phone'
@@ -65,7 +66,7 @@ export function ItemScreen({ eventId, itemId }: { eventId: number; itemId: numbe
     <View style={[styles.screen, styles.padded, { backgroundColor: colors.bg }]}>
       {error ? (
         <ErrorState
-          message={error.message}
+          message={loadErrorMessage(error)}
           onRetry={() => (event.error ? event.refetch() : schedule.refetch())}
         />
       ) : schedule.data ? (

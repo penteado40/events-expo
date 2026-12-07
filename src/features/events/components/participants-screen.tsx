@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Avatar, ErrorState, Icon, ListSkeleton, Notice } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { canEditEvent, roleIn } from '@/shared/domain/group-role'
-import { errorMessage } from '@/shared/lib/api-error'
+import { errorMessage, loadErrorMessage } from '@/shared/lib/api-error'
 import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
@@ -39,7 +39,7 @@ export function ParticipantsScreen({ eventId }: { eventId: number }) {
       {event.data ? (
         <Notice message="Os Participants ainda não estão disponíveis aqui." alert={false} />
       ) : event.error ? (
-        <ErrorState message={event.error.message} onRetry={() => event.refetch()} />
+        <ErrorState message={loadErrorMessage(event.error)} onRetry={() => event.refetch()} />
       ) : (
         <ListSkeleton />
       )}
@@ -148,7 +148,7 @@ function Participants({ event }: { event: Event }) {
         <View style={styles.body}>
           {error && <Notice message={error} />}
           {failed && !list ? (
-            <ErrorState message={failed.message} onRetry={retry} />
+            <ErrorState message={loadErrorMessage(failed)} onRetry={retry} />
           ) : !list ? (
             <ListSkeleton />
           ) : (

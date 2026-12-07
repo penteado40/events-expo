@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Badge, Button, ErrorState, ListSkeleton, Notice, TextField } from '@/shared/components/ui'
+import { loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { canEditEvent, roleIn, writesEvents } from '@/shared/domain/group-role'
 import { dateFromTyping, typingTime } from '@/shared/domain/local-dates'
@@ -154,7 +155,7 @@ function Waiting({
       ) : gone ? (
         <Notice message="Este item não existe mais." alert={false} />
       ) : error ? (
-        <ErrorState message={error.message} onRetry={onRetry} />
+        <ErrorState message={loadErrorMessage(error)} onRetry={onRetry} />
       ) : (
         <ListSkeleton />
       )}

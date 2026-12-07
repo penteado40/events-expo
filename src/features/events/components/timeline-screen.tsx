@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router'
 import { useRef, useState } from 'react'
 import {
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,7 +11,16 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { Badge, Button, ErrorState, Icon, ListSkeleton, Sheet } from '@/shared/components/ui'
+import {
+  Badge,
+  Button,
+  ErrorState,
+  Icon,
+  ListSkeleton,
+  OfflineNotice,
+  Sheet,
+} from '@/shared/components/ui'
+import { loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { roleIn, type GroupRole } from '@/shared/domain/group-role'
 import { todayIn, weekday } from '@/shared/domain/local-dates'
@@ -22,6 +32,7 @@ import type { Event } from '../api'
 import type { EventItem, ItemField } from '../schemas'
 import { useEvent } from '../hooks/use-event'
 import { useDeleteItem, useMoveItem, type ItemMove } from '../hooks/use-item-writes'
+import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
 import {
   audienceMark,
@@ -52,7 +63,14 @@ import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
  * that reach them, each with their own Fields of people ("Seu carro: Carro 1 - EC"), opening the
  * item, and the Event's bar below.
  */
-export function TimelineScreen({ eventId }: { eventId: number }) {
+export function TimelineScreen({
+  eventId,
+  embedded = false,
+}: {
+  eventId: number
+  /** Inside the Group's "Hoje" tab: the Group's bar stays, so no Event bar and no way back. */
+  embedded?: boolean
+}) {
   const { colors } = useTheme()
   const user = useSession((state) => state.session?.user)
   const event = useEvent(eventId)
@@ -70,6 +88,15 @@ export function TimelineScreen({ eventId }: { eventId: number }) {
     )
   }
   if (event.data && schedule.data && role && can && user) {
+    // A failed re-read leaves the last one on screen: say so, and when it is from.
+    const failed = [event, schedule].filter((query) => query.error)
+    const offline = failed.length
+      ? {
+          readAt: Math.min(event.dataUpdatedAt, schedule.dataUpdatedAt),
+          error: failed[0].error,
+          retry: () => failed.forEach((query) => void query.refetch()),
+        }
+      : null
     return (
       <Timeline
         event={event.data}
@@ -77,6 +104,8 @@ export function TimelineScreen({ eventId }: { eventId: number }) {
         role={role}
         can={can}
         viewerId={user.id}
+        embedded={embedded}
+        offline={offline}
       />
     )
   }
@@ -85,7 +114,7 @@ export function TimelineScreen({ eventId }: { eventId: number }) {
     <View style={[styles.screen, styles.padded, { backgroundColor: colors.bg }]}>
       {error ? (
         <ErrorState
-          message={error.message}
+          message={loadErrorMessage(error)}
           onRetry={() => (event.error ? event.refetch() : schedule.refetch())}
         />
       ) : (
@@ -101,18 +130,24 @@ function Timeline({
   role,
   can,
   viewerId,
+  embedded,
+  offline,
 }: {
   event: Event
   lines: ScheduleLines
   role: GroupRole
   can: EventPermissions
   viewerId: number
+  embedded: boolean
+  /** The last read is what shows: when it is from, and how to read again. */
+  offline: { readAt: number; error: unknown; retry: () => void } | null
 }) {
   const theme = useTheme()
   const { colors } = theme
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const scroll = useRef<ScrollViewInstance>(null)
+  const refresh = usePullRefresh(event.id)
   const dayTops = useRef(new Map<string, number>())
   const [chosen, setChosen] = useState<ItemLine | null>(null)
   const [selectedDay, setSelectedDay] = useState<string | null>(
@@ -143,6 +178,13 @@ function Timeline({
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <ScrollView
         ref={scroll}
+        refreshControl={
+          <RefreshControl
+            refreshing={refresh.refreshing}
+            onRefresh={refresh.onRefresh}
+            tintColor={colors.action}
+          />
+        }
         contentContainerStyle={[
           styles.scroll,
           !production && { paddingBottom: EVENT_TAB_BAR_SPACE },
@@ -158,14 +200,18 @@ function Timeline({
           ]}
         >
           <View style={styles.bar}>
-            <Pressable
-              onPress={() => router.back()}
-              accessibilityRole="button"
-              accessibilityLabel="Voltar"
-              style={styles.back}
-            >
-              <Icon name="back" color="#FFFFFF" size={20} strokeWidth={2} />
-            </Pressable>
+            {embedded ? (
+              <View style={styles.back} />
+            ) : (
+              <Pressable
+                onPress={() => router.back()}
+                accessibilityRole="button"
+                accessibilityLabel="Voltar"
+                style={styles.back}
+              >
+                <Icon name="back" color="#FFFFFF" size={20} strokeWidth={2} />
+              </Pressable>
+            )}
             <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
               {event.name}
             </Text>
@@ -220,6 +266,9 @@ function Timeline({
         </View>
 
         <View style={styles.body}>
+          {offline && (
+            <OfflineNotice readAt={offline.readAt} onRetry={offline.retry} error={offline.error} />
+          )}
           {lines.isEmpty && (
             <Text style={[textStyles.body, { color: colors.textMuted }]}>
               Nenhum item ainda.{editable ? ' Toque em + Item para começar.' : ''}
@@ -276,7 +325,7 @@ function Timeline({
       {chosen && (
         <ItemActions event={event} role={role} line={chosen} onClose={() => setChosen(null)} />
       )}
-      {!production && <EventTabBar eventId={event.id} current="timeline" />}
+      {!production && !embedded && <EventTabBar eventId={event.id} current="timeline" />}
     </View>
   )
 }

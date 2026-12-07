@@ -4,10 +4,12 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import { useSessionCheck } from '@/features/auth'
 import { CLERK_PUBLISHABLE_KEY } from '@/shared/lib/clerk-key'
+import { deviceCacheStorage } from '@/shared/lib/cache-storage'
+import { persistReads, restoreReads } from '@/shared/lib/query-persistence'
 import {
   clearCacheOnSignOut,
   createQueryClient,
@@ -20,6 +22,10 @@ SplashScreen.preventAutoHideAsync()
 
 const queryClient = createQueryClient()
 clearCacheOnSignOut(queryClient)
+// The last reads come back before they start being kept, so an empty cache never wipes them.
+const lastReadsRestored = restoreReads(queryClient, deviceCacheStorage).then(() => {
+  persistReads(queryClient, deviceCacheStorage)
+})
 endIdentityWithSession()
 refetchOnAppFocus()
 
@@ -43,7 +49,12 @@ export default function RootLayout() {
     ...base,
     colors: { ...base.colors, background: colors.bg, primary: colors.action, text: colors.text },
   }
-  const ready = fontsLoaded && sessionLoaded
+  // The screens wait for the saved reads, so none starts a read the saved one should have answered.
+  const [readsRestored, setReadsRestored] = useState(false)
+  useEffect(() => {
+    lastReadsRestored.then(() => setReadsRestored(true))
+  }, [])
+  const ready = fontsLoaded && sessionLoaded && readsRestored
   // Optimistic startup: a saved Session enters at once; a Live one is re-checked in the background.
   useSessionCheck(sessionLoaded)
 

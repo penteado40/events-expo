@@ -11,7 +11,15 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated'
 
-import { ErrorState, GroupGreeting, GroupHeader, Icon, ListSkeleton } from '@/shared/components/ui'
+import {
+  ErrorState,
+  GroupGreeting,
+  GroupHeader,
+  Icon,
+  ListSkeleton,
+  QueryNotice,
+} from '@/shared/components/ui'
+import { loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { initials } from '@/shared/domain/initials'
 import { canCreateEvent, type GroupRole } from '@/shared/domain/group-role'
@@ -211,10 +219,11 @@ export function EventsHome({ groupId, role, groupSwitcher, onRefresh }: Props) {
           <RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={colors.action} />
         }
       >
+        <QueryNotice query={events} />
         {events.isPending ? (
           <ListSkeleton />
         ) : events.error && !events.data ? (
-          <ErrorState message={events.error.message} onRetry={() => events.refetch()} />
+          <ErrorState message={loadErrorMessage(events.error)} onRetry={() => events.refetch()} />
         ) : lines.length === 0 ? (
           <Text style={[textStyles.body, styles.empty, { color: colors.textMuted }]}>{empty}</Text>
         ) : (

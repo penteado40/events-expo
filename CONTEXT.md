@@ -19,3 +19,9 @@ _Avoid_: staging, build de teste, preview (é qualquer deploy de um PR)
 **Live session** (sessão real):
 Uma Session aberta por um login real no Clerk (e-mail e senha, Google ou Apple), aceito pela events-api. Toda Session é ou Live session ou Demo mode.
 _Avoid_: produção, modo real
+
+## Sem conexão
+
+**Saved read** (leitura salva):
+A última leitura bem-sucedida de um Event, da sua programação ou da lista de Events de um Group, guardada no aparelho (ADR-0006). Sem conexão, o app mostra a leitura salva com o aviso de quando ela é ("salvo às 14:32") e "Tentar de novo". Termina junto com a Session.
+_Avoid_: modo offline, cache (é a implementação)

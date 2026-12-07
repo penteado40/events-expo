@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
-import { Badge, ErrorState, Icon, ListSkeleton } from '@/shared/components/ui'
+import { Badge, ErrorState, Icon, ListSkeleton, QueryNotice } from '@/shared/components/ui'
+import { loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { dayAndMonth, periodLabel, weekday } from '@/shared/domain/local-dates'
 import { groupNameIn } from '@/shared/domain/group-role'
@@ -10,6 +11,7 @@ import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import type { Event } from '../api'
+import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
 import { illustrationOf } from '../illustration'
 import { summaryCards, type SummaryCard } from '../personal-schedule'
@@ -29,13 +31,23 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
   const router = useRouter()
   const groupName = useSession((state) => groupNameIn(state.session?.user, event.groupId))
   const schedule = useSchedule(event.id)
+  const refresh = usePullRefresh(event.id)
   const tone = autoTone(event.id)
   const cards = schedule.data && summaryCards(schedule.data, event.period, viewerId)
   const { period } = event
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
-      <ScrollView contentContainerStyle={{ paddingBottom: EVENT_TAB_BAR_SPACE }}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: EVENT_TAB_BAR_SPACE }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refresh.refreshing}
+            onRefresh={refresh.onRefresh}
+            tintColor={colors.action}
+          />
+        }
+      >
         <EventCover
           tone={tone}
           height={156}
@@ -89,8 +101,12 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
             </View>
           </View>
 
-          {schedule.error ? (
-            <ErrorState message={schedule.error.message} onRetry={() => schedule.refetch()} />
+          <QueryNotice query={schedule} />
+          {schedule.error && !schedule.data ? (
+            <ErrorState
+              message={loadErrorMessage(schedule.error)}
+              onRetry={() => schedule.refetch()}
+            />
           ) : !cards ? (
             <ListSkeleton />
           ) : cards.length === 0 ? (

@@ -16,7 +16,7 @@ import { autoTone } from '@/shared/domain/auto-tone'
 import { firstName as firstNameOf, initials } from '@/shared/domain/initials'
 import { groupPermissions } from '@/shared/domain/permissions'
 import { formatPhone } from '@/shared/domain/phone'
-import { errorMessage } from '@/shared/lib/api-error'
+import { errorMessage, loadErrorMessage } from '@/shared/lib/api-error'
 import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
@@ -68,7 +68,7 @@ export function PersonScreen({ groupId, userId }: Props) {
         </View>
       ) : members.error && !members.data ? (
         <View style={styles.padded}>
-          <ErrorState message={members.error.message} onRetry={() => members.refetch()} />
+          <ErrorState message={loadErrorMessage(members.error)} onRetry={() => members.refetch()} />
         </View>
       ) : person ? (
         <Details groupId={groupId} person={person} />
