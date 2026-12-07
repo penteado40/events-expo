@@ -22,6 +22,8 @@ export const audienceAvailable = () => itemsRepository.audienceAvailable()
 
 /** Whether the editor offers "no Resumo" (PROJ-200). */
 export const highlightAvailable = () => itemsRepository.highlightAvailable()
+/** Whether the editor offers "No Resumo" for the item itself (ADR-0021). */
+export const itemHighlightAvailable = () => itemsRepository.itemHighlightAvailable()
 
 /** Whether the editor offers Personal notes: not over the events-api yet (PROJ-204, PROJ-205). */
 export const personalNotesAvailable = () => itemsRepository.personalNotesAvailable()
