@@ -241,4 +241,9 @@ export interface ScheduleRepository {
    * now; someone outside the Group `NOT_FOUND`.
    */
   get(eventId: number): Promise<Schedule>
+  /**
+   * `POST /events/:id/last-seen` (PROJ-202): marks the Last seen up to the `seenUpTo` of a read,
+   * never back; what changed before it stops being marked in the next read.
+   */
+  markSeen(eventId: number, seenUpTo: string): Promise<void>
 }

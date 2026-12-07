@@ -15,6 +15,7 @@ import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
 import { illustrationOf } from '../illustration'
 import { summaryCards, type SummaryCard } from '../personal-schedule'
+import { changeCount, changesLabel, eventSince } from '../since-last-visit'
 import { EventCover } from './event-cover'
 import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
 
@@ -23,7 +24,9 @@ import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
  * name and the Event's illustration; the card with "VOCÊ VAI", the name, where in its timezone
  * ("horário de Manaus") and the period; then the Summary, a card per item with a Field in
  * Highlight showing only those, the Fields of people as the viewer's own ("Seu quarto: 101"). A
- * card opens its item. The Event's bar below.
+ * card opens its item. The Event's bar below. Since the last visit (stories 18, 25, 32, 33): how
+ * many changes ("3 MUDANÇAS"), where and when seen last struck beside what is now, and on each
+ * card the old time struck or "NOVO".
  */
 export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId: number }) {
   const theme = useTheme()
@@ -34,6 +37,8 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
   const refresh = usePullRefresh(event.id)
   const tone = autoTone(event.id)
   const cards = schedule.data && summaryCards(schedule.data, event.period, viewerId)
+  const changes = schedule.data ? changeCount(schedule.data) : 0
+  const was = schedule.data ? eventSince(event, schedule.data) : {}
   const { period } = event
 
   return (
@@ -70,11 +75,14 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
               },
             ]}
           >
-            {event.cancelled ? (
-              <Badge label="CANCELADO" tone="red" />
-            ) : (
-              <Badge label="VOCÊ VAI" tone="green" />
-            )}
+            <View style={styles.badges}>
+              {event.cancelled ? (
+                <Badge label="CANCELADO" tone="red" />
+              ) : (
+                <Badge label="VOCÊ VAI" tone="green" />
+              )}
+              {changes > 0 && <Badge label={changesLabel(changes)} tone="coral" />}
+            </View>
             <Text
               accessibilityRole="header"
               style={[styles.name, { color: colors.text }, event.cancelled && styles.struck]}
@@ -86,12 +94,14 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
                 tone={tone}
                 icon="place"
                 title={event.place}
+                was={was.place}
                 detail={`horário de ${timezoneCity(period.timezone)}`}
               />
               <Fact
                 tone={tone}
                 icon="calendar"
                 title={periodLabel(period)}
+                was={was.period}
                 detail={
                   period.startDate === period.endDate
                     ? weekday(period.startDate)
@@ -134,11 +144,14 @@ function Fact({
   tone,
   icon,
   title,
+  was,
   detail,
 }: {
   tone: ReturnType<typeof autoTone>
   icon: 'place' | 'calendar'
   title: string
+  /** What the person saw last, struck beside the title (story 25). */
+  was?: string
   detail: string
 }) {
   const theme = useTheme()
@@ -149,7 +162,22 @@ function Fact({
         <Icon name={icon} color={badge.text} size={18} />
       </View>
       <View style={styles.factText}>
-        <Text style={[styles.factTitle, { color: theme.colors.text }]}>{title}</Text>
+        {was !== undefined && (
+          <Text
+            accessibilityLabel={`antes ${was}`}
+            style={[textStyles.caption, styles.struck, { color: theme.colors.textMuted }]}
+          >
+            {was}
+          </Text>
+        )}
+        <Text
+          style={[
+            styles.factTitle,
+            { color: was !== undefined ? theme.badge('coral').text : theme.colors.text },
+          ]}
+        >
+          {title}
+        </Text>
         <Text style={[textStyles.caption, { color: theme.colors.textMuted }]}>{detail}</Text>
       </View>
     </View>
@@ -173,9 +201,12 @@ export function SummaryCardRow({
   onPress?: () => void
   muted?: boolean
 }) {
-  const { colors } = useTheme()
+  const theme = useTheme()
+  const { colors } = theme
   const { line, date } = card
   const cancelled = line.state === 'CANCELLED'
+  const changed = line.since?.kind === 'changed' ? line.since : null
+  const isNew = line.since?.kind === 'new'
   const day = date ? String(Number(dayAndMonth(date).day)) : null
   return (
     <Pressable
@@ -184,8 +215,10 @@ export function SummaryCardRow({
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={[
         day ? `dia ${day}` : 'Informações gerais',
+        changed?.time !== undefined && `antes ${changed.time}`,
         line.time,
         line.name,
+        isNew && 'novo',
         line.detail,
         ...card.highlights,
         cancelled ? 'cancelado' : null,
@@ -201,7 +234,19 @@ export function SummaryCardRow({
         {day ? (
           <>
             <Text style={[styles.day, { color: palette[tone][700] }]}>{day}</Text>
-            <Text style={[styles.time, { color: colors.textMuted }]}>
+            {changed?.time !== undefined && (
+              <Text style={[styles.time, styles.struck, { color: colors.textMuted }]}>
+                {changed.time}
+              </Text>
+            )}
+            <Text
+              style={[
+                styles.time,
+                {
+                  color: changed?.time !== undefined ? theme.badge('coral').text : colors.textMuted,
+                },
+              ]}
+            >
               {line.time ?? 'a definir'}
             </Text>
           </>
@@ -218,6 +263,7 @@ export function SummaryCardRow({
             {line.name}
           </Text>
           {cancelled && <Badge label="CANCELADO" tone="red" />}
+          {isNew && <Badge label="NOVO" tone="coral" />}
         </View>
         {line.detail && (
           <Text style={[styles.detail, { color: colors.textMuted }]}>{line.detail}</Text>
@@ -237,6 +283,7 @@ const styles = StyleSheet.create({
   groupName: { flexShrink: 1, fontFamily: fonts.sans400, fontSize: 13 },
   body: { marginTop: -72, paddingHorizontal: 16, gap: 10 },
   card: { borderRadius: 24, padding: 16, gap: 12, marginBottom: 6 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   name: { fontFamily: fonts.sans700, fontSize: 28, lineHeight: 30 },
   struck: { textDecorationLine: 'line-through' },
   facts: { borderTopWidth: 1, paddingTop: 12, flexDirection: 'row', gap: 8 },

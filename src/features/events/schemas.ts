@@ -191,6 +191,38 @@ export const authorSchema = z.object({ id: z.number().int(), name: z.string() })
 
 export type Author = z.infer<typeof authorSchema>
 
+/** Someone of a Field of people as the reader saw them: a User, or a loose name. */
+export const personSeenSchema = z.object({ userId: z.number().int().nullable(), name: z.string() })
+
+export type PersonSeen = z.infer<typeof personSeenSchema>
+
+/**
+ * A Field as the reader saw it at their Last seen, where it differs now (events-api PROJ-202,
+ * PROJ-207; the shape is the app's, the API does not send it yet): a text or address Field's
+ * value, `null` when the Field was not there; a Field of people's people, none when it was not.
+ */
+export const fieldSeenSchema = z.object({
+  id: z.number().int(),
+  value: z.string().nullable().optional(),
+  people: z.array(personSeenSchema).optional(),
+})
+
+export type FieldSeen = z.infer<typeof fieldSeenSchema>
+
+/**
+ * What the reader saw of an item at their Last seen, only where it differs now (the net
+ * difference, PROJ-202): its name, when (`null`, in the General info), its place's name and its
+ * Fields. Left out where nothing changed.
+ */
+export const itemSeenSchema = z.object({
+  name: z.string().optional(),
+  when: itemWhenSchema.nullable().optional(),
+  place: z.string().nullable().optional(),
+  fields: z.array(fieldSeenSchema).optional(),
+})
+
+export type ItemSeen = z.infer<typeof itemSeenSchema>
+
 /**
  * An Event item as the schedule shows it and a write returns it (PROJ-187). `when` is `null` for an
  * item of the General info (no date). The API also sends `eventId` and `createdAt` on a write; the
@@ -225,17 +257,38 @@ export const eventItemSchema = z.object({
    * API does not send it.
    */
   updatedBy: authorSchema.nullable().default(null),
+  /**
+   * Since the reader's Last seen (PROJ-207, PROJ-209), the item started reaching them, or was a
+   * Draft then: "NOVO", never struck. Only in the schedule; absent where the API does not say.
+   */
+  isNew: z.boolean().optional(),
+  /** What the reader saw last, where it changed since their Last seen (PROJ-202). */
+  seen: itemSeenSchema.optional(),
 })
 
 export type EventItem = z.infer<typeof eventItemSchema>
 
+/** Where and when of the Event as the reader saw them at their Last seen, where they differ now. */
+export const eventSeenSchema = z.object({
+  place: z.string().optional(),
+  period: periodSchema.optional(),
+})
+
+export type EventSeen = z.infer<typeof eventSeenSchema>
+
 /**
  * `GET /events/:id/schedule` (PROJ-187): the General info (items with no date, in the production's
  * order) and the Timeline (only the days with items, in date order, those outside the period too).
+ * With the Last seen (PROJ-202, PROJ-207; shape assumed, the events-api does not send it yet): the
+ * read's `seenUpTo`, which opening the Event marks; the items that stopped reaching the reader
+ * since, as they saw them (`removed`, the ghosts); and where and when of the Event as they saw them.
  */
 export const scheduleSchema = z.object({
   generalInfo: z.array(eventItemSchema),
   timeline: z.array(z.object({ date: localDateSchema, items: z.array(eventItemSchema) })),
+  seenUpTo: z.string().optional(),
+  removed: z.array(eventItemSchema).optional(),
+  eventSeen: eventSeenSchema.optional(),
 })
 
 export type Schedule = z.infer<typeof scheduleSchema>

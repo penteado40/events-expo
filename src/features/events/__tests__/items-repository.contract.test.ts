@@ -172,8 +172,8 @@ describe.each(implementations)(
     it('gives nothing of an Event in Draft, nor of one the Viewer does not go to', async () => {
       const empty = { generalInfo: [], timeline: [] }
 
-      await expect(createRepository(LU).schedule.get(MINAS)).resolves.toEqual(empty)
-      await expect(createRepository(LU).schedule.get(4)).resolves.toEqual(empty)
+      await expect(createRepository(LU).schedule.get(MINAS)).resolves.toMatchObject(empty)
+      await expect(createRepository(LU).schedule.get(4)).resolves.toMatchObject(empty)
     })
 
     it('shows a Viewer their own Personal note and the notes of a Field that shows them to all', async () => {
@@ -1003,3 +1003,158 @@ describe.each(implementations)('Audience contract (%s)', (_, createRepository) =
     expect(await audienceOf(schedule, PASSAGEM)).toEqual({ kind: 'SELECTED', userIds: [MATIAS] })
   })
 })
+
+describe.each(implementations)(
+  'ScheduleRepository Last seen contract (%s)',
+  (_, createRepository) => {
+    const PASSAGEM = 6
+    const TRANSLADO = 8
+    const CARRO_1 = 3
+    const ALMOCO = 7
+    const LU_ID = 5
+    const items = (schedule: {
+      generalInfo: { id: number }[]
+      timeline: { items: { id: number }[] }[]
+    }) => [...schedule.generalInfo, ...schedule.timeline.flatMap((d) => d.items)]
+    const itemOf = <T extends { id: number }>(
+      schedule: { generalInfo: T[]; timeline: { items: T[] }[] },
+      id: number,
+    ) =>
+      [...schedule.generalInfo, ...schedule.timeline.flatMap((d) => d.items)].find(
+        (i) => i.id === id,
+      )
+
+    /** One backend, Bruno (Owner) and Lu (Participant) taking turns. */
+    let signedIn = LU
+    let repos: ReturnType<typeof createRepository>
+    beforeEach(() => {
+      repos = createRepository(() => signedIn)
+    })
+    const asLu = () => {
+      signedIn = LU
+      return repos
+    }
+    const asBruno = () => {
+      signedIn = BRUNO
+      return repos
+    }
+
+    /** Lu opens Saída Manaus: reads the schedule and marks the Last seen with its `seenUpTo`. */
+    async function luOpens() {
+      const { schedule } = asLu()
+      const read = await schedule.get(MANAUS)
+      await schedule.markSeen(MANAUS, read.seenUpTo!)
+      return read
+    }
+
+    it('gives a seenUpTo with each read, and no marks before the first Last seen', async () => {
+      const read = await asLu().schedule.get(MANAUS)
+
+      expect(read.seenUpTo).toEqual(expect.any(String))
+      expect(items(read).filter((i) => 'seen' in i || 'isNew' in i)).toEqual([])
+      expect(read.removed ?? []).toEqual([])
+    })
+
+    it('marks the old time beside the new one on the next read, and nothing after marking again', async () => {
+      await luOpens()
+      await asBruno().items.update(MANAUS, PASSAGEM, { time: '17:00' })
+
+      const next = await asLu().schedule.get(MANAUS)
+      await asLu().schedule.markSeen(MANAUS, next.seenUpTo!)
+      const after = await asLu().schedule.get(MANAUS)
+
+      expect(itemOf(next, PASSAGEM)).toMatchObject({
+        when: { time: '17:00' },
+        seen: { when: { date: '2026-11-21', time: '16:00', timezone: MANAUS_TZ } },
+      })
+      expect(itemOf(after, PASSAGEM)?.seen).toBeUndefined()
+    })
+
+    it('marks nothing for a change undone: only the net difference', async () => {
+      await luOpens()
+      const { items: writes } = asBruno()
+      await writes.update(MANAUS, PASSAGEM, { time: '17:00' })
+      await writes.update(MANAUS, PASSAGEM, { time: '16:00' })
+
+      const next = await asLu().schedule.get(MANAUS)
+
+      expect(itemOf(next, PASSAGEM)?.seen).toBeUndefined()
+    })
+
+    it('gives the people of a Field of people as they were seen: Lu out of Carro 1, Jacque in', async () => {
+      await luOpens()
+      await asBruno().items.updateField(MANAUS, TRANSLADO, CARRO_1, {
+        people: [{ userId: 3 }, { userId: 4 }, { name: 'Seu Raimundo' }],
+      })
+
+      const next = await asLu().schedule.get(MANAUS)
+
+      expect(itemOf(next, TRANSLADO)?.seen).toEqual({
+        fields: [
+          {
+            id: CARRO_1,
+            people: [
+              { userId: 3, name: 'Matias Costa' },
+              { userId: LU_ID, name: 'Lu Andrade' },
+              { userId: null, name: 'Seu Raimundo' },
+            ],
+          },
+        ],
+      })
+    })
+
+    it('gives an item made in Draft, edited and published since only as new, never struck', async () => {
+      await luOpens()
+      const { items: writes } = asBruno()
+      const draft = await writes.create(MANAUS, {
+        name: 'Ensaio',
+        date: '2026-11-21',
+        time: '11:00',
+      })
+      await writes.update(MANAUS, draft.id, { time: '12:00' })
+      const hidden = await asLu().schedule.get(MANAUS)
+      await asBruno().items.publish(MANAUS, draft.id)
+
+      const next = await asLu().schedule.get(MANAUS)
+
+      expect(itemOf(hidden, draft.id)).toBeUndefined()
+      expect(itemOf(next, draft.id)).toMatchObject({ isNew: true, when: { time: '12:00' } })
+      expect(itemOf(next, draft.id)?.seen).toBeUndefined()
+    })
+
+    it('gives an item gone since as a ghost, as it was seen, until the next Last seen', async () => {
+      await luOpens()
+      await asBruno().items.remove(MANAUS, ALMOCO)
+
+      const next = await asLu().schedule.get(MANAUS)
+      await asLu().schedule.markSeen(MANAUS, next.seenUpTo!)
+      const after = await asLu().schedule.get(MANAUS)
+
+      expect(next.removed).toEqual([
+        expect.objectContaining({
+          id: ALMOCO,
+          name: 'Almoço',
+          when: expect.objectContaining({ time: null }),
+        }),
+      ])
+      expect(after.removed ?? []).toEqual([])
+    })
+
+    it('never moves the Last seen back', async () => {
+      const old = await asLu().schedule.get(MANAUS)
+      await asBruno().items.update(MANAUS, PASSAGEM, { name: 'Passagem' })
+      await luOpens()
+      await asLu().schedule.markSeen(MANAUS, old.seenUpTo!)
+
+      const next = await asLu().schedule.get(MANAUS)
+
+      expect(itemOf(next, PASSAGEM)?.seen).toBeUndefined()
+    })
+
+    it('refuses marking an Event the person cannot read', async () => {
+      await expect(asLu().schedule.markSeen(MINAS + 100, 'x')).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      })
+    })
+  },
+)

@@ -148,6 +148,8 @@ export function createHttpEventItemsRepository(http: HttpClient): EventItemsRepo
 export function createHttpScheduleRepository(http: HttpClient): ScheduleRepository {
   return {
     get: (eventId) => http.get(`/events/${eventId}/schedule`, { schema: scheduleSchema }),
+    markSeen: (eventId, seenUpTo) =>
+      http.send('POST', `/events/${eventId}/last-seen`, { body: { seenUpTo } }),
   }
 }
 

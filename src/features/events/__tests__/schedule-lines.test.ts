@@ -196,3 +196,55 @@ describe('assembleSchedule', () => {
     expect(assembleSchedule(manausSchedule, saidaManaus).isEmpty).toBe(false)
   })
 })
+
+describe('assembleSchedule since the last visit', () => {
+  const changed = {
+    ...item('Passagem de som', ['2026-11-21', '16:00'], teatro),
+    seen: { when: { date: '2026-11-21', time: '15:00', timezone: MANAUS_TZ } },
+  }
+  const novo = { ...item('Translado de volta', ['2026-11-22', '00:40']), isNew: true }
+  const desmontagem = item('Desmontagem', ['2026-11-21', '21:30'], teatro)
+  const schedule: Schedule = {
+    generalInfo: [],
+    timeline: [
+      { date: '2026-11-21', items: [show, changed] },
+      { date: '2026-11-22', items: [novo] },
+    ],
+    removed: [desmontagem],
+  }
+
+  it('marks each line: struck time, new, or nothing', () => {
+    const { days } = assembleSchedule(schedule, saidaManaus)
+
+    expect(days.flatMap((d) => d.items.map((l) => [l.name, l.since]))).toEqual([
+      ['Passagem de som', { kind: 'changed', time: '15:00' }],
+      ['Show', null],
+      ['Translado de volta', { kind: 'new' }],
+    ])
+  })
+
+  it('leaves the ghosts out unless asked, then puts each on its own day by its time', () => {
+    const asked = assembleSchedule(schedule, saidaManaus, { ghosts: true })
+
+    expect(names(assembleSchedule(schedule, saidaManaus).days[0].items)).toEqual([
+      'Passagem de som',
+      'Show',
+    ])
+    expect(asked.days[0].items.map((l) => [l.name, l.since])).toEqual([
+      ['Passagem de som', { kind: 'changed', time: '15:00' }],
+      ['Show', null],
+      ['Desmontagem', { kind: 'gone' }],
+    ])
+  })
+
+  it('gives a ghost a day of its own, and is not empty with only a ghost', () => {
+    const onlyGhost = { generalInfo: [], timeline: [], removed: [tecnica] }
+
+    const lines = assembleSchedule(onlyGhost, saidaManaus, { ghosts: true })
+
+    expect(lines.days.map((d) => [d.date, names(d.items)])).toEqual([
+      ['2026-11-19', ['Técnica viaja antes']],
+    ])
+    expect(lines.isEmpty).toBe(false)
+  })
+})

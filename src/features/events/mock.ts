@@ -91,6 +91,8 @@ export function createMockScheduleRepository({
   return {
     get: async (eventId) =>
       scheduleSchema.parse(await backend.schedule(await identityOf(getEmail), eventId)),
+    markSeen: async (eventId, seenUpTo) =>
+      backend.markSeen(await identityOf(getEmail), eventId, { seenUpTo }),
   }
 }
 

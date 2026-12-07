@@ -14,6 +14,7 @@ import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import type { Event } from '../api'
 import { useEvent } from '../hooks/use-event'
+import { useMarkSeen } from '../hooks/use-mark-seen'
 import { participantsAvailable, useGroupMembers, useParticipants } from '../hooks/use-participants'
 import { usePublishEvent } from '../hooks/use-publish-event'
 import { usePullRefresh } from '../hooks/use-pull-refresh'
@@ -31,7 +32,8 @@ import { EventSummaryScreen } from './event-summary'
  * Timeline), which opens the Timeline; a Viewer only where and when. Every Group member sees how
  * many go, opening the Participants (PROJ-222). An Event in Draft has "Publicar" at the foot for
  * its Owners (story 55). A Participant of a published Event sees its Summary instead
- * (`EventSummaryScreen`, PROJ-224).
+ * (`EventSummaryScreen`, PROJ-224). Opening it marks the Last seen of whoever goes (story 36); the
+ * production, who sees the Drafts and makes the changes, has none marked.
  */
 export function EventScreen({ eventId }: { eventId: number }) {
   const { colors } = useTheme()
@@ -42,6 +44,7 @@ export function EventScreen({ eventId }: { eventId: number }) {
   const role = event.data && user ? roleIn(user, event.data.groupId) : null
   const can = event.data && role ? eventPermissions(role, event.data) : null
   const tone = autoTone(eventId)
+  useMarkSeen(eventId, { enabled: !!can?.seesSchedule && !can.seesDrafts })
 
   if (event.data && user && can && can.seesSchedule && !can.seesDrafts) {
     return <EventSummaryScreen event={event.data} viewerId={user.id} />
