@@ -119,6 +119,7 @@ describe('the item editor where the events-api has no Highlight nor Personal not
 
   it('offers neither "no Resumo" nor notes, only the people of a Field of people', async () => {
     jest.spyOn(itemWrites, 'highlightAvailable').mockReturnValue(false)
+    jest.spyOn(itemWrites, 'itemHighlightAvailable').mockReturnValue(false)
     jest.spyOn(itemWrites, 'personalNotesAvailable').mockReturnValue(false)
 
     await renderAsOwner(<EditItemScreen eventId={MANAUS} itemId={TRANSLADO} />)

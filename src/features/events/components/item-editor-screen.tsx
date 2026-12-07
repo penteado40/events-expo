@@ -26,6 +26,7 @@ import { useEvent } from '../hooks/use-event'
 import {
   audienceAvailable,
   highlightAvailable,
+  itemHighlightAvailable,
   peopleFieldsAvailable,
   personalNotesAvailable,
   useCreateItem,
@@ -383,21 +384,18 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
         </View>
 
         <View style={styles.body}>
-          {highlightAvailable() && (
+          {itemHighlightAvailable() && (
             <View style={styles.summaryRow}>
-              <View style={styles.summaryText}>
-                <Text style={[styles.section, { color: colors.text }]}>No Resumo</Text>
-                {highlightedFields.length > 0 && (
-                  <Text style={[textStyles.caption, { color: colors.textMuted }]}>
-                    {`Já aparece no Resumo por causa de ${joinNames(highlightedFields)}`}
-                  </Text>
-                )}
-              </View>
               <SummarySwitch
                 label="Item no Resumo"
                 value={draft.highlight}
                 onToggle={() => setDraft(toggleItemHighlight)}
               />
+              {highlightedFields.length > 0 && (
+                <Text style={[textStyles.caption, styles.summaryText, { color: colors.textMuted }]}>
+                  {`Já aparece no Resumo por causa de ${joinNames(highlightedFields)}`}
+                </Text>
+              )}
             </View>
           )}
           {canChooseAudience && participantChoices && (

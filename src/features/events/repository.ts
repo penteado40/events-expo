@@ -165,6 +165,12 @@ export interface EventItemsRepository {
    */
   highlightAvailable(): boolean
   /**
+   * Whether the item itself can be put in the Summary (ADR-0021). False over HTTP until the
+   * events-api takes `highlight` in the item's POST and PATCH (it refuses it with "Dados
+   * inválidos."): the editor then shows no switch for the item.
+   */
+  itemHighlightAvailable(): boolean
+  /**
    * Whether a Field of people takes Personal notes and who sees them (PROJ-204, PROJ-205). False
    * over HTTP until the events-api has them: the editor then shows only the people.
    */
