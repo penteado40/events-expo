@@ -6,6 +6,7 @@ import {
   createHttpParticipantsRepository,
   createHttpScheduleRepository,
 } from '../api'
+import type { EventItemInput } from '../api'
 import {
   createMockEventItemsRepository,
   createMockParticipantsRepository,
@@ -57,6 +58,7 @@ describe.each(implementations)('ScheduleRepository contract (%s)', (_, createRep
         when: null,
         place: null,
         state: 'PUBLISHED',
+        highlight: false,
         fields: [],
         audience: ALL,
         ...SEEDED,
@@ -67,6 +69,7 @@ describe.each(implementations)('ScheduleRepository contract (%s)', (_, createRep
         when: null,
         place: null,
         state: 'PUBLISHED',
+        highlight: false,
         fields: [
           {
             id: 7,
@@ -116,8 +119,9 @@ describe.each(implementations)('ScheduleRepository contract (%s)', (_, createRep
       id: 2,
       name: 'Saída da sede',
       when: { date: '2026-11-20', time: '05:30', timezone: 'America/Sao_Paulo' },
-      place: { name: 'Vitória', address: null, timezone: 'America/Sao_Paulo' },
+      place: { name: 'Vitória', timezone: 'America/Sao_Paulo' },
       state: 'PUBLISHED',
+      highlight: true,
       fields: [],
       audience: ALL,
       ...SEEDED,
@@ -200,19 +204,63 @@ describe.each(implementations)('EventItemsRepository contract (%s)', (_, createR
       name: '  Ensaio no hotel ',
       date: '2026-11-21',
       time: '11:00',
-      place: { name: 'Hotel Taj Mahal', address: null, timezone: null },
+      place: { name: 'Hotel Taj Mahal', timezone: null },
     })
 
     expect(created).toEqual({
       id: expect.any(Number),
       name: 'Ensaio no hotel',
       when: { date: '2026-11-21', time: '11:00', timezone: MANAUS_TZ },
-      place: { name: 'Hotel Taj Mahal', address: null, timezone: null },
+      place: { name: 'Hotel Taj Mahal', timezone: null },
       state: 'DRAFT',
+      highlight: false,
       fields: [],
       audience: ALL,
       updatedAt: expect.any(String),
       updatedBy: { id: 2, name: 'Bruno Reis' },
+    })
+  })
+
+  it("writes the item's own Highlight, off unless asked, and edits it without touching the rest (ADR-0021)", async () => {
+    const { items } = createRepository(BRUNO)
+
+    const plain = await items.create(MINAS, { name: 'Saída do hotel' })
+    const marked = await items.create(MINAS, { name: 'Saída do hotel', highlight: true })
+    const toggled = await items.update(MINAS, plain.id, { highlight: true })
+
+    expect(plain.highlight).toBe(false)
+    expect(marked.highlight).toBe(true)
+    expect(toggled).toMatchObject({ name: 'Saída do hotel', highlight: true })
+    await expect(items.update(MINAS, plain.id, { name: 'Saída' })).resolves.toMatchObject({
+      highlight: true,
+    })
+  })
+
+  it('adds a Field of address, which takes the Highlight like any Field, and refuses one over 500 characters', async () => {
+    const { items } = createRepository(BRUNO)
+    const { id } = await items.create(MINAS, { name: 'Hotel' })
+
+    const address = await items.addField(MINAS, id, {
+      type: 'ADDRESS',
+      name: 'Endereço',
+      value: ' Av. Getúlio Vargas, 741 ',
+      highlight: true,
+    })
+    const edited = await items.updateField(MINAS, id, address.id, { value: 'Rua B, 2' })
+
+    expect(address).toEqual({
+      id: address.id,
+      type: 'ADDRESS',
+      name: 'Endereço',
+      value: 'Av. Getúlio Vargas, 741',
+      highlight: true,
+    })
+    expect(edited).toMatchObject({ type: 'ADDRESS', value: 'Rua B, 2', highlight: true })
+    await expect(
+      items.addField(MINAS, id, { type: 'ADDRESS', name: 'Endereço', value: 'x'.repeat(501) }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: [expect.objectContaining({ path: 'value' })],
     })
   })
 
@@ -221,6 +269,7 @@ describe.each(implementations)('EventItemsRepository contract (%s)', (_, createR
 
     await expect(items.create(MINAS, { name: 'Passagem de som' })).resolves.toMatchObject({
       state: 'PUBLISHED',
+      highlight: false,
     })
   })
 
@@ -271,20 +320,22 @@ describe.each(implementations)('EventItemsRepository contract (%s)', (_, createR
       'place.name',
     ],
     [
-      'an address over 500 characters',
-      { name: 'Ensaio', place: { address: 'x'.repeat(501) } },
+      // The address is a Field of the item now (ADR-0021), not a part of the place.
+      'an address in the place',
+      { name: 'Ensaio', place: { name: 'Teatro', address: 'Rua A' } },
       'place.address',
     ],
+    ['a Highlight that is not a boolean', { name: 'Ensaio', highlight: 'sim' }, 'highlight'],
     ['a time that does not exist', { name: 'Ensaio', date: '2026-11-21', time: '24:00' }, 'time'],
     [
       'an unknown timezone',
-      { name: 'Ensaio', place: { name: null, address: null, timezone: 'Mars/Olympus' } },
+      { name: 'Ensaio', place: { name: null, timezone: 'Mars/Olympus' } },
       'place.timezone',
     ],
   ])('refuses %s with VALIDATION_ERROR naming the field', async (_, input, path) => {
     const { items } = createRepository(BRUNO)
 
-    await expect(items.create(MANAUS, input)).rejects.toMatchObject({
+    await expect(items.create(MANAUS, input as EventItemInput)).rejects.toMatchObject({
       code: 'VALIDATION_ERROR',
       details: [expect.objectContaining({ path })],
     })
@@ -302,7 +353,7 @@ describe.each(implementations)('EventItemsRepository contract (%s)', (_, createR
   })
 
   it('refuses an empty place with VALIDATION_ERROR, after who may write', async () => {
-    const empty = { name: 'Ensaio', place: { name: ' ', address: null } }
+    const empty = { name: 'Ensaio', place: { name: ' ' } }
 
     await expect(createRepository(BRUNO).items.create(MANAUS, empty)).rejects.toMatchObject({
       code: 'VALIDATION_ERROR',
@@ -317,15 +368,16 @@ describe.each(implementations)('EventItemsRepository contract (%s)', (_, createR
 
     const edited = await items.update(MANAUS, 6, {
       time: null,
-      place: { name: 'Teatro Amazonas', address: null, timezone: 'America/Sao_Paulo' },
+      place: { name: 'Teatro Amazonas', timezone: 'America/Sao_Paulo' },
     })
 
     expect(edited).toEqual({
       id: 6,
       name: 'Passagem de som',
       when: { date: '2026-11-21', time: null, timezone: 'America/Sao_Paulo' },
-      place: { name: 'Teatro Amazonas', address: null, timezone: 'America/Sao_Paulo' },
+      place: { name: 'Teatro Amazonas', timezone: 'America/Sao_Paulo' },
       state: 'PUBLISHED',
+      highlight: false,
       fields: expect.any(Array),
       audience: ALL,
       updatedAt: expect.any(String),

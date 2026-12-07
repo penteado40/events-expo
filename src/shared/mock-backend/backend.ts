@@ -184,13 +184,14 @@ export type EventItemBody = {
   date?: string | null
   time?: string | null
   place?: Partial<ItemPlaceRow> | null
+  /** The item's own Highlight (events-api ADR-0021). */
+  highlight?: boolean
   /** Who sees it (PROJ-197, planned in the events-api): `ALL`, or `SELECTED` with `userIds`. */
   audience?: { kind?: string; userIds?: unknown }
 }
 
 const ITEM_NAME_MAX = 200
 const PLACE_NAME_MAX = 200
-const PLACE_ADDRESS_MAX = 500
 
 /**
  * Checks an Event item's body as the API's DTO and domain would (PROJ-187): the shape first
@@ -198,7 +199,7 @@ const PLACE_ADDRESS_MAX = 500
  * with a date are the domain's, checked by the caller after who may write.
  */
 function checkItemBody(body: EventItemBody, { partial }: { partial: boolean }) {
-  const { name, date, time, place, audience, ...rest } = body
+  const { name, date, time, place, highlight, audience, ...rest } = body
   const details: Detail[] = Object.keys(rest).map((key) => ({
     path: key,
     message: 'Campo desconhecido.',
@@ -209,8 +210,17 @@ function checkItemBody(body: EventItemBody, { partial }: { partial: boolean }) {
   }
   if (date != null && !isLocalDate(date)) details.push({ path: 'date', message: 'Data inválida.' })
   if (time != null && !isLocalTime(time)) details.push({ path: 'time', message: 'Hora inválida.' })
+  if (highlight !== undefined && typeof highlight !== 'boolean') {
+    details.push({ path: 'highlight', message: 'Use true ou false.' })
+  }
   let checkedPlace: ItemPlaceRow | null | undefined = place === undefined ? undefined : null
   if (place != null) {
+    // The address is a Field of the item now (ADR-0021): the place has only name and zone.
+    for (const key of Object.keys(place)) {
+      if (key !== 'name' && key !== 'timezone') {
+        details.push({ path: `place.${key}`, message: 'Campo desconhecido.' })
+      }
+    }
     // Like the API's DTO, a part is measured as sent, before it is trimmed.
     const text = (value: string | null | undefined, path: string, max: number) => {
       if ((value?.length ?? 0) > max) details.push({ path, message: `Use até ${max} caracteres.` })
@@ -222,7 +232,6 @@ function checkItemBody(body: EventItemBody, { partial }: { partial: boolean }) {
     }
     checkedPlace = {
       name: text(place.name, 'place.name', PLACE_NAME_MAX),
-      address: text(place.address, 'place.address', PLACE_ADDRESS_MAX),
       timezone: placeTimezone,
     }
   }
@@ -231,7 +240,14 @@ function checkItemBody(body: EventItemBody, { partial }: { partial: boolean }) {
     details.push({ path: '', message: 'Envie ao menos um campo.' })
   }
   if (details.length > 0) throw validationError(details)
-  return { name: name?.trim(), date, time, place: checkedPlace, audience: checkedAudience }
+  return {
+    name: name?.trim(),
+    date,
+    time,
+    place: checkedPlace,
+    highlight,
+    audience: checkedAudience,
+  }
 }
 
 /**
@@ -284,11 +300,16 @@ export type FieldOrderBody = { fieldIds?: number[] }
 
 const FIELD_NAME_MAX = 100
 const FIELD_VALUE_MAX = 2000
+const ADDRESS_VALUE_MAX = 500
 const LOOSE_NAME_MAX = 100
 const PERSONAL_NOTE_MAX = 500
 
 /** What each type of Field takes besides its name and Highlight. */
-const FIELD_KEYS = { TEXT: ['value'], PEOPLE: ['personalNotesVisibility', 'people'] } as const
+const FIELD_KEYS = {
+  TEXT: ['value'],
+  ADDRESS: ['value'],
+  PEOPLE: ['personalNotesVisibility', 'people'],
+} as const
 
 /**
  * Checks a Field's body as the API's DTO would: `TEXT` or `PEOPLE` (an edit never changes the
@@ -302,9 +323,13 @@ function checkFieldBody(
 ) {
   const { type: sent, name, highlight, ...rest } = body
   const details: Detail[] = []
-  const type = partial ? was : sent === 'TEXT' || sent === 'PEOPLE' ? sent : undefined
+  const type = partial
+    ? was
+    : sent === 'TEXT' || sent === 'ADDRESS' || sent === 'PEOPLE'
+      ? sent
+      : undefined
   if (partial ? sent !== undefined : type === undefined) {
-    details.push({ path: 'type', message: 'Use TEXT ou PEOPLE.' })
+    details.push({ path: 'type', message: 'Use TEXT, ADDRESS ou PEOPLE.' })
   }
   // With no type known, what else the body has cannot be told apart.
   const known: readonly string[] = type ? FIELD_KEYS[type] : Object.keys(rest)
@@ -319,10 +344,11 @@ function checkFieldBody(
     details.push({ path: 'highlight', message: 'Use true ou false.' })
   }
   const { value, personalNotesVisibility, people } = rest
-  if (type === 'TEXT') {
+  if (type === 'TEXT' || type === 'ADDRESS') {
+    const max = type === 'TEXT' ? FIELD_VALUE_MAX : ADDRESS_VALUE_MAX
     if (value === undefined && !partial) details.push({ path: 'value', message: 'Obrigatório.' })
-    if (value !== undefined && value.trim().length > FIELD_VALUE_MAX) {
-      details.push({ path: 'value', message: `Use até ${FIELD_VALUE_MAX} caracteres.` })
+    if (value !== undefined && value.trim().length > max) {
+      details.push({ path: 'value', message: `Use até ${max} caracteres.` })
     }
   }
   let checkedPeople: FieldPersonRow[] | undefined
@@ -401,7 +427,7 @@ function checkPeople(people: unknown, details: Detail[]): FieldPersonRow[] {
 
 /** A place with no part is the domain's refusal (after who may write), with no details. */
 function assertPlaceNotEmpty(place: ItemPlaceRow | null | undefined) {
-  if (place && !place.name && !place.address && !place.timezone) throw validationError()
+  if (place && !place.name && !place.timezone) throw validationError()
 }
 
 /** The days of the Timeline: only those with items, in date order; untimed first, then by time. */
@@ -602,7 +628,19 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
    * who wrote it last and when (ADR-0013; the API does not send them yet, shape assumed).
    */
   function scheduleItemJson(row: EventItemRow, event: EventRow, reader: Reader = PRODUCTION) {
-    const { id, name, date, time, place, state, fields, audience, updatedAt, updatedById } = row
+    const {
+      id,
+      name,
+      date,
+      time,
+      place,
+      state,
+      highlight,
+      fields,
+      audience,
+      updatedAt,
+      updatedById,
+    } = row
     const when = date === null ? null : { date, time, timezone: place?.timezone ?? event.timezone }
     const fieldsJson = fields.map((field) => fieldJson(field, event, reader))
     const audienceJson =
@@ -615,6 +653,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
       when,
       place: place && { ...place },
       state,
+      highlight,
       fields: fieldsJson,
       audience: audienceJson,
       updatedAt,
@@ -635,7 +674,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
    * others' only where the Field shows them to everyone.
    */
   function fieldJson(field: ItemFieldRow, event: EventRow, reader: Reader = PRODUCTION) {
-    if (field.type === 'TEXT') return { ...field }
+    if (field.type !== 'PEOPLE') return { ...field }
     const seesNote = (userId: number | null) =>
       reader.production || field.personalNotesVisibility === 'ALL' || userId === reader.userId
     return {
@@ -1101,6 +1140,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
         time,
         place: checked.place ?? null,
         state: event.state === 'DRAFT' ? 'PUBLISHED' : 'DRAFT',
+        highlight: checked.highlight ?? false,
         fields: [],
         audience: checked.audience ?? { kind: 'ALL' },
         createdAt: at,
@@ -1135,6 +1175,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
         date,
         time,
         place: checked.place === undefined ? row.place : checked.place,
+        highlight: checked.highlight ?? row.highlight,
         audience: checked.audience ?? row.audience,
         updatedAt: new Date().toISOString(),
         updatedById: asker.id,
@@ -1182,8 +1223,8 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
       const name = checked.name!
       const highlight = checked.highlight ?? false
       let field: ItemFieldRow
-      if (checked.type === 'TEXT') {
-        field = { id, type: 'TEXT', name, value: checked.value!, highlight }
+      if (checked.type === 'TEXT' || checked.type === 'ADDRESS') {
+        field = { id, type: checked.type, name, value: checked.value!, highlight }
       } else {
         assertParticipants(event, checked.people!, [])
         field = {
@@ -1215,7 +1256,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
       const checked = checkFieldBody(body, { partial: true, type: field.type })
       if (checked.name !== undefined) field.name = checked.name
       if (checked.highlight !== undefined) field.highlight = checked.highlight
-      if (field.type === 'TEXT' && checked.value !== undefined) field.value = checked.value
+      if (field.type !== 'PEOPLE' && checked.value !== undefined) field.value = checked.value
       if (field.type === 'PEOPLE') {
         if (checked.personalNotesVisibility !== undefined) {
           field.personalNotesVisibility = checked.personalNotesVisibility

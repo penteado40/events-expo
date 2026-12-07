@@ -31,6 +31,7 @@ import {
 } from '../personal-schedule'
 import { scheduleItems } from '../schedule-lines'
 import { EventCover } from './event-cover'
+import { OpenOnMap } from './open-on-map'
 
 /**
  * An Event item as whoever it reaches reads it (D-Item, stories 38–40, 43–45): the cover with the
@@ -100,7 +101,7 @@ function Item({
   const lastChange = lastChangeText(item, new Date())
   const phoneOf = (userId: number | null) =>
     participants.find((p) => p.userId === userId)?.phone ?? null
-  const where = [item.place?.name, item.place?.address].filter(Boolean).join(' · ')
+  const where = item.place?.name ?? ''
   const peopleFields = shown.fields.filter((f) => f.kind === 'PEOPLE').length + shown.others.length
 
   return (
@@ -188,6 +189,9 @@ function Item({
               <View key={field.id} style={[styles.box, { backgroundColor: colors.surface }]}>
                 <Text style={[textStyles.caption, { color: colors.textMuted }]}>{field.name}</Text>
                 <Text style={[styles.strong, { color: colors.text }]}>{field.value}</Text>
+                {field.kind === 'ADDRESS' && field.value.trim() !== '' && (
+                  <OpenOnMap address={field.value} />
+                )}
               </View>
             ),
           )}

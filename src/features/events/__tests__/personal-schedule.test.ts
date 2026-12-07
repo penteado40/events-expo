@@ -23,6 +23,7 @@ function item(
     when: date === null ? null : { date, time, timezone: MANAUS_TZ },
     place: null,
     state: 'PUBLISHED',
+    highlight: false,
     fields,
     audience: { kind: 'ALL' },
     updatedAt: null,
@@ -185,6 +186,59 @@ describe('summaryCards', () => {
       ['Check-in · Hotel Taj Mahal', ['Seu quarto: 101']],
       ['Passagem de som', ['Contato: Técnico do teatro']],
     ])
+  })
+
+  describe('the item in Highlight (ADR-0021)', () => {
+    const saida = {
+      ...item(20, 'Saída do hotel', '2026-11-22', '05:30'),
+      place: { name: 'Hotel Taj Mahal', timezone: null },
+      highlight: true,
+    }
+    const onlyField = item(21, 'Almoço', '2026-11-22', '12:00', [
+      text(30, 'Obs', 'Sem glúten', true),
+    ])
+    const both: EventItem = {
+      ...item(22, 'Show', '2026-11-22', '19:00', [
+        {
+          id: 31,
+          type: 'ADDRESS',
+          name: 'Endereço',
+          value: 'Largo de São Sebastião',
+          highlight: true,
+        },
+        text(32, 'Figurino', 'azul'),
+      ]),
+      highlight: true,
+    }
+    const none = item(23, 'Check-out', '2026-11-22', '11:00', [text(33, 'Obs', 'x')])
+    const day: Schedule = {
+      generalInfo: [],
+      timeline: [{ date: '2026-11-22', items: [saida, onlyField, both, none] }],
+    }
+    const shown = summaryCards(day, saidaManaus, LU)
+
+    it('makes a card for an item only in Highlight, with its header and no Fields', () => {
+      const card = shown.find((c) => c.line.name === 'Saída do hotel')!
+
+      expect(card.highlights).toEqual([])
+      expect(card.date).toBe('2026-11-22')
+      expect(card.line.time).toBe('05:30')
+      expect(card.line.detail).toBe('Hotel Taj Mahal')
+    })
+
+    it('makes a card for an item with only a Field in Highlight, as before', () => {
+      expect(shown.find((c) => c.line.name === 'Almoço')?.highlights).toEqual(['Obs: Sem glúten'])
+    })
+
+    it('shows only the Fields in Highlight when the item is too, an address as text', () => {
+      expect(shown.find((c) => c.line.name === 'Show')?.highlights).toEqual([
+        'Endereço: Largo de São Sebastião',
+      ])
+    })
+
+    it('makes no card for an item with neither, in the day order of the production', () => {
+      expect(shown.map((c) => c.line.name)).toEqual(['Saída do hotel', 'Almoço', 'Show'])
+    })
   })
 
   it('keeps the day and the local time of each card, none for the General info', () => {

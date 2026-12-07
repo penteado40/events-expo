@@ -93,7 +93,7 @@ const API_ITEM = {
   eventId: 7,
   name: 'Passagem de som',
   when: { date: '2026-11-14', time: '15:00', timezone: 'America/Manaus' },
-  place: { name: 'Teatro Amazonas', address: null, timezone: null },
+  place: { name: 'Teatro Amazonas', timezone: null },
   state: 'PUBLISHED',
   createdAt: '2026-11-12T22:00:00.000Z',
   updatedAt: '2026-11-12T22:00:00.000Z',
@@ -114,6 +114,7 @@ describe('HTTP items and schedule over the events-api as it is', () => {
           items: [
             {
               ...scheduled,
+              highlight: false,
               fields: [],
               audience: { kind: 'ALL' },
               updatedAt: null,
@@ -136,8 +137,9 @@ describe('HTTP items and schedule over the events-api as it is', () => {
       id: 9,
       name: 'Passagem de som',
       when: { date: '2026-11-14', time: '15:00', timezone: 'America/Manaus' },
-      place: { name: 'Teatro Amazonas', address: null, timezone: null },
+      place: { name: 'Teatro Amazonas', timezone: null },
       state: 'PUBLISHED',
+      highlight: false,
       fields: [],
       audience: { kind: 'ALL' },
       // A write says when, not yet by whom (ADR-0013).
@@ -225,6 +227,49 @@ describe('HTTP items and schedule over the events-api as it is', () => {
         ],
       },
     ])
+  })
+
+  it("reads the item's own Highlight and a Field of address (ADR-0021)", async () => {
+    const { http } = clientAnswering({
+      data: {
+        ...API_ITEM,
+        highlight: true,
+        fields: [{ id: 5, kind: 'ADDRESS', name: 'Endereço', value: 'Rua A, 1', highlight: true }],
+      },
+    })
+
+    const item = await createHttpEventItemsRepository(http).update(7, 9, { highlight: true })
+
+    expect(item.highlight).toBe(true)
+    expect(item.fields).toEqual([
+      { id: 5, type: 'ADDRESS', name: 'Endereço', value: 'Rua A, 1', highlight: true },
+    ])
+  })
+
+  it("writes a Field of address as kind ADDRESS with its value, and the item's Highlight in the PATCH", async () => {
+    const { http, fetch } = clientAnswering({
+      data: { id: 5, kind: 'ADDRESS', name: 'Endereço', value: 'Rua A, 1', highlight: false },
+    })
+    const items = createHttpEventItemsRepository(http)
+
+    await expect(
+      items.addField(7, 9, { type: 'ADDRESS', name: 'Endereço', value: 'Rua A, 1' }),
+    ).resolves.toEqual({
+      id: 5,
+      type: 'ADDRESS',
+      name: 'Endereço',
+      value: 'Rua A, 1',
+      highlight: false,
+    })
+    const patched = clientAnswering({ data: API_ITEM })
+    await createHttpEventItemsRepository(patched.http).update(7, 9, { highlight: true })
+
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+      kind: 'ADDRESS',
+      name: 'Endereço',
+      value: 'Rua A, 1',
+    })
+    expect(JSON.parse(String(patched.fetch.mock.calls[0][1]?.body))).toEqual({ highlight: true })
   })
 
   it('writes a text Field in the body the API takes, its Highlight in the POST itself', async () => {

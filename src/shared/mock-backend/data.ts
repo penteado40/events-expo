@@ -39,12 +39,21 @@ export type EventRow = {
 }
 
 /** A place as the mock stores it (events-api PROJ-187): no zone of its own means the Event's. */
-export type ItemPlaceRow = { name: string | null; address: string | null; timezone: string | null }
+export type ItemPlaceRow = { name: string | null; timezone: string | null }
 
 /** A text Field of an Event item (events-api PROJ-198), with its Highlight (PROJ-200). */
 export type TextFieldRow = {
   id: number
   type: 'TEXT'
+  name: string
+  value: string
+  highlight: boolean
+}
+
+/** A Field of address (events-api ADR-0021): free text, with the Highlight like any Field. */
+export type AddressFieldRow = {
+  id: number
+  type: 'ADDRESS'
   name: string
   value: string
   highlight: boolean
@@ -68,8 +77,8 @@ export type PeopleFieldRow = {
   people: FieldPersonRow[]
 }
 
-/** A Field of an Event item: text or people. */
-export type ItemFieldRow = TextFieldRow | PeopleFieldRow
+/** A Field of an Event item: text, address or people. */
+export type ItemFieldRow = TextFieldRow | AddressFieldRow | PeopleFieldRow
 
 /**
  * Who an Event item reaches (PROJ-197): "Todos" (the Participants), or a list of User ids that only
@@ -90,6 +99,8 @@ export type EventItemRow = {
   time: string | null
   place: ItemPlaceRow | null
   state: 'DRAFT' | 'PUBLISHED' | 'CANCELLED'
+  /** The item's own Highlight (events-api ADR-0021), independent of its Fields'. */
+  highlight: boolean
   fields: ItemFieldRow[]
   audience: AudienceRow
   createdAt: string
@@ -177,23 +188,24 @@ export function createDataset() {
     }),
   ]
   // Saída Manaus (Event 3, in Manaus' timezone): created out of order, as a production does.
-  const vitoria = { name: 'Vitória', address: null, timezone: saoPaulo }
-  const teatro = { name: 'Teatro Amazonas', address: 'Largo de São Sebastião, s/n', timezone: null }
+  const vitoria = { name: 'Vitória', timezone: saoPaulo }
+  const teatro = { name: 'Teatro Amazonas', timezone: null }
   const items: EventItemRow[] = [
     item(1, 'O que levar'),
-    item(2, 'Saída da sede', ['2026-11-20', '05:30'], vitoria),
-    item(3, 'Voo VIX → MAO', ['2026-11-20', '08:10'], {
-      ...vitoria,
-      address: 'Aeroporto de Vitória (VIX)',
-    }),
+    // An item with no Field, in the Summary by its own Highlight.
+    { ...item(2, 'Saída da sede', ['2026-11-20', '05:30'], vitoria), highlight: true },
+    item(3, 'Voo VIX → MAO', ['2026-11-20', '08:10'], vitoria, [
+      addressField(10, 'Endereço', 'Aeroporto de Vitória (VIX)'),
+    ]),
     item(
       4,
       'Check-in · Hotel Taj Mahal',
       ['2026-11-20', '14:30'],
-      { name: 'Hotel Taj Mahal', address: 'Av. Getúlio Vargas, 741 - Centro', timezone: null },
+      { name: 'Hotel Taj Mahal', timezone: null },
       // Room 101 keeps its Personal notes private, each seeing only their own; 102 shows them to
       // everyone the item reaches.
       [
+        addressField(11, 'Endereço', 'Av. Getúlio Vargas, 741 - Centro', true),
         peopleField(4, 'Quarto 101', [
           { userId: DEMO_VIEWER_ID, name: null, personalNote: 'Cama extra pedida' },
           { userId: 4, name: null, personalNote: 'Chega depois do show' },
@@ -210,6 +222,7 @@ export function createDataset() {
       ],
     ),
     item(5, 'Show', ['2026-11-21', '19:00'], teatro, [
+      addressField(12, 'Endereço', 'Largo de São Sebastião, s/n'),
       textField(8, 'Figurino', 'azul', true),
       textField(9, 'Chegada', '18:00', true),
     ]),
@@ -253,6 +266,7 @@ export function createDataset() {
       time,
       place,
       state: 'PUBLISHED',
+      highlight: false,
       fields,
       audience: { kind: 'ALL' },
       createdAt: at,
@@ -263,6 +277,15 @@ export function createDataset() {
 
   function textField(id: number, name: string, value: string, highlight = false): TextFieldRow {
     return { id, type: 'TEXT', name, value, highlight }
+  }
+
+  function addressField(
+    id: number,
+    name: string,
+    value: string,
+    highlight = false,
+  ): AddressFieldRow {
+    return { id, type: 'ADDRESS', name, value, highlight }
   }
 
   function peopleField(

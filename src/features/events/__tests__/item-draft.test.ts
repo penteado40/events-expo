@@ -1,6 +1,7 @@
 import { ApiError, validationError } from '@/shared/lib/api-error'
 
 import {
+  addAddressField,
   addLooseName,
   addParticipant,
   addPeopleField,
@@ -11,9 +12,11 @@ import {
   errorsFromApi,
   FieldWriteError,
   fieldWrites,
+  highlightedBy,
   initialItemDraft,
   itemDraftInput,
   moveField,
+  placeZoneDiffers,
   removeField,
   removePerson,
   setNotesVisibility,
@@ -21,6 +24,7 @@ import {
   teamCopied,
   teamParticipants,
   toggleHighlight,
+  toggleItemHighlight,
   togglePerson,
   copyTeam,
   audienceGone,
@@ -40,8 +44,9 @@ const passagem: EventItem = {
   id: 6,
   name: 'Passagem de som',
   when: { date: '2026-11-21', time: '15:00', timezone: MANAUS_TZ },
-  place: { name: 'Teatro Amazonas', address: 'Largo de São Sebastião, s/n', timezone: null },
+  place: { name: 'Teatro Amazonas', timezone: null },
   state: 'PUBLISHED',
+  highlight: false,
   audience: { kind: 'ALL' },
   updatedAt: null,
   updatedBy: null,
@@ -66,7 +71,7 @@ describe('initialItemDraft', () => {
       date: '',
       time: '',
       placeName: '',
-      placeAddress: '',
+      highlight: false,
       placeTimezone: null,
       fields: [],
       audience: { kind: 'ALL', userIds: [] },
@@ -79,8 +84,8 @@ describe('initialItemDraft', () => {
       date: '21/11/2026',
       time: '15:00',
       placeName: 'Teatro Amazonas',
-      placeAddress: 'Largo de São Sebastião, s/n',
       placeTimezone: null,
+      highlight: false,
       fields: [
         {
           type: 'TEXT',
@@ -133,12 +138,10 @@ describe('itemDraftInput, creating', () => {
 
     expect(itemDraftInput(toVitoria).input?.place).toEqual({
       name: 'Vitória',
-      address: null,
       timezone: 'America/Sao_Paulo',
     })
-    expect(itemDraftInput({ ...filled, placeAddress: 'Hotel Taj Mahal' }).input?.place).toEqual({
-      name: null,
-      address: 'Hotel Taj Mahal',
+    expect(itemDraftInput({ ...filled, placeName: 'Hotel Taj Mahal' }).input?.place).toEqual({
+      name: 'Hotel Taj Mahal',
       timezone: null,
     })
   })
@@ -155,12 +158,7 @@ describe('itemDraftInput, creating', () => {
     ['a long name', { name: 'x'.repeat(201) }, 'name', 'Use um nome de até 200 caracteres.'],
     ['a date that is not one', { date: '31/02/2026' }, 'date', 'Use uma data como 21/11/2026.'],
     ['a time that is not one', { time: '24:00' }, 'time', 'Use uma hora como 16:00.'],
-    [
-      'a long address',
-      { placeAddress: 'x'.repeat(501) },
-      'placeAddress',
-      'Use até 500 caracteres.',
-    ],
+    ['a long place name', { placeName: 'x'.repeat(201) }, 'placeName', 'Use até 200 caracteres.'],
   ])('refuses %s on its field', (_, change, field, message) => {
     expect(itemDraftInput({ ...filled, ...change })).toEqual({
       errors: { [field]: message },
@@ -191,16 +189,111 @@ describe('itemDraftInput, editing', () => {
 
   it('sends the place whole when a part of it changed, and null when it is emptied', () => {
     const inVitoria = { ...initialItemDraft(passagem), placeTimezone: 'America/Sao_Paulo' }
-    const nowhere = { ...initialItemDraft(passagem), placeName: '', placeAddress: '' }
+    const nowhere = { ...initialItemDraft(passagem), placeName: '' }
 
     expect(itemDraftInput(inVitoria, passagem).input).toEqual({
-      place: {
-        name: 'Teatro Amazonas',
-        address: 'Largo de São Sebastião, s/n',
-        timezone: 'America/Sao_Paulo',
-      },
+      place: { name: 'Teatro Amazonas', timezone: 'America/Sao_Paulo' },
     })
     expect(itemDraftInput(nowhere, passagem).input).toEqual({ place: null })
+  })
+})
+
+describe("the item's own Highlight (ADR-0021)", () => {
+  it('opens off for a new item and as the item has it', () => {
+    expect(empty.highlight).toBe(false)
+    expect(initialItemDraft({ ...passagem, highlight: true }).highlight).toBe(true)
+  })
+
+  it('toggles on and off, whatever the Fields do', () => {
+    const on = toggleItemHighlight(initialItemDraft(passagem))
+
+    expect(on.highlight).toBe(true)
+    expect(on.fields.map((f) => f.highlight)).toEqual([false, true])
+    expect(toggleItemHighlight(on).highlight).toBe(false)
+  })
+
+  it('goes with a new item only when on, and with an edit only when it changed', () => {
+    expect(itemDraftInput(filled).input).not.toHaveProperty('highlight')
+    expect(itemDraftInput({ ...filled, highlight: true }).input).toMatchObject({ highlight: true })
+
+    const draft = toggleItemHighlight(initialItemDraft(passagem))
+    expect(itemDraftInput(draft, passagem).input).toEqual({ highlight: true })
+    const marked = { ...passagem, highlight: true }
+    expect(itemDraftInput(toggleItemHighlight(initialItemDraft(marked)), marked).input).toEqual({
+      highlight: false,
+    })
+    expect(itemDraftInput(initialItemDraft(marked), marked).input).toBeNull()
+  })
+
+  it('names the Fields in Highlight that already take the item to the Resumo', () => {
+    expect(highlightedBy(initialItemDraft(passagem))).toEqual(['Contato'])
+    expect(highlightedBy(empty)).toEqual([])
+    const unnamed = editField(initialItemDraft(passagem), 'field-2', { name: ' ' })
+    expect(highlightedBy(unnamed)).toEqual(['Field sem nome'])
+  })
+})
+
+describe('the Field of address (ADR-0021)', () => {
+  it('is added at the end already named "Endereço", out of the Resumo', () => {
+    const draft = addAddressField(initialItemDraft(passagem))
+
+    expect(draft.fields[2]).toEqual({
+      type: 'ADDRESS',
+      key: 'new-1',
+      id: null,
+      name: 'Endereço',
+      value: '',
+      highlight: false,
+    })
+  })
+
+  it('is written as an address Field, trimmed, and edited like a text one', () => {
+    let draft = addAddressField(empty)
+    draft = editField(draft, 'new-1', { value: ' Largo de São Sebastião, s/n ' })
+
+    expect(fieldWrites({ ...draft, name: 'Show' }).add).toEqual([
+      {
+        key: 'new-1',
+        input: {
+          type: 'ADDRESS',
+          name: 'Endereço',
+          value: 'Largo de São Sebastião, s/n',
+          highlight: false,
+        },
+      },
+    ])
+  })
+
+  it('opens as the item has it and writes only what changed', () => {
+    const withAddress: EventItem = {
+      ...passagem,
+      fields: [
+        { id: 9, type: 'ADDRESS', name: 'Endereço', value: 'Rua A, 1', highlight: false },
+        ...passagem.fields,
+      ],
+    }
+    const draft = editField(initialItemDraft(withAddress), 'field-9', { value: 'Rua B, 2' })
+
+    expect(draft.fields[0]).toMatchObject({ type: 'ADDRESS', id: 9, value: 'Rua B, 2' })
+    expect(fieldWrites(draft, withAddress).update).toEqual([
+      { id: 9, changes: { value: 'Rua B, 2' } },
+    ])
+  })
+
+  it('refuses an address over 500 characters on its Field', () => {
+    const draft = editField(addAddressField(filled), 'new-1', { value: 'x'.repeat(501) })
+
+    expect(itemDraftInput(draft).errors).toEqual({
+      'field:new-1': 'Use um endereço de até 500 caracteres.',
+    })
+  })
+})
+
+describe('placeZoneDiffers', () => {
+  it("is open only for a zone of its own that differs from the Event's", () => {
+    expect(placeZoneDiffers(empty, MANAUS_TZ)).toBe(false)
+    expect(placeZoneDiffers({ ...empty, placeTimezone: MANAUS_TZ }, MANAUS_TZ)).toBe(false)
+    expect(placeZoneDiffers({ ...empty, placeTimezone: 'America/Sao_Paulo' }, MANAUS_TZ)).toBe(true)
   })
 })
 
@@ -233,7 +326,7 @@ describe('errorsFromApi', () => {
     expect(errorsFromApi(error)).toEqual({
       name: 'Confira o nome do item.',
       placeTimezone: 'Escolha o fuso de novo.',
-      placeName: 'Informe o nome, o endereço ou o fuso do lugar.',
+      placeName: 'Informe o nome ou o fuso do lugar.',
     })
   })
 
@@ -385,6 +478,7 @@ const translado: EventItem = {
   when: { date: '2026-11-22', time: '00:40', timezone: MANAUS_TZ },
   place: null,
   state: 'PUBLISHED',
+  highlight: false,
   audience: { kind: 'ALL' },
   updatedAt: null,
   updatedBy: null,
