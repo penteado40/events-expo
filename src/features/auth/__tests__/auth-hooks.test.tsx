@@ -18,6 +18,9 @@ import { useSsoSignIn } from '../hooks/use-sso-sign-in'
 // The redirect URL needs the app's manifest, which tests don't have.
 jest.mock('expo-auth-session', () => ({ makeRedirectUri: () => 'events-expo://' }))
 
+let mockInExpoGo = false
+jest.mock('expo', () => ({ ...jest.requireActual('expo'), isRunningInExpoGo: () => mockInExpoGo }))
+
 let client: QueryClient
 let fetchSpy: jest.SpyInstance
 
@@ -37,6 +40,7 @@ const bruno: User = {
 const credentials = { email: 'bruno.reis@example.com', password: 'senha-forte-1' }
 
 beforeEach(() => {
+  mockInExpoGo = false
   // gcTime: Infinity leaves no garbage-collection timer running after the test.
   client = new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: Infinity } } })
   useSession.setState({ session: null, endedBecause: null })
@@ -196,6 +200,17 @@ describe('useSsoSignIn', () => {
     await act(() => result.current.mutateAsync(provider))
 
     expect(fakeClerk.lastSsoFlow).toBe(flow)
+  })
+
+  it('signs in with Apple through the browser in Expo Go, which has no native sheet for the app', async () => {
+    mockInExpoGo = true
+    fakeClerk.ssoEmail = 'lu.andrade@example.com'
+    const { result } = await renderHook(() => useSsoSignIn(), { wrapper })
+
+    await act(() => result.current.mutateAsync('apple'))
+
+    expect(fakeClerk.lastSsoFlow).toBe('browser')
+    expect(result.current.data).toBe('signed-in')
   })
 
   it("refuses Apple's native sheet for an email nobody invited", async () => {

@@ -1,6 +1,7 @@
 import { useSSO } from '@clerk/expo'
 import { useSignInWithApple } from '@clerk/expo/apple'
 import { useMutation } from '@tanstack/react-query'
+import { isRunningInExpoGo } from 'expo'
 import * as AuthSession from 'expo-auth-session'
 import { Platform } from 'react-native'
 
@@ -25,8 +26,9 @@ type Options = {
 const sameEmail = (a: string | null, b: string) => a?.toLowerCase() === b.toLowerCase()
 
 /**
- * "Google" and "Apple", then the local User. On iOS, Apple is the native sheet; elsewhere both go
- * through Clerk's browser flow. An email no User has is refused (`USER_NOT_INVITED`, or Clerk's
+ * "Google" and "Apple", then the local User. On an iOS build, Apple is the native sheet; elsewhere,
+ * Expo Go included (its token carries Expo Go's bundle ID, not the app's), both go through Clerk's
+ * browser flow. An email no User has is refused (`USER_NOT_INVITED`, or Clerk's
  * Restricted mode), as there is no open sign-up.
  */
 export function useSsoSignIn({ onlyEmail }: Options = {}) {
@@ -34,7 +36,7 @@ export function useSsoSignIn({ onlyEmail }: Options = {}) {
   const { startAppleAuthenticationFlow } = useSignInWithApple()
 
   async function startFlow(provider: SsoProvider) {
-    if (provider === 'apple' && Platform.OS === 'ios') {
+    if (provider === 'apple' && Platform.OS === 'ios' && !isRunningInExpoGo()) {
       // Apple's cancel comes back as no session, never as "success".
       return { ...(await startAppleAuthenticationFlow()), returnedFromProvider: false }
     }
