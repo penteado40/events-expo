@@ -11,7 +11,13 @@ import {
 } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { firstName } from '@/shared/domain/initials'
-import { longDate, periodDays, periodLabel } from '@/shared/domain/local-dates'
+import {
+  isFinished,
+  longDate,
+  periodDays,
+  periodLabel,
+  type Period,
+} from '@/shared/domain/local-dates'
 import { plural } from '@/shared/domain/plural'
 import { timezoneCity } from '@/shared/domain/timezones'
 import { loadErrorMessage } from '@/shared/lib/api-error'
@@ -84,7 +90,11 @@ export function NotGoingScreen({ event }: { event: Event }) {
           {offline && (
             <OfflineNotice readAt={offline.readAt} onRetry={offline.retry} error={offline.error} />
           )}
-          {event.cancelled ? <CancelledNotice hasSchedule={false} /> : <WhyNoSchedule />}
+          {event.cancelled ? (
+            <CancelledNotice hasSchedule={false} />
+          ) : (
+            <WhyNoSchedule period={period} />
+          )}
           {participantsAvailable() && <WhoGoes eventId={event.id} participants={participants} />}
         </View>
       </ScrollView>
@@ -102,7 +112,8 @@ function Fact({ title, detail }: { title: string; detail: string }) {
   )
 }
 
-function WhyNoSchedule() {
+/** A Finished event has no more to settle with the production. */
+function WhyNoSchedule({ period }: { period: Period }) {
   const { colors } = useTheme()
   return (
     <View style={[styles.why, { backgroundColor: colors.surface }]}>
@@ -110,8 +121,9 @@ function WhyNoSchedule() {
         <Icon name="lock" color={colors.textMuted} size={20} />
       </View>
       <Text style={[styles.whyText, { color: colors.textMuted }]}>
-        Você não está entre os Participants, então a programação deste Event não aparece para você.
-        Se vai, fale com a produção.
+        {isFinished(period, new Date())
+          ? 'Você não estava entre os Participants, então a programação deste Event não aparece para você.'
+          : 'Você não está entre os Participants, então a programação deste Event não aparece para você. Se vai, fale com a produção.'}
       </Text>
     </View>
   )

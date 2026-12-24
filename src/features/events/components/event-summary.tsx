@@ -138,7 +138,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
           ) : !cards ? (
             <ListSkeleton />
           ) : notOutYet ? (
-            <NoScheduleYet tone={tone} />
+            <NoScheduleYet tone={tone} period={period} />
           ) : event.cancelled && !hasItems ? null : cards.length === 0 ? (
             <Text style={[textStyles.body, { color: colors.textMuted }]}>
               Nada no Resumo por enquanto. A programação inteira está na Timeline.

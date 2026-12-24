@@ -1,23 +1,30 @@
 import { StyleSheet, Text, View } from 'react-native'
 
 import type { AutoTone } from '@/shared/domain/auto-tone'
+import { isFinished, type Period } from '@/shared/domain/local-dates'
 import { fonts, textStyles, useTheme } from '@/shared/theme'
 
 /**
  * A published Event with no items for the Participant (D-TimelineVazia, story 49): the schedule is
- * not out yet, not an error. In place of the Summary's cards and of the Timeline.
+ * not out yet, not an error. In place of the Summary's cards and of the Timeline. A Finished event
+ * promises nothing more: it ended with none for them.
  */
-export function NoScheduleYet({ tone }: { tone: AutoTone }) {
+export function NoScheduleYet({ tone, period }: { tone: AutoTone; period: Period }) {
   const { colors } = useTheme()
+  const finished = isFinished(period, new Date())
   return (
     <View style={styles.box}>
       <EmptyTimeline tone={tone} />
       <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-        A programação ainda não saiu
+        {finished
+          ? 'Este Event terminou sem programação para você'
+          : 'A programação ainda não saiu'}
       </Text>
-      <Text style={[textStyles.body, styles.text, { color: colors.textMuted }]}>
-        Quando a produção publicar os itens, eles aparecem aqui.
-      </Text>
+      {!finished && (
+        <Text style={[textStyles.body, styles.text, { color: colors.textMuted }]}>
+          Quando a produção publicar os itens, eles aparecem aqui.
+        </Text>
+      )}
     </View>
   )
 }
