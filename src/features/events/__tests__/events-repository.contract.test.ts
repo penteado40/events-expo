@@ -324,3 +324,61 @@ describe.each(implementations)(
     })
   },
 )
+
+describe.each(implementations)(
+  'EventsRepository contract, cancelling (%s)',
+  (_, createRepository) => {
+    const DRAFT = 2
+    const MANAUS = 3
+    const FESTIVAL = 5
+
+    it.each([
+      ['a published Event', MANAUS, 'PUBLISHED'],
+      ['an Event in Draft', DRAFT, 'DRAFT'],
+    ])('cancels %s and uncancels it back to how it was', async (_what, id, state) => {
+      const repo = createRepository(BRUNO)
+      const before = await repo.get(id)
+
+      await expect(repo.cancel(id)).resolves.toMatchObject({ id, cancelled: true })
+      await expect(repo.get(id)).resolves.toMatchObject({ cancelled: true })
+
+      await expect(repo.uncancel(id)).resolves.toMatchObject({ id, state, cancelled: false })
+      await expect(repo.get(id)).resolves.toEqual(before)
+    })
+
+    it('lets the Super admin cancel and uncancel', async () => {
+      const repo = createRepository(ADMIN)
+
+      await expect(repo.cancel(MANAUS)).resolves.toMatchObject({ cancelled: true })
+      await expect(repo.uncancel(MANAUS)).resolves.toMatchObject({ cancelled: false })
+    })
+
+    it('freezes a Cancelled Event: editing or cancelling it again is EVENT_CANCELLED', async () => {
+      const repo = createRepository(BRUNO)
+
+      await expect(repo.update(FESTIVAL, { name: 'X' })).rejects.toMatchObject({
+        code: 'EVENT_CANCELLED',
+      })
+      await expect(repo.cancel(FESTIVAL)).rejects.toMatchObject({ code: 'EVENT_CANCELLED' })
+    })
+
+    it('refuses uncancelling an Event that is not Cancelled with EVENT_NOT_CANCELLED', async () => {
+      await expect(createRepository(BRUNO).uncancel(MANAUS)).rejects.toMatchObject({
+        code: 'EVENT_NOT_CANCELLED',
+      })
+    })
+
+    it('refuses a Viewer with FORBIDDEN, someone outside the Group with NOT_FOUND and signed out with UNAUTHENTICATED', async () => {
+      const viewer = createRepository(LU)
+      const outsider = createRepository(BRUNO)
+      const signedOut = createRepository(null)
+
+      await expect(viewer.cancel(MANAUS)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+      await expect(viewer.uncancel(FESTIVAL)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+      await expect(outsider.cancel(7)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+      await expect(outsider.uncancel(7)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+      await expect(signedOut.cancel(MANAUS)).rejects.toMatchObject({ code: 'UNAUTHENTICATED' })
+      await expect(signedOut.uncancel(FESTIVAL)).rejects.toMatchObject({ code: 'UNAUTHENTICATED' })
+    })
+  },
+)

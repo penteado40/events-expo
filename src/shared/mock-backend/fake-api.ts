@@ -31,6 +31,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   SUPER_ADMIN_NOT_A_GROUP_MEMBER: 409,
   TEAM_NAME_TAKEN: 409,
   EVENT_CANCELLED: 409,
+  EVENT_NOT_CANCELLED: 409,
   EVENT_ITEM_NOT_DRAFT: 409,
   EVENT_ITEM_NOT_PUBLISHED: 409,
   EVENT_ITEM_CANCELLED: 409,
@@ -129,9 +130,12 @@ export function createFakeApi({
       if (event?.[1] === 'PATCH') {
         return json(200, { data: await backend.updateEvent(identity, Number(event[2]), body()) })
       }
-      const publish = route.match(/^POST \/events\/(\d+)\/publish$/)
-      if (publish) {
-        return json(200, { data: await backend.publishEvent(identity, Number(publish[1])) })
+      const eventMove = route.match(/^POST \/events\/(\d+)\/(publish|cancel|uncancel)$/)
+      if (eventMove) {
+        const move = (
+          { publish: 'publishEvent', cancel: 'cancelEvent', uncancel: 'uncancelEvent' } as const
+        )[eventMove[2] as 'publish' | 'cancel' | 'uncancel']
+        return json(200, { data: await backend[move](identity, Number(eventMove[1])) })
       }
       const itemBody = () => JSON.parse(String(init?.body ?? '{}')) as EventItemBody
       const items = route.match(/^POST \/events\/(\d+)\/items$/)

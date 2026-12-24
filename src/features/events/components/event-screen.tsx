@@ -2,12 +2,21 @@ import { useRouter } from 'expo-router'
 import { Fragment, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
-import { Badge, Button, ErrorState, Icon, ListSkeleton, QueryNotice } from '@/shared/components/ui'
-import { loadErrorMessage } from '@/shared/lib/api-error'
+import {
+  Badge,
+  Button,
+  ErrorState,
+  Icon,
+  ListSkeleton,
+  Notice,
+  QueryNotice,
+  Sheet,
+} from '@/shared/components/ui'
+import { errorMessage, loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { roleIn } from '@/shared/domain/group-role'
 import { periodLabel } from '@/shared/domain/local-dates'
-import { eventPermissions } from '@/shared/domain/permissions'
+import { eventPermissions, type EventPermissions } from '@/shared/domain/permissions'
 import { gmtOffset } from '@/shared/domain/timezones'
 import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
@@ -15,12 +24,13 @@ import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 import type { Event } from '../api'
 import { useEvent } from '../hooks/use-event'
 import { useMarkSeen } from '../hooks/use-mark-seen'
+import { useMoveEvent, type EventMove } from '../hooks/use-move-event'
 import { participantsAvailable, useGroupMembers, useParticipants } from '../hooks/use-participants'
-import { usePublishEvent } from '../hooks/use-publish-event'
 import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
 import { ITEM_STATE_MARKS } from '../item-state'
 import { assembleSchedule, type ItemLine } from '../schedule-lines'
+import { CancelledNotice } from './cancelled-notice'
 import { EventCover } from './event-cover'
 import { EventSummaryScreen } from './event-summary'
 
@@ -30,10 +40,11 @@ import { EventSummaryScreen } from './event-summary'
  * the schedule in short (the General info and a line per day, with "+ Item" until the Event is
  * Cancelled; an item in Draft marked "RASCUNHO", a Cancelled one struck, "CANCELADO", as in the
  * Timeline), which opens the Timeline; a Viewer only where and when. Every Group member sees how
- * many go, opening the Participants (PROJ-222). An Event in Draft has "Publicar" at the foot for
- * its Owners (story 55). A Participant of a published Event sees its Summary instead
- * (`EventSummaryScreen`, PROJ-224). Opening it marks the Last seen of whoever goes (story 36); the
- * production, who sees the Drafts and makes the changes, has none marked.
+ * many go, opening the Participants (PROJ-222). Its Owners move it from the foot: "Publicar" a
+ * Draft, "Cancelar Event", "Descancelar" (stories 55 and 56); Cancelled, a notice says it will not
+ * happen. A Participant of a published Event sees its Summary instead (`EventSummaryScreen`,
+ * PROJ-224). Opening it marks the Last seen of whoever goes (story 36); the production, who sees
+ * the Drafts and makes the changes, has none marked.
  */
 export function EventScreen({ eventId }: { eventId: number }) {
   const { colors } = useTheme()
@@ -44,6 +55,7 @@ export function EventScreen({ eventId }: { eventId: number }) {
   const role = event.data && user ? roleIn(user, event.data.groupId) : null
   const can = event.data && role ? eventPermissions(role, event.data) : null
   const tone = autoTone(eventId)
+  const hasFoot = !!can && (can.cancels || can.uncancels || can.publishes)
   useMarkSeen(eventId, { enabled: !!can?.seesSchedule && !can.seesDrafts })
 
   if (event.data && user && can && can.seesSchedule && !can.seesDrafts) {
@@ -53,7 +65,7 @@ export function EventScreen({ eventId }: { eventId: number }) {
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <ScrollView
-        contentContainerStyle={[styles.scroll, can?.publishes && styles.scrollOverFoot]}
+        contentContainerStyle={[styles.scroll, hasFoot && styles.scrollOverFoot]}
         refreshControl={
           <RefreshControl
             refreshing={refresh.refreshing}
@@ -79,6 +91,7 @@ export function EventScreen({ eventId }: { eventId: number }) {
           {event.data ? (
             <>
               <EventCard event={event.data} draftShown={!!can?.seesDrafts} />
+              {event.data.cancelled && <CancelledNotice seesSchedule={!!can?.seesSchedule} />}
               {participantsAvailable() && <ParticipantsLine event={event.data} />}
               {can?.seesDrafts && <ScheduleSummary event={event.data} editable={can.editsItems} />}
             </>
@@ -89,31 +102,78 @@ export function EventScreen({ eventId }: { eventId: number }) {
           )}
         </View>
       </ScrollView>
-      {can?.publishes && <PublishFoot eventId={eventId} />}
+      {event.data && can && hasFoot && <EventFoot event={event.data} can={can} />}
     </View>
   )
 }
 
 /**
- * D-Rascunho's foot: "Publicar" the Event in Draft, its badge going and its items reaching the
- * Participants (story 55).
+ * The Owner's foot: "Cancelar Event", which asks first, and in Draft "Publicar" beside it
+ * (D-Rascunho, stories 55 and 56); Cancelled, only "Descancelar" (D-Cancelado). A refusal is said
+ * here, whatever the Event turns out to be when read again.
  */
-function PublishFoot({ eventId }: { eventId: number }) {
+function EventFoot({ event, can }: { event: Event; can: EventPermissions }) {
   const { colors } = useTheme()
-  const publish = usePublishEvent(eventId)
-  const [error, setError] = useState<string | null>(null)
-  const run = async () => {
-    setError(null)
-    try {
-      await publish.mutateAsync()
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Não foi possível publicar.')
-    }
-  }
+  const move = useMoveEvent(event)
+  const [confirming, setConfirming] = useState(false)
+  const pending = (to: EventMove) => move.isPending && move.variables === to
+  const cancel = () => move.mutate('cancel', { onSettled: () => setConfirming(false) })
+
   return (
     <View style={[styles.foot, { backgroundColor: colors.bg }]}>
-      {error && <Text style={[textStyles.body, { color: palette.red[700] }]}>{error}</Text>}
-      <Button label="Publicar" loading={publish.isPending} onPress={run} />
+      {move.error ? <Notice message={errorMessage(move.error)} /> : null}
+      {can.uncancels ? (
+        <>
+          <Button
+            label="Descancelar"
+            variant="secondary"
+            loading={pending('uncancel')}
+            onPress={() => move.mutate('uncancel')}
+          />
+          <Text style={[textStyles.caption, styles.footNote, { color: colors.textMuted }]}>
+            Só Owners veem. O Event volta como estava.
+          </Text>
+        </>
+      ) : (
+        <View style={styles.footButtons}>
+          {can.cancels && (
+            <Button
+              label="Cancelar Event"
+              variant="danger"
+              disabled={move.isPending}
+              onPress={() => setConfirming(true)}
+              style={styles.footButton}
+            />
+          )}
+          {can.publishes && (
+            <Button
+              label="Publicar"
+              loading={pending('publish')}
+              onPress={() => move.mutate('publish')}
+              style={styles.footButton}
+            />
+          )}
+        </View>
+      )}
+      <Sheet
+        visible={confirming}
+        title={`Cancelar ${event.name}?`}
+        onClose={() => setConfirming(false)}
+      >
+        <Text style={[textStyles.body, { color: colors.textMuted }]}>
+          {event.state === 'DRAFT'
+            ? 'O Group passa a ver o Event com o selo CANCELADO.'
+            : 'Os Participants passam a ver o Event com o selo CANCELADO e a programação congelada.'}{' '}
+          Nada é apagado, e dá para descancelar depois.
+        </Text>
+        <Button
+          label="Cancelar Event"
+          variant="danger"
+          loading={pending('cancel')}
+          onPress={cancel}
+        />
+        <Button label="Voltar" variant="link" onPress={() => setConfirming(false)} />
+      </Sheet>
     </View>
   )
 }
@@ -143,7 +203,11 @@ function EventCard({ event, draftShown }: { event: Event; draftShown: boolean })
       )}
       <Text
         accessibilityRole="header"
-        style={[styles.name, { color: colors.text }, event.cancelled && styles.struck]}
+        style={[
+          styles.name,
+          { color: event.cancelled ? colors.textMuted : colors.text },
+          event.cancelled && styles.struck,
+        ]}
       >
         {event.name}
       </Text>
@@ -325,7 +389,10 @@ const spokenName = (line: ItemLine) => {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { paddingBottom: 32 },
-  scrollOverFoot: { paddingBottom: 120 },
+  scrollOverFoot: { paddingBottom: 140 },
+  footButtons: { flexDirection: 'row', gap: 10 },
+  footButton: { flex: 1 },
+  footNote: { textAlign: 'center' },
   foot: {
     position: 'absolute',
     left: 0,

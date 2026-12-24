@@ -16,6 +16,7 @@ import { useSchedule } from '../hooks/use-schedule'
 import { illustrationOf } from '../illustration'
 import { summaryCards, type SummaryCard } from '../personal-schedule'
 import { changeCount, changesLabel, eventSince } from '../since-last-seen'
+import { CancelledNotice } from './cancelled-notice'
 import { EventCover } from './event-cover'
 import { WasText } from './was-text'
 import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
@@ -27,7 +28,7 @@ import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
  * Highlight showing only those, the Fields of people as the viewer's own ("Seu quarto: 101"). A
  * card opens its item. The Event's bar below. Since the Last seen (stories 18, 25, 32, 33): how
  * many changes ("3 MUDANÇAS"), where and when seen last struck beside what is now, and on each
- * card the old time struck or "NOVO".
+ * card the old time struck or "NOVO". Cancelled, a notice says it will not happen (story 48).
  */
 export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId: number }) {
   const theme = useTheme()
@@ -86,7 +87,11 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
             </View>
             <Text
               accessibilityRole="header"
-              style={[styles.name, { color: colors.text }, event.cancelled && styles.struck]}
+              style={[
+                styles.name,
+                { color: event.cancelled ? colors.textMuted : colors.text },
+                event.cancelled && styles.struck,
+              ]}
             >
               {event.name}
             </Text>
@@ -112,6 +117,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
             </View>
           </View>
 
+          {event.cancelled && <CancelledNotice seesSchedule />}
           <QueryNotice query={schedule} />
           {schedule.error && !schedule.data ? (
             <ErrorState

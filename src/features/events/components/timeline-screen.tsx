@@ -52,6 +52,7 @@ import {
   type ItemLine,
   type ScheduleLines,
 } from '../schedule-lines'
+import { CancelledNotice } from './cancelled-notice'
 import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
 import { WasText } from './was-text'
 
@@ -62,7 +63,7 @@ import { WasText } from './was-text'
  * cover jumps to its day. An item in Draft has "RASCUNHO"; a Cancelled one "CANCELADO" and its name
  * struck; one of a chosen list, how many it has ("SÓ 3 PESSOAS"). An item with actions for the
  * person (`itemActions`: editar, publicar, cancelar, descancelar, apagar) opens them, with its last
- * change; a Cancelled Event has none. A Participant of a published Event (PROJ-224) sees the items
+ * change; a Cancelled Event has none, and a notice says it will not happen. A Participant of a published Event (PROJ-224) sees the items
  * that reach them, each with their own Fields of people ("Seu carro: Carro 1 - EC"), opening the
  * item, and the Event's bar below. Since the Last seen (stories 32–35), a changed item has what
  * was seen struck beside what is now, in coral; a new one "NOVO"; one that no longer reaches the
@@ -292,6 +293,7 @@ function Timeline({
           {offline && (
             <OfflineNotice readAt={offline.readAt} onRetry={offline.retry} error={offline.error} />
           )}
+          {event.cancelled && <CancelledNotice seesSchedule />}
           {lines.isEmpty && (
             <Text style={[textStyles.body, { color: colors.textMuted }]}>
               Nenhum item ainda.{editable ? ' Toque em + Item para começar.' : ''}
