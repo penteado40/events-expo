@@ -289,7 +289,7 @@ describe('EventScreen', () => {
     await renderAs(VIEWER, <EventScreen eventId={4} />)
 
     expect(
-      await screen.findByRole('button', { name: 'Participants, 1 de 5 do Group vão' }),
+      await screen.findByRole('button', { name: 'Quem vai, 1 Participant, Matias Costa' }),
     ).toBeOnTheScreen()
   })
 

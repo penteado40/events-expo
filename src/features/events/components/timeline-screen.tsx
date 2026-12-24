@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router'
-import { useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
 import {
   Pressable,
   RefreshControl,
@@ -33,6 +34,7 @@ import { fonts, palette, spacing, textStyles, useTheme, type Tone } from '@/shar
 import type { Event } from '../api'
 import type { EventItem, ItemField } from '../schemas'
 import { useEvent } from '../hooks/use-event'
+import { groupEventsQueryKey } from '../hooks/use-group-events'
 import { useMarkSeen } from '../hooks/use-mark-seen'
 import { useDeleteItem, useMoveItem, type ItemMove } from '../hooks/use-item-writes'
 import { usePullRefresh } from '../hooks/use-pull-refresh'
@@ -46,15 +48,19 @@ import {
   itemActions,
   lastChangeText,
 } from '../item-state'
+import { lastRead, type LastRead } from '../last-read'
 import { isAhead, personalItem } from '../personal-schedule'
 import {
   assembleSchedule,
+  isNotOutYet,
   type DayLines,
   type ItemLine,
   type ScheduleLines,
 } from '../schedule-lines'
 import { CancelledNotice } from './cancelled-notice'
 import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
+import { NoScheduleYet } from './no-schedule-yet'
+import { NotGoingScreen } from './not-going-screen'
 import { WasText } from './was-text'
 
 /**
@@ -69,7 +75,8 @@ import { WasText } from './was-text'
  * ("Seu carro: Carro 1 - EC"), opening the item, and the Event's bar below. Since the Last seen
  * (stories 32–35), a changed item has what was seen struck beside what is now, in coral; a new one
  * "NOVO"; one that no longer reaches the person stays as a ghost, struck, "você não está mais neste
- * item". Opening it marks the Last seen.
+ * item". Opening it marks the Last seen. With no items for them, it says the schedule is not out
+ * yet (story 49); a Viewer who does not go sees why they have none (`NotGoingScreen`).
  */
 export function TimelineScreen({
   eventId,
@@ -91,6 +98,17 @@ export function TimelineScreen({
   // The production edits here: its own changes are not marked for it (stories 32–36 are who goes).
   useMarkSeen(eventId, { enabled: !!can?.seesSchedule && !can.seesDrafts })
 
+  // In "Agora", the Group's list still said they go: read again, it leaves this Event.
+  const client = useQueryClient()
+  const staleListOf = embedded && can?.notGoing ? event.data?.groupId : undefined
+  useEffect(() => {
+    if (staleListOf === undefined) return
+    void client.invalidateQueries({ queryKey: groupEventsQueryKey(staleListOf) })
+  }, [client, staleListOf])
+
+  if (event.data && can?.notGoing) {
+    return <NotGoingScreen event={event.data} />
+  }
   if (can && !can.seesSchedule) {
     return (
       <View style={[styles.screen, styles.padded, { backgroundColor: colors.bg }]}>
@@ -102,14 +120,7 @@ export function TimelineScreen({
   }
   if (event.data && schedule.data && role && can && user) {
     // A failed re-read leaves the last one on screen: say so, and when it is from.
-    const failed = [event, schedule].filter((query) => query.error)
-    const offline = failed.length
-      ? {
-          readAt: Math.min(event.dataUpdatedAt, schedule.dataUpdatedAt),
-          error: failed[0].error,
-          retry: () => failed.forEach((query) => void query.refetch()),
-        }
-      : null
+    const offline = lastRead([event, schedule])
     return (
       <Timeline
         event={event.data}
@@ -153,7 +164,7 @@ function Timeline({
   viewerId: number
   embedded: boolean
   /** The last read is what shows: when it is from, and how to read again. */
-  offline: { readAt: number; error: unknown; retry: () => void } | null
+  offline: LastRead | null
 }) {
   const theme = useTheme()
   const { colors } = theme
@@ -296,11 +307,14 @@ function Timeline({
             <OfflineNotice readAt={offline.readAt} onRetry={offline.retry} error={offline.error} />
           )}
           {event.cancelled && <CancelledNotice hasSchedule={!lines.isEmpty} />}
-          {lines.isEmpty && (
-            <Text style={[textStyles.body, { color: colors.textMuted }]}>
-              Nenhum item ainda.{editable ? ' Toque em + Item para começar.' : ''}
-            </Text>
-          )}
+          {lines.isEmpty &&
+            (!production && isNotOutYet(event, lines) ? (
+              <NoScheduleYet tone={tone} />
+            ) : (
+              <Text style={[textStyles.body, { color: colors.textMuted }]}>
+                Nenhum item ainda.{editable ? ' Toque em + Item para começar.' : ''}
+              </Text>
+            ))}
           {lines.generalInfo.length > 0 && (
             <View style={styles.day}>
               <Heading label="Informações gerais" tone={tone} />

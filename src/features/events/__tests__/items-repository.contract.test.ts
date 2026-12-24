@@ -31,6 +31,7 @@ const implementations = contractImplementations(
 
 const BRUNO = 'bruno.reis@example.com'
 const LU = 'lu.andrade@example.com'
+const LU_ID = 5
 const ANA = 'ana.prado@example.com'
 const ADMIN = 'admin@local.test'
 /** Saída Manaus: 20 to 22 Nov 2026, in Manaus' timezone. */
@@ -174,6 +175,20 @@ describe.each(implementations)(
 
       await expect(createRepository(LU).schedule.get(MINAS)).resolves.toMatchObject(empty)
       await expect(createRepository(LU).schedule.get(4)).resolves.toMatchObject(empty)
+    })
+
+    it('gives nothing of a published Event with items to a Viewer who is not a Participant', async () => {
+      let asking = LU
+      const { schedule, participants } = createRepository(() => asking)
+      const before = await schedule.get(MANAUS)
+      expect(before.generalInfo).not.toHaveLength(0)
+      expect(before.timeline).not.toHaveLength(0)
+
+      asking = BRUNO
+      await participants.remove(MANAUS, LU_ID)
+      asking = LU
+
+      await expect(schedule.get(MANAUS)).resolves.toMatchObject({ generalInfo: [], timeline: [] })
     })
 
     it('shows a Viewer their own Personal note and the notes of a Field that shows them to all', async () => {

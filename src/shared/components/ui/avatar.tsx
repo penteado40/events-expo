@@ -4,7 +4,7 @@ import { initials } from '@/shared/domain/initials'
 import { fonts } from '@/shared/theme'
 
 /** The initials' size for each avatar size of the Media kit (Componentes). */
-const LABEL_SIZE = { 26: 10, 32: 11, 40: 13 } as const
+const LABEL_SIZE = { 24: 10, 26: 10, 32: 11, 40: 13 } as const
 
 type Props = {
   /** The person's name: the avatar shows its initials. */
