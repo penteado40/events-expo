@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react-native'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native'
 import { Linking } from 'react-native'
 
 import { mockBackend } from '@/shared/mock-backend'
@@ -43,8 +43,10 @@ describe('publishing the Event', () => {
 
     await press('Publicar')
 
-    expect(await screen.findByText('Turnê Minas')).toBeOnTheScreen()
-    expect(screen.queryByText('RASCUNHO · o Group vê só onde e quando')).toBeNull()
+    await waitFor(() =>
+      expect(screen.queryByText('RASCUNHO · o Group vê só onde e quando')).toBeNull(),
+    )
+    expect(screen.getByText('Turnê Minas')).toBeOnTheScreen()
     expect(screen.queryByRole('button', { name: 'Publicar' })).toBeNull()
   })
 

@@ -104,6 +104,33 @@ describe('cancelling an Event, for its Owner', () => {
   })
 })
 
+describe('an Event cancelled by another Owner meanwhile', () => {
+  it('refuses the item action with the message, and the Timeline freezes', async () => {
+    await renderAs(OWNER, <TimelineScreen eventId={MANAUS} />)
+    await fireEvent.press(await screen.findByRole('button', { name: /Passagem de som/ }))
+    await mockBackend.cancelEvent(BRUNO, MANAUS)
+
+    await press('Cancelar item')
+
+    expect(
+      await screen.findByText('O Event está cancelado. Descancele para alterar.'),
+    ).toBeOnTheScreen()
+    await waitFor(() => expect(button('+ Item')).toBeNull())
+  })
+})
+
+describe('a Cancelled Event with no items for the person', () => {
+  it.each([
+    ['Summary', <EventScreen key="summary" eventId={5} />],
+    ['Timeline', <TimelineScreen key="timeline" eventId={5} />],
+  ])('promises no schedule on the %s', async (_, ui) => {
+    await renderAs(PARTICIPANT, ui)
+
+    expect(await screen.findByText('Este Event não vai mais acontecer.')).toBeOnTheScreen()
+    expect(screen.queryByText(/está na Timeline/)).toBeNull()
+  })
+})
+
 describe('a Cancelled Event, for the others', () => {
   beforeEach(() => mockBackend.cancelEvent(BRUNO, MANAUS))
 

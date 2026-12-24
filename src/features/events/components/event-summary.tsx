@@ -15,6 +15,7 @@ import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
 import { illustrationOf } from '../illustration'
 import { summaryCards, type SummaryCard } from '../personal-schedule'
+import { scheduleItems } from '../schedule-lines'
 import { changeCount, changesLabel, eventSince } from '../since-last-seen'
 import { CancelledNotice } from './cancelled-notice'
 import { EventCover } from './event-cover'
@@ -39,6 +40,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
   const refresh = usePullRefresh(event.id)
   const tone = autoTone(event.id)
   const cards = schedule.data && summaryCards(schedule.data, event.period, viewerId)
+  const hasItems = !!schedule.data && scheduleItems(schedule.data).length > 0
   const changes = schedule.data ? changeCount(schedule.data) : 0
   const was = schedule.data ? eventSince(event, schedule.data) : {}
   const { period } = event
@@ -117,7 +119,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
             </View>
           </View>
 
-          {event.cancelled && <CancelledNotice seesSchedule />}
+          {event.cancelled && <CancelledNotice hasSchedule={hasItems} />}
           <QueryNotice query={schedule} />
           {schedule.error && !schedule.data ? (
             <ErrorState
@@ -126,7 +128,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
             />
           ) : !cards ? (
             <ListSkeleton />
-          ) : cards.length === 0 ? (
+          ) : event.cancelled && !hasItems ? null : cards.length === 0 ? (
             <Text style={[textStyles.body, { color: colors.textMuted }]}>
               Nada no Resumo por enquanto. A programação inteira está na Timeline.
             </Text>

@@ -91,7 +91,7 @@ export function EventScreen({ eventId }: { eventId: number }) {
           {event.data ? (
             <>
               <EventCard event={event.data} draftShown={!!can?.seesDrafts} />
-              {event.data.cancelled && <CancelledNotice seesSchedule={!!can?.seesSchedule} />}
+              {event.data.cancelled && <CancelledNotice hasSchedule={!!can?.seesSchedule} />}
               {participantsAvailable() && <ParticipantsLine event={event.data} />}
               {can?.seesDrafts && <ScheduleSummary event={event.data} editable={can.editsItems} />}
             </>

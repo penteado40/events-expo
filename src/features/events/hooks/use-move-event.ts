@@ -19,10 +19,10 @@ export function useMoveEvent({ id, groupId }: Pick<Event, 'id' | 'groupId'>) {
     onSuccess: (event) => {
       client.setQueryData(eventQueryKey(id), event)
     },
-    onSettled: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: eventQueryKey(id) }),
-        client.invalidateQueries({ queryKey: groupEventsQueryKey(groupId) }),
-      ]),
+    // Not awaited: the answer is already on screen, and the confirmation closes without the reads.
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: eventQueryKey(id) })
+      void client.invalidateQueries({ queryKey: groupEventsQueryKey(groupId) })
+    },
   })
 }
