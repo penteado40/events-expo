@@ -5,12 +5,12 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import {
   Badge,
   Button,
+  ConfirmSheet,
   ErrorState,
   Icon,
   ListSkeleton,
   Notice,
   QueryNotice,
-  Sheet,
 } from '@/shared/components/ui'
 import { errorMessage, loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
@@ -24,7 +24,7 @@ import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 import type { Event } from '../api'
 import { useEvent } from '../hooks/use-event'
 import { useMarkSeen } from '../hooks/use-mark-seen'
-import { useMoveEvent, type EventMove } from '../hooks/use-move-event'
+import { standingRefusal, useMoveEvent, type EventMove } from '../hooks/use-move-event'
 import { participantsAvailable, useGroupMembers, useParticipants } from '../hooks/use-participants'
 import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
@@ -32,6 +32,7 @@ import { ITEM_STATE_MARKS } from '../item-state'
 import { assembleSchedule, type ItemLine } from '../schedule-lines'
 import { CancelledNotice } from './cancelled-notice'
 import { EventCover } from './event-cover'
+import { EventName } from './event-name'
 import { EventSummaryScreen } from './event-summary'
 
 /**
@@ -74,7 +75,7 @@ export function EventScreen({ eventId }: { eventId: number }) {
           />
         }
       >
-        <EventCover tone={tone} height={146}>
+        <EventCover tone={tone} height={146} cancelled={event.data?.cancelled}>
           {can?.editsEvent && (
             <Pressable
               onPress={() => router.push(`/events/${eventId}/edit`)}
@@ -110,18 +111,19 @@ export function EventScreen({ eventId }: { eventId: number }) {
 /**
  * The Owner's foot: "Cancelar Event", which asks first, and in Draft "Publicar" beside it
  * (D-Rascunho, stories 55 and 56); Cancelled, only "Descancelar" (D-Cancelado). A refusal is said
- * here, whatever the Event turns out to be when read again.
+ * here until the next move, or until the Event is no longer in the state it was refused for.
  */
 function EventFoot({ event, can }: { event: Event; can: EventPermissions }) {
   const { colors } = useTheme()
   const move = useMoveEvent(event)
+  const refusal = standingRefusal(move.error, event)
   const [confirming, setConfirming] = useState(false)
   const pending = (to: EventMove) => move.isPending && move.variables === to
   const cancel = () => move.mutate('cancel', { onSettled: () => setConfirming(false) })
 
   return (
     <View style={[styles.foot, { backgroundColor: colors.bg }]}>
-      {move.error ? <Notice message={errorMessage(move.error)} /> : null}
+      {refusal ? <Notice message={errorMessage(refusal)} /> : null}
       {can.uncancels ? (
         <>
           <Button
@@ -155,25 +157,19 @@ function EventFoot({ event, can }: { event: Event; can: EventPermissions }) {
           )}
         </View>
       )}
-      <Sheet
+      <ConfirmSheet
         visible={confirming}
         title={`Cancelar ${event.name}?`}
-        onClose={() => setConfirming(false)}
-      >
-        <Text style={[textStyles.body, { color: colors.textMuted }]}>
-          {event.state === 'DRAFT'
+        message={`${
+          event.state === 'DRAFT'
             ? 'O Group passa a ver o Event com o selo CANCELADO.'
-            : 'Os Participants passam a ver o Event com o selo CANCELADO e a programação congelada.'}{' '}
-          Nada é apagado, e dá para descancelar depois.
-        </Text>
-        <Button
-          label="Cancelar Event"
-          variant="danger"
-          loading={pending('cancel')}
-          onPress={cancel}
-        />
-        <Button label="Voltar" variant="link" onPress={() => setConfirming(false)} />
-      </Sheet>
+            : 'Os Participants passam a ver o Event com o selo CANCELADO e a programação congelada.'
+        } Nada é apagado, e dá para descancelar depois.`}
+        confirmLabel="Cancelar Event"
+        loading={pending('cancel')}
+        onConfirm={cancel}
+        onClose={() => setConfirming(false)}
+      />
     </View>
   )
 }
@@ -201,16 +197,7 @@ function EventCard({ event, draftShown }: { event: Event; draftShown: boolean })
         event.state === 'DRAFT' &&
         draftShown && <Badge label="RASCUNHO · o Group vê só onde e quando" tone="gold" />
       )}
-      <Text
-        accessibilityRole="header"
-        style={[
-          styles.name,
-          { color: event.cancelled ? colors.textMuted : colors.text },
-          event.cancelled && styles.struck,
-        ]}
-      >
-        {event.name}
-      </Text>
+      <EventName event={event} size={26} />
       <Text style={[styles.where, { color: theme.badge(tone).text }]}>{where.join(' · ')}</Text>
     </View>
   )
@@ -412,7 +399,6 @@ const styles = StyleSheet.create({
   editLabel: { fontFamily: fonts.sans600, fontSize: 14, color: '#FFFFFF' },
   body: { marginTop: -70, paddingHorizontal: 16, gap: 14 },
   card: { borderRadius: 24, padding: 16, gap: 8 },
-  name: { fontFamily: fonts.sans700, fontSize: 26, lineHeight: 30 },
   struck: { textDecorationLine: 'line-through' },
   where: { fontFamily: fonts.sans600, fontSize: 14 },
   participants: {

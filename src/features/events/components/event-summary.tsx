@@ -19,6 +19,7 @@ import { scheduleItems } from '../schedule-lines'
 import { changeCount, changesLabel, eventSince } from '../since-last-seen'
 import { CancelledNotice } from './cancelled-notice'
 import { EventCover } from './event-cover'
+import { EventName } from './event-name'
 import { WasText } from './was-text'
 import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
 
@@ -60,6 +61,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
         <EventCover
           tone={tone}
           height={156}
+          cancelled={event.cancelled}
           illustration={{ name: illustrationOf(event.name), board: 'summary' }}
         >
           {groupName && (
@@ -87,16 +89,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
               )}
               {changes > 0 && <Badge label={changesLabel(changes)} tone="coral" />}
             </View>
-            <Text
-              accessibilityRole="header"
-              style={[
-                styles.name,
-                { color: event.cancelled ? colors.textMuted : colors.text },
-                event.cancelled && styles.struck,
-              ]}
-            >
-              {event.name}
-            </Text>
+            <EventName event={event} size={28} />
             <View style={[styles.facts, { borderColor: colors.divider }]}>
               <Fact
                 tone={tone}
@@ -282,7 +275,6 @@ const styles = StyleSheet.create({
   body: { marginTop: -72, paddingHorizontal: 16, gap: 10 },
   card: { borderRadius: 24, padding: 16, gap: 12, marginBottom: 6 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  name: { fontFamily: fonts.sans700, fontSize: 28, lineHeight: 30 },
   struck: { textDecorationLine: 'line-through' },
   facts: { borderTopWidth: 1, paddingTop: 12, flexDirection: 'row', gap: 8 },
   fact: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },

@@ -49,6 +49,8 @@ type Props = {
   tone: AutoTone
   /** The cover's height under the status bar: D-Resumo 156 (200 in the frame), D-Item 146. */
   height: number
+  /** Grayed, as D-Cancelado draws it. */
+  cancelled?: boolean
   /** The illustration, where the board has one (not D-Rascunho). */
   illustration?: { name: Illustration; board: Exclude<IllustrationBoard, 'featured'> }
   /** What the bar has on the right of "Voltar": the Group's or Event's name, or "Editar". */
@@ -61,11 +63,11 @@ type Props = {
  * Where the device draws no status bar (the web), the cover keeps the frame's full height, so the
  * card sits as low.
  */
-export function EventCover({ tone, height, illustration, children }: Props) {
+export function EventCover({ tone, height, cancelled = false, illustration, children }: Props) {
   const theme = useTheme()
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const [from, to] = theme.cover(tone)
+  const [from, to] = cancelled ? theme.cancelledCover(tone) : theme.cover(tone)
 
   return (
     <View

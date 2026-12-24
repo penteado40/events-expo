@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   BackButton,
   Button,
+  ConfirmSheet,
   ErrorState,
   Icon,
   ListSkeleton,
@@ -245,18 +246,16 @@ function Details({ groupId, team, back }: { groupId: number; team: Team; back: R
         <Button label="Concluir" variant="secondary" onPress={close} />
       </Sheet>
 
-      <Sheet visible={sheet === 'delete'} title={`Apagar o Team ${team.name}?`} onClose={close}>
-        <Text style={[textStyles.body, { color: colors.textMuted }]}>
-          As pessoas continuam no {group?.name ?? 'Group'}. Os Events e itens já montados não mudam.
-        </Text>
-        <Button
-          label="Apagar"
-          variant="danger"
-          loading={remove.isPending}
-          onPress={confirmDelete}
-        />
-        <Button label="Cancelar" variant="link" onPress={close} />
-      </Sheet>
+      <ConfirmSheet
+        visible={sheet === 'delete'}
+        title={`Apagar o Team ${team.name}?`}
+        message={`As pessoas continuam no ${group?.name ?? 'Group'}. Os Events e itens já montados não mudam.`}
+        confirmLabel="Apagar"
+        backLabel="Cancelar"
+        loading={remove.isPending}
+        onConfirm={confirmDelete}
+        onClose={close}
+      />
     </View>
   )
 }

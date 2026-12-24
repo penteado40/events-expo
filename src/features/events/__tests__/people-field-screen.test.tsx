@@ -1,11 +1,10 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
+import { fireEvent, screen, waitFor } from '@testing-library/react-native'
 
 import { mockBackend } from '@/shared/mock-backend'
-import { useSession, userSchema } from '@/shared/session'
 
 import { EditItemScreen, NewItemScreen } from '../components/item-editor-screen'
 import * as itemWrites from '../hooks/use-item-writes'
+import { renderAs } from './render-as'
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() }
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
@@ -23,15 +22,6 @@ const MANAUS = 3
 const TRANSLADO = 8
 const LU = 5
 
-async function renderAsOwner(ui: React.ReactElement) {
-  const user = userSchema.parse(mockBackend.user(OWNER))
-  useSession.setState({ session: { id: `demo-${OWNER}`, user, live: false } })
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
-  await render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
-}
-
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }))
 const fieldsOf = async (itemId: number) => {
   const { generalInfo, timeline } = await mockBackend.schedule(BRUNO, MANAUS)
@@ -42,7 +32,7 @@ beforeEach(() => mockRouter.back.mockClear())
 
 describe('a Field of people in the item editor', () => {
   it('writes a note, shows the notes to everyone, adds a loose name and a Participant, and takes someone out', async () => {
-    await renderAsOwner(<EditItemScreen eventId={MANAUS} itemId={TRANSLADO} />)
+    await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={TRANSLADO} />)
 
     await fireEvent.changeText(await screen.findByLabelText('Nota de Lu Andrade'), 'janela')
     expect(screen.getByText('SEM LOGIN')).toBeOnTheScreen()
@@ -73,7 +63,7 @@ describe('a Field of people in the item editor', () => {
 
   it('marks who left the Event as "fora do Event", and takes them out', async () => {
     await mockBackend.removeParticipant(BRUNO, MANAUS, LU)
-    await renderAsOwner(<EditItemScreen eventId={MANAUS} itemId={TRANSLADO} />)
+    await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={TRANSLADO} />)
 
     expect(await screen.findByText('fora do Event')).toBeOnTheScreen()
     await press('Tirar Lu Andrade')
@@ -87,7 +77,7 @@ describe('a Field of people in the item editor', () => {
   })
 
   it('creates an item with a Field of people, its loose name, notes only for each one', async () => {
-    await renderAsOwner(<NewItemScreen eventId={MANAUS} />)
+    await renderAs(OWNER, <NewItemScreen eventId={MANAUS} />)
 
     await fireEvent.changeText(await screen.findByLabelText('Nome do item'), 'Ida ao teatro')
     await press('+ Field de pessoas')
@@ -122,7 +112,7 @@ describe('the item editor where the events-api has no Highlight nor Personal not
     jest.spyOn(itemWrites, 'itemHighlightAvailable').mockReturnValue(false)
     jest.spyOn(itemWrites, 'personalNotesAvailable').mockReturnValue(false)
 
-    await renderAsOwner(<EditItemScreen eventId={MANAUS} itemId={TRANSLADO} />)
+    await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={TRANSLADO} />)
 
     expect(await screen.findByText('Matias Costa')).toBeOnTheScreen()
     expect(screen.queryByLabelText('Nota de Matias Costa')).toBeNull()

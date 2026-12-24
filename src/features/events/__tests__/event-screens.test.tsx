@@ -1,11 +1,10 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
+import { fireEvent, screen, waitFor } from '@testing-library/react-native'
 
 import { mockBackend } from '@/shared/mock-backend'
-import { useSession, userSchema } from '@/shared/session'
 
 import { EditEventScreen, NewEventScreen } from '../components/event-form-screen'
 import { EventScreen } from '../components/event-screen'
+import { renderAs } from './render-as'
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() }
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
@@ -28,16 +27,6 @@ jest.mock('@react-native-community/datetimepicker', () => {
 const OWNER = 2
 const VIEWER = 5
 const BRUNO = { email: 'bruno.reis@example.com' }
-
-/** A Demo mode Session of a sample User: `events` answers from the shared mock backend. */
-async function renderAs(userId: number, ui: React.ReactElement) {
-  const user = userSchema.parse(mockBackend.user(userId))
-  useSession.setState({ session: { id: `demo-${userId}`, user, live: false } })
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
-  await render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
-}
 
 const field = (label: string) => screen.getByLabelText(label)
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }))

@@ -1,11 +1,10 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native'
 
 import { mockBackend } from '@/shared/mock-backend'
-import { useSession, userSchema } from '@/shared/session'
 
 import { EventScreen } from '../components/event-screen'
 import { TimelineScreen } from '../components/timeline-screen'
+import { renderAs } from './render-as'
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() }
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
@@ -19,15 +18,6 @@ const DRAFT = 2
 const MANAUS = 3
 const FROZEN_NOTICE =
   'Este Event não vai mais acontecer. A programação fica aqui para consulta e não muda enquanto estiver cancelado.'
-
-async function renderAs(userId: number, ui: React.ReactElement) {
-  const user = userSchema.parse(mockBackend.user(userId))
-  useSession.setState({ session: { id: `demo-${userId}`, user, live: false } })
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
-}
 
 const button = (name: string) => screen.queryByRole('button', { name })
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }))
@@ -55,7 +45,7 @@ describe('cancelling an Event, for its Owner', () => {
     expect((await mockBackend.event(BRUNO, MANAUS)).cancelled).toBe(false)
   })
 
-  it('confirmed, freezes it: struck, CANCELADO, the notice, and nothing to edit', async () => {
+  it('confirmed, freezes it: CANCELADO, the notice, and nothing to edit', async () => {
     await renderAs(OWNER, <EventScreen eventId={MANAUS} />)
     await screen.findByText('Saída Manaus')
 
@@ -63,9 +53,6 @@ describe('cancelling an Event, for its Owner', () => {
     await confirmCancel()
 
     expect(await screen.findByText('CANCELADO')).toBeOnTheScreen()
-    expect(screen.getByRole('header', { name: 'Saída Manaus' })).toHaveStyle({
-      textDecorationLine: 'line-through',
-    })
     expect(screen.getByText(FROZEN_NOTICE)).toBeOnTheScreen()
     for (const gone of ['Editar', '+ Item', 'Cancelar Event']) expect(button(gone)).toBeNull()
     expect((await mockBackend.event(BRUNO, MANAUS)).cancelled).toBe(true)
@@ -101,6 +88,23 @@ describe('cancelling an Event, for its Owner', () => {
       await screen.findByText('O Event está cancelado. Descancele para alterar.'),
     ).toBeOnTheScreen()
     await waitFor(() => expect(button('Descancelar')).toBeOnTheScreen())
+  })
+
+  it('drops the refusal once the Event is uncancelled elsewhere', async () => {
+    const refusal = 'O Event está cancelado. Descancele para alterar.'
+    const { client } = await renderAs(OWNER, <EventScreen eventId={MANAUS} />)
+    await screen.findByText('Saída Manaus')
+    await mockBackend.cancelEvent(BRUNO, MANAUS)
+    await press('Cancelar Event')
+    await confirmCancel()
+    await screen.findByText(refusal)
+    await waitFor(() => expect(button('Descancelar')).toBeOnTheScreen())
+
+    await mockBackend.uncancelEvent(BRUNO, MANAUS)
+    await act(() => client.invalidateQueries())
+
+    await waitFor(() => expect(button('Cancelar Event')).toBeOnTheScreen())
+    expect(screen.queryByText(refusal)).toBeNull()
   })
 })
 

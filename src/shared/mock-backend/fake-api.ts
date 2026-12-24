@@ -17,6 +17,14 @@ import {
 /** The base URL tests serve the fake API from. */
 export const BASE_URL = 'http://api.test/api/v1'
 
+/** The moves of an Event's state, by the path the API gives each. */
+const EVENT_MOVES = {
+  publish: 'publishEvent',
+  cancel: 'cancelEvent',
+  uncancel: 'uncancelEvent',
+} as const
+const EVENT_MOVE_ROUTE = new RegExp(`^POST /events/(\\d+)/(${Object.keys(EVENT_MOVES).join('|')})$`)
+
 const STATUS_BY_CODE: Record<string, number> = {
   VALIDATION_ERROR: 400,
   UNAUTHENTICATED: 401,
@@ -130,11 +138,9 @@ export function createFakeApi({
       if (event?.[1] === 'PATCH') {
         return json(200, { data: await backend.updateEvent(identity, Number(event[2]), body()) })
       }
-      const eventMove = route.match(/^POST \/events\/(\d+)\/(publish|cancel|uncancel)$/)
+      const eventMove = route.match(EVENT_MOVE_ROUTE)
       if (eventMove) {
-        const move = (
-          { publish: 'publishEvent', cancel: 'cancelEvent', uncancel: 'uncancelEvent' } as const
-        )[eventMove[2] as 'publish' | 'cancel' | 'uncancel']
+        const move = EVENT_MOVES[eventMove[2] as keyof typeof EVENT_MOVES]
         return json(200, { data: await backend[move](identity, Number(eventMove[1])) })
       }
       const itemBody = () => JSON.parse(String(init?.body ?? '{}')) as EventItemBody

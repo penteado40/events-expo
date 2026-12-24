@@ -15,6 +15,7 @@ import {
   BackButton,
   Badge,
   Button,
+  ConfirmSheet,
   ErrorState,
   Icon,
   OfflineNotice,
@@ -64,10 +65,11 @@ import { WasText } from './was-text'
  * struck; one of a chosen list, how many it has ("SÓ 3 PESSOAS"). An item with actions for the
  * person (`itemActions`: editar, publicar, cancelar, descancelar, apagar) opens them, with its last
  * change; a Cancelled Event has none, and a notice says it will not happen. A Participant of a
- * published Event (PROJ-224) sees the items that reach them, each with their own Fields of people ("Seu carro: Carro 1 - EC"), opening the
- * item, and the Event's bar below. Since the Last seen (stories 32–35), a changed item has what
- * was seen struck beside what is now, in coral; a new one "NOVO"; one that no longer reaches the
- * person stays as a ghost, struck, "você não está mais neste item". Opening it marks the Last seen.
+ * published Event (PROJ-224) sees the items that reach them, each with their own Fields of people
+ * ("Seu carro: Carro 1 - EC"), opening the item, and the Event's bar below. Since the Last seen
+ * (stories 32–35), a changed item has what was seen struck beside what is now, in coral; a new one
+ * "NOVO"; one that no longer reaches the person stays as a ghost, struck, "você não está mais neste
+ * item". Opening it marks the Last seen.
  */
 export function TimelineScreen({
   eventId,
@@ -699,19 +701,17 @@ function ItemActions({
 
   if (confirming) {
     return (
-      <Sheet visible title={`Apagar ${line.name}?`} onClose={onClose}>
-        <Text style={[textStyles.body, { color: colors.textMuted }]}>
-          O item sai da programação e não dá para desfazer.
-        </Text>
-        {errorText}
-        <Button
-          label="Apagar"
-          variant="danger"
-          loading={remove.isPending}
-          onPress={() => run(() => remove.mutateAsync(line.id), 'Não foi possível apagar.')}
-        />
-        <Button label="Voltar" variant="link" onPress={() => setConfirming(false)} />
-      </Sheet>
+      <ConfirmSheet
+        visible
+        title={`Apagar ${line.name}?`}
+        message="O item sai da programação e não dá para desfazer."
+        confirmLabel="Apagar"
+        loading={remove.isPending}
+        error={error}
+        onConfirm={() => run(() => remove.mutateAsync(line.id), 'Não foi possível apagar.')}
+        onClose={onClose}
+        onBack={() => setConfirming(false)}
+      />
     )
   }
   const pending = (to: ItemMove) => move.isPending && move.variables?.move === to
