@@ -75,6 +75,13 @@ export function assembleSchedule(
   return { generalInfo, days, isEmpty: generalInfo.length === 0 && days.length === 0 }
 }
 
+/**
+ * Whether a Participant is told the schedule is not out yet (story 49): nothing in the lines of
+ * the Timeline, ghosts included, as one is something to see. A Cancelled Event has its own notice.
+ */
+export const isNotOutYet = (event: { cancelled: boolean }, timeline: ScheduleLines) =>
+  !event.cancelled && timeline.isEmpty
+
 /** Every item of the schedule, the General info's first. */
 export function scheduleItems(schedule: Schedule): EventItem[] {
   return [...schedule.generalInfo, ...schedule.timeline.flatMap((day) => day.items)]

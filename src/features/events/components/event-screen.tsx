@@ -34,18 +34,20 @@ import { CancelledNotice } from './cancelled-notice'
 import { EventCover } from './event-cover'
 import { EventName } from './event-name'
 import { EventSummaryScreen } from './event-summary'
+import { NotGoingScreen } from './not-going-screen'
 
 /**
  * An Event's screen (D-Rascunho, PROJ-217, PROJ-220): the cover in its automatic color, and the
  * card over it with the name, where and when in its timezone. Owners see the Draft, "Editar" and
  * the schedule in short (the General info and a line per day, with "+ Item" until the Event is
  * Cancelled; an item in Draft marked "RASCUNHO", a Cancelled one struck, "CANCELADO", as in the
- * Timeline), which opens the Timeline; a Viewer only where and when. Every Group member sees how
- * many go, opening the Participants (PROJ-222). Its Owners move it from the foot: "Publicar" a
- * Draft, "Cancelar Event", "Descancelar" (stories 55 and 56); Cancelled, a notice says it will not
- * happen. A Participant of a published Event sees its Summary instead (`EventSummaryScreen`,
- * PROJ-224). Opening it marks the Last seen of whoever goes (story 36); the production, who sees
- * the Drafts and makes the changes, has none marked.
+ * Timeline), which opens the Timeline, and how many go, opening the Participants (PROJ-222). Its
+ * Owners move it from the foot: "Publicar" a Draft, "Cancelar Event", "Descancelar" (stories 55
+ * and 56); Cancelled, a notice says it will not happen. A Participant of a published Event sees
+ * its Summary instead (`EventSummaryScreen`, PROJ-224); a Viewer who does not go, why they have
+ * none (`NotGoingScreen`, PROJ-229); one who goes to a Draft, only where, when and how many go.
+ * Opening it marks the Last seen of whoever goes (story 36); the production, who sees the Drafts
+ * and makes the changes, has none marked.
  */
 export function EventScreen({ eventId }: { eventId: number }) {
   const { colors } = useTheme()
@@ -61,6 +63,9 @@ export function EventScreen({ eventId }: { eventId: number }) {
 
   if (event.data && user && can && can.seesSchedule && !can.seesDrafts) {
     return <EventSummaryScreen event={event.data} viewerId={user.id} />
+  }
+  if (event.data && can?.notGoing) {
+    return <NotGoingScreen event={event.data} />
   }
 
   return (

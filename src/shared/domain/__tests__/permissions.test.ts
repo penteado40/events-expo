@@ -60,6 +60,14 @@ describe('eventPermissions', () => {
         who !== 'Viewer Participant' && who !== 'Viewer não Participant' && state === 'Cancelled',
       seesDrafts,
       seesSchedule,
+      notGoing: who === 'Viewer não Participant',
+    })
+  })
+
+  it('does not say a Viewer is not going where the API does not say', () => {
+    expect(eventPermissions('VIEWER', { ...states.publicado, isParticipant: null })).toMatchObject({
+      notGoing: false,
+      seesSchedule: false,
     })
   })
 })

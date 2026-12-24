@@ -4,7 +4,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { Badge, ErrorState, Icon, ListSkeleton, QueryNotice } from '@/shared/components/ui'
 import { loadErrorMessage } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
-import { dayAndMonth, periodLabel, weekday } from '@/shared/domain/local-dates'
+import { dayAndMonth, longDate, periodLabel, weekday } from '@/shared/domain/local-dates'
 import { groupNameIn } from '@/shared/domain/group-role'
 import { timezoneCity } from '@/shared/domain/timezones'
 import { useSession } from '@/shared/session'
@@ -15,11 +15,12 @@ import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
 import { illustrationOf } from '../illustration'
 import { summaryCards, type SummaryCard } from '../personal-schedule'
-import { scheduleItems } from '../schedule-lines'
+import { assembleSchedule, isNotOutYet, scheduleItems } from '../schedule-lines'
 import { changeCount, changesLabel, eventSince } from '../since-last-seen'
 import { CancelledNotice } from './cancelled-notice'
 import { EventCover } from './event-cover'
 import { EventName } from './event-name'
+import { NoScheduleYet } from './no-schedule-yet'
 import { WasText } from './was-text'
 import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
 
@@ -31,6 +32,7 @@ import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
  * card opens its item. The Event's bar below. Since the Last seen (stories 18, 25, 32, 33): how
  * many changes ("3 MUDANÇAS"), where and when seen last struck beside what is now, and on each
  * card the old time struck or "NOVO". Cancelled, a notice says it will not happen (story 48).
+ * With no items for them, it says the schedule is not out yet (D-TimelineVazia, story 49).
  */
 export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId: number }) {
   const theme = useTheme()
@@ -45,6 +47,11 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
   const changes = schedule.data ? changeCount(schedule.data) : 0
   const was = schedule.data ? eventSince(event, schedule.data) : {}
   const { period } = event
+  const oneDay = period.startDate === period.endDate
+  const notOutYet =
+    !!schedule.data &&
+    isNotOutYet(event, assembleSchedule(schedule.data, period, { withRemoved: true }))
+  const moved = was.place !== undefined || was.period !== undefined
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
@@ -62,7 +69,9 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
           tone={tone}
           height={156}
           cancelled={event.cancelled}
-          illustration={{ name: illustrationOf(event.name), board: 'summary' }}
+          illustration={
+            notOutYet ? undefined : { name: illustrationOf(event.name), board: 'summary' }
+          }
         >
           {groupName && (
             <Text numberOfLines={1} style={[styles.groupName, { color: palette[tone][100] }]}>
@@ -75,6 +84,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
           <View
             style={[
               styles.card,
+              notOutYet && styles.cardNotOutYet,
               {
                 backgroundColor: colors.surface,
                 boxShadow: `0 18px 32px -18px ${palette[tone][900]}80`,
@@ -90,26 +100,32 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
               {changes > 0 && <Badge label={changesLabel(changes)} tone="coral" />}
             </View>
             <EventName event={event} size={28} />
-            <View style={[styles.facts, { borderColor: colors.divider }]}>
-              <Fact
-                tone={tone}
-                icon="place"
-                title={event.place}
-                was={was.place}
-                detail={`horário de ${timezoneCity(period.timezone)}`}
-              />
-              <Fact
-                tone={tone}
-                icon="calendar"
-                title={periodLabel(period)}
-                was={was.period}
-                detail={
-                  period.startDate === period.endDate
-                    ? weekday(period.startDate)
-                    : `${weekday(period.startDate)} a ${weekday(period.endDate)}`
-                }
-              />
-            </View>
+            {notOutYet && !moved ? (
+              <Text style={[styles.where, { color: theme.badge(tone).text }]}>
+                {`${event.place} · ${oneDay ? longDate(period.startDate) : periodLabel(period)}`}
+              </Text>
+            ) : (
+              <View style={[styles.facts, { borderColor: colors.divider }]}>
+                <Fact
+                  tone={tone}
+                  icon="place"
+                  title={event.place}
+                  was={was.place}
+                  detail={`horário de ${timezoneCity(period.timezone)}`}
+                />
+                <Fact
+                  tone={tone}
+                  icon="calendar"
+                  title={periodLabel(period)}
+                  was={was.period}
+                  detail={
+                    oneDay
+                      ? weekday(period.startDate)
+                      : `${weekday(period.startDate)} a ${weekday(period.endDate)}`
+                  }
+                />
+              </View>
+            )}
           </View>
 
           {event.cancelled && <CancelledNotice hasSchedule={hasItems} />}
@@ -121,6 +137,8 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
             />
           ) : !cards ? (
             <ListSkeleton />
+          ) : notOutYet ? (
+            <NoScheduleYet tone={tone} />
           ) : event.cancelled && !hasItems ? null : cards.length === 0 ? (
             <Text style={[textStyles.body, { color: colors.textMuted }]}>
               Nada no Resumo por enquanto. A programação inteira está na Timeline.
@@ -274,8 +292,10 @@ const styles = StyleSheet.create({
   groupName: { flexShrink: 1, fontFamily: fonts.sans400, fontSize: 13 },
   body: { marginTop: -72, paddingHorizontal: 16, gap: 10 },
   card: { borderRadius: 24, padding: 16, gap: 12, marginBottom: 6 },
+  cardNotOutYet: { gap: 10 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   struck: { textDecorationLine: 'line-through' },
+  where: { fontFamily: fonts.sans600, fontSize: 14 },
   facts: { borderTopWidth: 1, paddingTop: 12, flexDirection: 'row', gap: 8 },
   fact: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   factIcon: {

@@ -1,5 +1,5 @@
 import type { ColorValue } from 'react-native'
-import Svg, { Circle, Path } from 'react-native-svg'
+import Svg, { Circle, Path, Rect } from 'react-native-svg'
 
 import { decorativeSvg } from './decorative-svg'
 
@@ -54,6 +54,12 @@ const ICONS = {
     <>
       <Circle cx={12} cy={12} r={9} />
       <Path d="M8 8l8 8" />
+    </>
+  ),
+  lock: (
+    <>
+      <Rect x={5} y={11} width={14} height={9} rx={2} />
+      <Path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </>
   ),
   trash: <Path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,

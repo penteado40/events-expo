@@ -11,6 +11,7 @@ const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navig
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
 
 const OWNER = 2
+const LU = 5
 const VOCAL_LIVRE = 1
 const MANAUS = 3
 
@@ -105,6 +106,33 @@ describe('"Agora"', () => {
 
     expect(await screen.findByText(/^Começa hoje às \d\d:\d\d$/)).toBeOnTheScreen()
     expect(screen.getByText('SEU PRÓXIMO EVENT')).toBeOnTheScreen()
+  })
+
+  it('leaves the Event someone was just taken out of, reading the list again', async () => {
+    setToday('2026-11-21T12:00:00-04:00')
+    const list = await eventsRepository.listByGroup(VOCAL_LIVRE)
+    const without = list.map((e) => (e.id === MANAUS ? { ...e, isParticipant: false } : e))
+    jest
+      .spyOn(eventsRepository, 'listByGroup')
+      .mockResolvedValue(without)
+      .mockResolvedValueOnce(list)
+    jest.spyOn(eventsRepository, 'get').mockResolvedValue(without.find((e) => e.id === MANAUS)!)
+
+    await renderAs(LU, <NowScreen groupId={VOCAL_LIVRE} />)
+
+    expect(await screen.findByRole('header', { name: 'Agora·' })).toBeOnTheScreen()
+    expect(await screen.findByText(/SEU PRÓXIMO EVENT|nenhum Event em andamento/)).toBeOnTheScreen()
+    expect(screen.queryByRole('button', { name: 'Voltar' })).toBeNull()
+  })
+
+  it('says in the card of a next Event with no items that the schedule is not out yet', async () => {
+    setToday('2026-11-03T12:00:00-03:00')
+    await renderAs(LU, <NowScreen groupId={VOCAL_LIVRE} />)
+
+    fireEvent.press(await screen.findByRole('button', { name: /^Ensaio geral/ }))
+
+    expect(await screen.findByText('A programação ainda não saiu.')).toBeOnTheScreen()
+    expect(screen.queryByText(/Nada no Resumo/)).toBeNull()
   })
 
   it('has only its title in the header', async () => {

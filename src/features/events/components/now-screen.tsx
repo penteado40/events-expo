@@ -26,6 +26,7 @@ import { useSchedule } from '../hooks/use-schedule'
 import { illustrationOf } from '../illustration'
 import { eventDay, nowView, startsIn } from '../now-view'
 import { itemsForYou, nextItemFor, summaryCards } from '../personal-schedule'
+import { assembleSchedule, isNotOutYet } from '../schedule-lines'
 import { CoverIllustration } from './event-cover'
 import { SummaryCardRow } from './event-summary'
 import { TimelineScreen } from './timeline-screen'
@@ -274,6 +275,9 @@ function NextSummary({ event, onOpen }: { event: Event; onOpen: () => void }) {
   const viewerId = useSession((state) => state.session?.user.id)
   const schedule = useSchedule(event.id)
   const all = schedule.data && viewerId ? summaryCards(schedule.data, event.period, viewerId) : null
+  const notOutYet =
+    !!schedule.data &&
+    isNotOutYet(event, assembleSchedule(schedule.data, event.period, { withRemoved: true }))
   const cards = all && [
     ...all.filter((card) => card.date === null),
     ...all.filter((card) => card.date !== null).slice(0, HIGHLIGHTS),
@@ -289,7 +293,7 @@ function NextSummary({ event, onOpen }: { event: Event; onOpen: () => void }) {
       ))}
       {cards?.length === 0 && (
         <Text style={[textStyles.caption, { color: colors.textMuted }]}>
-          Nada no Resumo por enquanto.
+          {notOutYet ? 'A programação ainda não saiu.' : 'Nada no Resumo por enquanto.'}
         </Text>
       )}
       <View style={styles.open}>

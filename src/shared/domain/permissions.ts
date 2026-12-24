@@ -32,6 +32,8 @@ export type EventPermissions = {
    * Participant of a published Event, a Cancelled one too, frozen for reference (story 48).
    */
   seesSchedule: boolean
+  /** A Viewer who is not a Participant: told so, with only where, when and who goes (story 46). */
+  notGoing: boolean
 }
 
 /**
@@ -53,6 +55,7 @@ export function eventPermissions(
       uncancels: false,
       seesDrafts: false,
       seesSchedule: event.isParticipant === true && event.state === 'PUBLISHED',
+      notGoing: event.isParticipant === false,
     }
   }
   const edits = !event.cancelled
@@ -64,5 +67,6 @@ export function eventPermissions(
     uncancels: event.cancelled,
     seesDrafts: true,
     seesSchedule: true,
+    notGoing: false,
   }
 }
