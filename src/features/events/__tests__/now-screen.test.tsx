@@ -6,6 +6,7 @@ import { eventsRepository, scheduleRepository } from '../api'
 import { TimelineScreen } from '../components/timeline-screen'
 import { NowScreen } from '../components/now-screen'
 import { renderAs } from './render-as'
+import { setToday } from './set-today'
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() }
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
@@ -14,26 +15,6 @@ const OWNER = 2
 const LU = 5
 const VOCAL_LIVRE = 1
 const MANAUS = 3
-
-/** Only the clock is fake: the query client and the screens keep their real timers. */
-function setToday(iso: string) {
-  jest.useFakeTimers({
-    now: new Date(iso),
-    doNotFake: [
-      'setTimeout',
-      'clearTimeout',
-      'setInterval',
-      'clearInterval',
-      'setImmediate',
-      'clearImmediate',
-      'nextTick',
-      'queueMicrotask',
-      'requestAnimationFrame',
-      'cancelAnimationFrame',
-      'performance',
-    ],
-  })
-}
 
 afterEach(() => {
   jest.useRealTimers()

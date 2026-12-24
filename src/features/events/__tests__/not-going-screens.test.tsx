@@ -6,6 +6,7 @@ import { eventsRepository, participantsRepository } from '../api'
 import { EventScreen } from '../components/event-screen'
 import { TimelineScreen } from '../components/timeline-screen'
 import { renderAs } from './render-as'
+import { setToday } from './set-today'
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() }
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
@@ -19,9 +20,17 @@ const ENSAIO_DA_BANDA = 4
 const FESTIVAL_CANCELLED = 5
 const EXPLANATION =
   'Você não está entre os Participants, então a programação deste Event não aparece para você. Se vai, fale com a produção.'
+const FINISHED_EXPLANATION =
+  'Você não estava entre os Participants, então a programação deste Event não aparece para você.'
 
-beforeEach(() => mockRouter.push.mockClear())
-afterEach(() => jest.restoreAllMocks())
+beforeEach(() => {
+  mockRouter.push.mockClear()
+  setToday('2026-11-01T12:00:00-03:00')
+})
+afterEach(() => {
+  jest.useRealTimers()
+  jest.restoreAllMocks()
+})
 
 describe('an Event the Viewer does not go to', () => {
   it('shows only where and when, why there is no schedule, and who goes', async () => {
@@ -37,6 +46,19 @@ describe('an Event the Viewer does not go to', () => {
     expect(screen.getByText('Matias')).toBeOnTheScreen()
     expect(screen.queryByRole('tab')).toBeNull()
     expect(screen.queryByText(/Passagem de som/)).toBeNull()
+  })
+
+  it('of a Finished event, says they were not among who went, once it is over there', async () => {
+    // Already the 23rd in São Paulo, still the 22nd in Manaus.
+    setToday('2026-11-22T23:59:00-04:00')
+    const { unmount } = await renderAs(TIAGO, <EventScreen eventId={MANAUS} />)
+    expect(await screen.findByText(EXPLANATION)).toBeOnTheScreen()
+    await unmount()
+
+    setToday('2026-11-23T00:01:00-04:00')
+    await renderAs(TIAGO, <EventScreen eventId={MANAUS} />)
+    expect(await screen.findByText(FINISHED_EXPLANATION)).toBeOnTheScreen()
+    expect(screen.queryByText(/fale com a produção/)).toBeNull()
   })
 
   it('says the weekday and "um dia" for an Event of a single day', async () => {

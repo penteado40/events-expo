@@ -24,8 +24,9 @@ const eventObjectSchema = z.object({
    */
   cancelled: z.boolean().default(false),
   /**
-   * Whether the requester is a Participant; `null` where the API does not say (its list of Events,
-   * and the Super admin), shown as neither going nor "você não vai".
+   * Whether the requester is a Participant. `null` where the API does not say, shown as neither
+   * going nor "você não vai": `GET /events/:id` for the Super admin, or a list of Events from an
+   * events-api older than PROJ-265, which added it there (always `false` for the Super admin).
    */
   isParticipant: z.boolean().nullable().default(null),
 })

@@ -40,8 +40,9 @@ type Props = { groupId: number }
  * "Agora" (PROJ-231, D-Hoje): what is happening, or will, in the Events the person goes to. One
  * Event happening today opens its Timeline in the tab; more are cards, by start date; with none,
  * the next one in a card that opens its Summary in place; with none at all, a line saying so. The
- * Group's list does not say where the person goes, so the Events it leaves open are read one by
- * one first; an Event starting today is read too, to know whether its first item has come. The day turning changes the scene on the next read.
+ * Events the Group's list leaves open (`isParticipant: null`, an events-api older than PROJ-265)
+ * are read one by one first; an Event starting today is read too, to know whether its first item
+ * has come. The day turning changes the scene on the next read.
  */
 export function NowScreen({ groupId }: Props) {
   const { colors } = useTheme()

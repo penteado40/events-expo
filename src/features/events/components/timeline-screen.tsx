@@ -297,9 +297,11 @@ function Timeline({
               })}
             </ScrollView>
           )}
-          <Text style={[styles.caption, { color: muted }]}>
-            Cada hora é a do lugar onde o item acontece
-          </Text>
+          {!lines.isEmpty && (
+            <Text style={[styles.caption, { color: muted }]}>
+              Cada hora é a do lugar onde o item acontece
+            </Text>
+          )}
         </View>
 
         <View style={styles.body}>
@@ -309,7 +311,7 @@ function Timeline({
           {event.cancelled && <CancelledNotice hasSchedule={!lines.isEmpty} />}
           {lines.isEmpty &&
             (!production && isNotOutYet(event, lines) ? (
-              <NoScheduleYet tone={tone} />
+              <NoScheduleYet tone={tone} period={event.period} />
             ) : (
               <Text style={[textStyles.body, { color: colors.textMuted }]}>
                 Nenhum item ainda.{editable ? ' Toque em + Item para começar.' : ''}

@@ -11,8 +11,8 @@ export const participantsQueryKey = (eventId: number) =>
   ['events', eventId, 'participants'] as const
 
 /**
- * Whether Participants exist here: not over the events-api yet (PROJ-186, PROJ-190), where the app
- * shows and chooses none.
+ * Whether Participants exist here: today both the events-api and the mock have them. Where not, the
+ * app shows and chooses none.
  */
 export const participantsAvailable = () => participantsRepository.available()
 
