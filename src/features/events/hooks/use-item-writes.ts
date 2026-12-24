@@ -3,6 +3,7 @@ import { useRef } from 'react'
 
 import { itemsRepository, type EventItem, type EventItemChanges, type EventItemInput } from '../api'
 import { fieldKey, FieldWriteError, type FieldWrites } from '../item-draft'
+import { onEventWriteRefused } from './use-event'
 import { scheduleQueryKey } from './use-schedule'
 
 /**
@@ -79,6 +80,7 @@ async function writeFields(
  * read again either way.
  */
 export function useCreateItem(eventId: number) {
+  const client = useQueryClient()
   const invalidateSchedule = useInvalidateSchedule(eventId)
   const created = useRef<{ item: EventItem; added: Map<string, number> } | null>(null)
   return useMutation<EventItem, unknown, ItemSave<EventItemInput>>({
@@ -90,6 +92,7 @@ export function useCreateItem(eventId: number) {
       await writeFields(eventId, item.id, fields, created.current.added)
       return action === 'saveAndPublish' ? itemsRepository.publish(eventId, item.id) : item
     },
+    onError: (error) => onEventWriteRefused(client, eventId, error, { keepForm: true }),
     onSettled: invalidateSchedule,
   })
 }
@@ -99,6 +102,7 @@ export function useCreateItem(eventId: number) {
  * Fields; "Publicar" on an item in Draft publishes it after them.
  */
 export function useUpdateItem(eventId: number, itemId: number) {
+  const client = useQueryClient()
   const invalidateSchedule = useInvalidateSchedule(eventId)
   return useMutation<void, unknown, ItemSave<EventItemChanges | null>>({
     mutationFn: async ({ input, fields, action }) => {
@@ -106,15 +110,18 @@ export function useUpdateItem(eventId: number, itemId: number) {
       await writeFields(eventId, itemId, fields)
       if (action === 'saveAndPublish') await itemsRepository.publish(eventId, itemId)
     },
+    onError: (error) => onEventWriteRefused(client, eventId, error, { keepForm: true }),
     onSettled: invalidateSchedule,
   })
 }
 
 /** "Apagar", after the confirmation. */
 export function useDeleteItem(eventId: number) {
+  const client = useQueryClient()
   const invalidateSchedule = useInvalidateSchedule(eventId)
   return useMutation<void, unknown, number>({
     mutationFn: (itemId) => itemsRepository.remove(eventId, itemId),
+    onError: (error) => onEventWriteRefused(client, eventId, error),
     onSuccess: invalidateSchedule,
   })
 }
@@ -124,9 +131,11 @@ export type ItemMove = 'publish' | 'cancel' | 'uncancel'
 
 /** "Publicar", "Cancelar item" or "Descancelar", then the schedule read again. */
 export function useMoveItem(eventId: number) {
+  const client = useQueryClient()
   const invalidateSchedule = useInvalidateSchedule(eventId)
   return useMutation<EventItem, unknown, { itemId: number; move: ItemMove }>({
     mutationFn: ({ itemId, move }) => itemsRepository[move](eventId, itemId),
+    onError: (error) => onEventWriteRefused(client, eventId, error),
     onSuccess: invalidateSchedule,
   })
 }

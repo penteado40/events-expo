@@ -41,6 +41,10 @@ describe('themeFor', () => {
     }
   })
 
+  it("grays a Cancelled Event's cover as D-Cancelado does (grayscale 0.55)", () => {
+    expect(themeFor('light').cancelledCover('turquoise')).toEqual(['#182F31', '#498D91'])
+  })
+
   it('has the five steps for the brand blue, the six categorical tones, red and gray', () => {
     expect(Object.keys(palette)).toEqual([
       'blue',

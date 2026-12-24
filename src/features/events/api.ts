@@ -78,6 +78,8 @@ export function createHttpEventsRepository(http: HttpClient): EventsRepository {
     update: (eventId, changes) =>
       http.patch(`/events/${eventId}`, { body: changes, schema: eventSchema }),
     publish: (eventId) => http.post(`/events/${eventId}/publish`, { schema: eventSchema }),
+    cancel: (eventId) => http.post(`/events/${eventId}/cancel`, { schema: eventSchema }),
+    uncancel: (eventId) => http.post(`/events/${eventId}/uncancel`, { schema: eventSchema }),
   }
 }
 

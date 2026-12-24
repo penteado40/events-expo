@@ -1,10 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
+import { fireEvent, screen, waitFor } from '@testing-library/react-native'
 
 import { mockBackend } from '@/shared/mock-backend'
-import { useSession, userSchema } from '@/shared/session'
 
 import { EditItemScreen, NewItemScreen } from '../components/item-editor-screen'
+import { renderAs } from './render-as'
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() }
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
@@ -23,15 +22,6 @@ const PASSAGEM = 6
 /** Translado de volta, with Carro 1 - EC (Matias, Lu and Seu Raimundo). */
 const TRANSLADO = 8
 
-async function renderAsOwner(ui: React.ReactElement) {
-  const user = userSchema.parse(mockBackend.user(OWNER))
-  useSession.setState({ session: { id: `demo-${OWNER}`, user, live: false } })
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
-  await render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
-}
-
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }))
 const audienceOf = async (itemId: number) => {
   const { generalInfo, timeline } = await mockBackend.schedule(BRUNO, MANAUS)
@@ -43,7 +33,7 @@ beforeEach(() => mockRouter.back.mockClear())
 
 describe('"Quem vê" in the item editor', () => {
   it('chooses with the chips: a Team copies who of it goes, once; someone is taken out with ×', async () => {
-    await renderAsOwner(<EditItemScreen eventId={MANAUS} itemId={PASSAGEM} />)
+    await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={PASSAGEM} />)
 
     const todos = await screen.findByRole('switch', { name: 'Todos que vão, 4 pessoas' })
     expect(todos).toBeChecked()
@@ -74,7 +64,7 @@ describe('"Quem vê" in the item editor', () => {
   })
 
   it('adds someone avulso with "+ pessoa", counting before applying', async () => {
-    await renderAsOwner(<EditItemScreen eventId={MANAUS} itemId={PASSAGEM} />)
+    await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={PASSAGEM} />)
 
     await fireEvent.press(await screen.findByRole('switch', { name: 'Cantores' }))
     await press('+ pessoa')
@@ -97,7 +87,7 @@ describe('"Quem vê" in the item editor', () => {
   })
 
   it('cannot apply a chosen list with nobody in it', async () => {
-    await renderAsOwner(<EditItemScreen eventId={MANAUS} itemId={TRANSLADO} />)
+    await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={TRANSLADO} />)
 
     await screen.findByRole('button', { name: '+ pessoa' })
     await press('+ pessoa')
@@ -106,7 +96,7 @@ describe('"Quem vê" in the item editor', () => {
   })
 
   it('counts whoever is in a Field of people once, on top of the chosen', async () => {
-    await renderAsOwner(<EditItemScreen eventId={MANAUS} itemId={TRANSLADO} />)
+    await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={TRANSLADO} />)
 
     await screen.findByRole('button', { name: '+ pessoa' })
     await press('+ pessoa')
@@ -122,7 +112,7 @@ describe('"Quem vê" in the item editor', () => {
     await mockBackend.updateItem(BRUNO, MANAUS, PASSAGEM, {
       audience: { kind: 'SELECTED', userIds: [3] },
     })
-    await renderAsOwner(<EditItemScreen eventId={MANAUS} itemId={PASSAGEM} />)
+    await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={PASSAGEM} />)
 
     expect(await screen.findByText('1 de 4 vão')).toBeOnTheScreen()
     await press('+ pessoa')
@@ -135,7 +125,7 @@ describe('"Quem vê" in the item editor', () => {
   })
 
   it('creates an item for "Todos que vão" by default', async () => {
-    await renderAsOwner(<NewItemScreen eventId={MANAUS} />)
+    await renderAs(OWNER, <NewItemScreen eventId={MANAUS} />)
 
     await fireEvent.changeText(await screen.findByLabelText('Nome do item'), 'Jantar')
     expect(await screen.findByRole('switch', { name: 'Todos que vão, 4 pessoas' })).toBeChecked()
@@ -151,7 +141,7 @@ describe('"Quem vê" in the item editor', () => {
     await mockBackend.updateItem(BRUNO, MANAUS, PASSAGEM, {
       audience: { kind: 'SELECTED', userIds: [3, 4] },
     })
-    await renderAsOwner(<EditItemScreen eventId={MANAUS} itemId={PASSAGEM} />)
+    await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={PASSAGEM} />)
     expect(await screen.findByText('2 de 4 vão')).toBeOnTheScreen()
 
     // Matias leaves the Event while the editor is open.

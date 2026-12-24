@@ -7,10 +7,10 @@ import {
   BackButton,
   Badge,
   Button,
+  ConfirmSheet,
   ErrorState,
   ListSkeleton,
   Notice,
-  Sheet,
 } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { firstName as firstNameOf, initials } from '@/shared/domain/initials'
@@ -209,23 +209,18 @@ function Details({ groupId, person }: { groupId: number; person: Person }) {
         </View>
       )}
 
-      <Sheet
+      <ConfirmSheet
         visible={confirming}
         title={`Remover ${firstName} do Group?`}
+        message={`${firstName} deixa de ver o ${group?.name ?? 'Group'} e sai dos Teams.${
+          isPending ? ' O convite pendente deixa de valer.' : ''
+        }`}
+        confirmLabel="Remover"
+        backLabel="Cancelar"
+        loading={remove.isPending}
+        onConfirm={confirmRemove}
         onClose={() => setConfirming(false)}
-      >
-        <Text style={[textStyles.body, { color: colors.textMuted }]}>
-          {firstName} deixa de ver o {group?.name ?? 'Group'} e sai dos Teams.
-          {isPending ? ' O convite pendente deixa de valer.' : ''}
-        </Text>
-        <Button
-          label="Remover"
-          variant="danger"
-          loading={remove.isPending}
-          onPress={confirmRemove}
-        />
-        <Button label="Cancelar" variant="link" onPress={() => setConfirming(false)} />
-      </Sheet>
+      />
     </>
   )
 }

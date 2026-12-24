@@ -1,13 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
 
 import { internalError, networkError } from '@/shared/lib/api-error'
-import { mockBackend } from '@/shared/mock-backend'
-import { useSession, userSchema } from '@/shared/session'
 
 import { eventsRepository, scheduleRepository } from '../api'
 import { TimelineScreen } from '../components/timeline-screen'
 import { NowScreen } from '../components/now-screen'
+import { renderAs } from './render-as'
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() }
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
@@ -36,14 +34,6 @@ function setToday(iso: string) {
   })
 }
 
-async function renderAsOwner(ui: React.ReactElement) {
-  const user = userSchema.parse(mockBackend.user(OWNER))
-  useSession.setState({ session: { id: `demo-${OWNER}`, user, live: false } })
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  await render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
-  return client
-}
-
 afterEach(() => {
   jest.useRealTimers()
   jest.restoreAllMocks()
@@ -66,7 +56,7 @@ describe('"Agora"', () => {
   it("opens the Timeline of the Event happening today, without the Event's own bar or a way back", async () => {
     setToday('2026-11-21T12:00:00-04:00')
 
-    await renderAsOwner(<NowScreen groupId={VOCAL_LIVRE} />)
+    await renderAs(OWNER, <NowScreen groupId={VOCAL_LIVRE} />)
 
     expect(await screen.findByRole('header', { name: 'Saída Manaus·' })).toBeOnTheScreen()
     expect(screen.getByText('AGORA')).toBeOnTheScreen()
@@ -79,7 +69,7 @@ describe('"Agora"', () => {
     setToday('2026-11-21T12:00:00-04:00')
     await moveEvent(ENSAIO_GERAL, '2026-11-21', '2026-11-21')
 
-    await renderAsOwner(<NowScreen groupId={VOCAL_LIVRE} />)
+    await renderAs(OWNER, <NowScreen groupId={VOCAL_LIVRE} />)
 
     expect(await screen.findByText('EM ANDAMENTO · 2 EVENTS')).toBeOnTheScreen()
     expect(screen.getAllByText('AGORA')).toHaveLength(2)
@@ -93,7 +83,7 @@ describe('"Agora"', () => {
   it('shows the next Event the person goes to in a card that opens its Summary in place', async () => {
     setToday('2026-11-17T12:00:00-04:00')
 
-    await renderAsOwner(<NowScreen groupId={VOCAL_LIVRE} />)
+    await renderAs(OWNER, <NowScreen groupId={VOCAL_LIVRE} />)
 
     expect(await screen.findByText('SEU PRÓXIMO EVENT')).toBeOnTheScreen()
     expect(screen.getByText('Começa em 3 dias')).toBeOnTheScreen()
@@ -111,7 +101,7 @@ describe('"Agora"', () => {
   it('shows an Event starting today as the next one until its first item', async () => {
     setToday('2026-11-20T00:30:00-04:00')
 
-    await renderAsOwner(<NowScreen groupId={VOCAL_LIVRE} />)
+    await renderAs(OWNER, <NowScreen groupId={VOCAL_LIVRE} />)
 
     expect(await screen.findByText(/^Começa hoje às \d\d:\d\d$/)).toBeOnTheScreen()
     expect(screen.getByText('SEU PRÓXIMO EVENT')).toBeOnTheScreen()
@@ -120,7 +110,7 @@ describe('"Agora"', () => {
   it('has only its title in the header', async () => {
     setToday('2030-01-01T12:00:00-03:00')
 
-    await renderAsOwner(<NowScreen groupId={VOCAL_LIVRE} />)
+    await renderAs(OWNER, <NowScreen groupId={VOCAL_LIVRE} />)
 
     expect(await screen.findByRole('header', { name: 'Agora·' })).toBeOnTheScreen()
     expect(screen.queryByRole('button', { name: 'Perfil' })).toBeNull()
@@ -129,7 +119,7 @@ describe('"Agora"', () => {
   it('says so when the person goes to no Event ahead, and leads to Início', async () => {
     setToday('2030-01-01T12:00:00-03:00')
 
-    await renderAsOwner(<NowScreen groupId={VOCAL_LIVRE} />)
+    await renderAs(OWNER, <NowScreen groupId={VOCAL_LIVRE} />)
 
     expect(
       await screen.findByText('Você não tem nenhum Event em andamento nem marcado.'),
@@ -140,7 +130,7 @@ describe('"Agora"', () => {
 
   it('keeps the last read of the cards without a connection', async () => {
     setToday('2026-11-17T12:00:00-04:00')
-    const client = await renderAsOwner(<NowScreen groupId={VOCAL_LIVRE} />)
+    const { client } = await renderAs(OWNER, <NowScreen groupId={VOCAL_LIVRE} />)
     expect(await screen.findByText('Começa em 3 dias')).toBeOnTheScreen()
 
     jest.spyOn(eventsRepository, 'listByGroup').mockRejectedValue(networkError())
@@ -159,7 +149,7 @@ describe('"Agora" when the list does not say where the person goes', () => {
       .spyOn(eventsRepository, 'listByGroup')
       .mockResolvedValue(list.map((e) => ({ ...e, isParticipant: null })))
 
-    await renderAsOwner(<NowScreen groupId={VOCAL_LIVRE} />)
+    await renderAs(OWNER, <NowScreen groupId={VOCAL_LIVRE} />)
 
     expect(await screen.findByRole('header', { name: 'Saída Manaus·' })).toBeOnTheScreen()
   })
@@ -169,7 +159,7 @@ describe("the Timeline's today", () => {
   it('marks today with "HOJE" and the "agora" line', async () => {
     setToday('2026-11-21T12:00:00-04:00')
 
-    await renderAsOwner(<TimelineScreen eventId={MANAUS} />)
+    await renderAs(OWNER, <TimelineScreen eventId={MANAUS} />)
 
     expect(await screen.findByText('HOJE')).toBeOnTheScreen()
     expect(screen.getByLabelText(/^Agora, \d\d:\d\d$/)).toBeOnTheScreen()
@@ -178,7 +168,7 @@ describe("the Timeline's today", () => {
   it('has neither on a day outside the Event', async () => {
     setToday('2030-01-01T12:00:00-03:00')
 
-    await renderAsOwner(<TimelineScreen eventId={MANAUS} />)
+    await renderAs(OWNER, <TimelineScreen eventId={MANAUS} />)
 
     expect(await screen.findByRole('header', { name: 'Saída Manaus' })).toBeOnTheScreen()
     expect(screen.queryByText('HOJE')).toBeNull()
@@ -188,7 +178,7 @@ describe("the Timeline's today", () => {
 
 describe('the Timeline without a connection', () => {
   it('keeps the last read, says when it is from and reads again on "Tentar de novo"', async () => {
-    const client = await renderAsOwner(<TimelineScreen eventId={MANAUS} />)
+    const { client } = await renderAs(OWNER, <TimelineScreen eventId={MANAUS} />)
     expect(await screen.findByText('Saída Manaus')).toBeOnTheScreen()
     expect(screen.queryByText('Sem conexão')).toBeNull()
 
@@ -209,7 +199,7 @@ describe('the Timeline without a connection', () => {
   })
 
   it('does not say "Sem conexão" for a failure that is not the connection', async () => {
-    const client = await renderAsOwner(<TimelineScreen eventId={MANAUS} />)
+    const { client } = await renderAs(OWNER, <TimelineScreen eventId={MANAUS} />)
     expect(await screen.findByText('Saída Manaus')).toBeOnTheScreen()
 
     jest.spyOn(scheduleRepository, 'get').mockRejectedValue(internalError())

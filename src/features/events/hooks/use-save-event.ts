@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { eventsRepository, type Event, type EventChanges, type EventInput } from '../api'
-import { eventQueryKey } from './use-event'
+import { eventQueryKey, onEventWriteRefused } from './use-event'
 import { groupEventsQueryKey } from './use-group-events'
 
 /** After a write: the Event as the API answered it, and the Group's list read again. */
@@ -24,9 +24,11 @@ export function useCreateEvent(groupId: number) {
 
 /** "Salvar" on the editing: sends what changed. */
 export function useUpdateEvent(eventId: number) {
+  const client = useQueryClient()
   const saved = useOnEventSaved()
   return useMutation<Event, unknown, EventChanges>({
     mutationFn: (changes) => eventsRepository.update(eventId, changes),
+    onError: (error) => onEventWriteRefused(client, eventId, error, { keepForm: true }),
     onSuccess: saved,
   })
 }

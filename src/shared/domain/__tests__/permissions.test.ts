@@ -29,7 +29,7 @@ describe('eventPermissions', () => {
     Finished: { state: 'PUBLISHED', cancelled: false },
   }
 
-  // [edits the Event and its items, publishes, sees Drafts, sees the schedule]
+  // [edits the Event and its items (and may cancel it), publishes, sees Drafts, sees the schedule]
   const table: [Who, State, boolean, boolean, boolean, boolean][] = [
     ['Owner', 'Draft', true, true, true, true],
     ['Owner', 'publicado', true, false, true, true],
@@ -55,6 +55,9 @@ describe('eventPermissions', () => {
       editsEvent: edits,
       editsItems: edits,
       publishes,
+      cancels: edits,
+      uncancels:
+        who !== 'Viewer Participant' && who !== 'Viewer não Participant' && state === 'Cancelled',
       seesDrafts,
       seesSchedule,
     })

@@ -17,6 +17,14 @@ import {
 /** The base URL tests serve the fake API from. */
 export const BASE_URL = 'http://api.test/api/v1'
 
+/** The moves of an Event's state, by the path the API gives each. */
+const EVENT_MOVES = {
+  publish: 'publishEvent',
+  cancel: 'cancelEvent',
+  uncancel: 'uncancelEvent',
+} as const
+const EVENT_MOVE_ROUTE = new RegExp(`^POST /events/(\\d+)/(${Object.keys(EVENT_MOVES).join('|')})$`)
+
 const STATUS_BY_CODE: Record<string, number> = {
   VALIDATION_ERROR: 400,
   UNAUTHENTICATED: 401,
@@ -31,6 +39,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   SUPER_ADMIN_NOT_A_GROUP_MEMBER: 409,
   TEAM_NAME_TAKEN: 409,
   EVENT_CANCELLED: 409,
+  EVENT_NOT_CANCELLED: 409,
   EVENT_ITEM_NOT_DRAFT: 409,
   EVENT_ITEM_NOT_PUBLISHED: 409,
   EVENT_ITEM_CANCELLED: 409,
@@ -129,9 +138,10 @@ export function createFakeApi({
       if (event?.[1] === 'PATCH') {
         return json(200, { data: await backend.updateEvent(identity, Number(event[2]), body()) })
       }
-      const publish = route.match(/^POST \/events\/(\d+)\/publish$/)
-      if (publish) {
-        return json(200, { data: await backend.publishEvent(identity, Number(publish[1])) })
+      const eventMove = route.match(EVENT_MOVE_ROUTE)
+      if (eventMove) {
+        const move = EVENT_MOVES[eventMove[2] as keyof typeof EVENT_MOVES]
+        return json(200, { data: await backend[move](identity, Number(eventMove[1])) })
       }
       const itemBody = () => JSON.parse(String(init?.body ?? '{}')) as EventItemBody
       const items = route.match(/^POST \/events\/(\d+)\/items$/)

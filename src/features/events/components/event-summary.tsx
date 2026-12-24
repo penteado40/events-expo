@@ -15,8 +15,11 @@ import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
 import { illustrationOf } from '../illustration'
 import { summaryCards, type SummaryCard } from '../personal-schedule'
+import { scheduleItems } from '../schedule-lines'
 import { changeCount, changesLabel, eventSince } from '../since-last-seen'
+import { CancelledNotice } from './cancelled-notice'
 import { EventCover } from './event-cover'
+import { EventName } from './event-name'
 import { WasText } from './was-text'
 import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
 
@@ -27,7 +30,7 @@ import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
  * Highlight showing only those, the Fields of people as the viewer's own ("Seu quarto: 101"). A
  * card opens its item. The Event's bar below. Since the Last seen (stories 18, 25, 32, 33): how
  * many changes ("3 MUDANÇAS"), where and when seen last struck beside what is now, and on each
- * card the old time struck or "NOVO".
+ * card the old time struck or "NOVO". Cancelled, a notice says it will not happen (story 48).
  */
 export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId: number }) {
   const theme = useTheme()
@@ -38,6 +41,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
   const refresh = usePullRefresh(event.id)
   const tone = autoTone(event.id)
   const cards = schedule.data && summaryCards(schedule.data, event.period, viewerId)
+  const hasItems = !!schedule.data && scheduleItems(schedule.data).length > 0
   const changes = schedule.data ? changeCount(schedule.data) : 0
   const was = schedule.data ? eventSince(event, schedule.data) : {}
   const { period } = event
@@ -57,6 +61,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
         <EventCover
           tone={tone}
           height={156}
+          cancelled={event.cancelled}
           illustration={{ name: illustrationOf(event.name), board: 'summary' }}
         >
           {groupName && (
@@ -84,12 +89,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
               )}
               {changes > 0 && <Badge label={changesLabel(changes)} tone="coral" />}
             </View>
-            <Text
-              accessibilityRole="header"
-              style={[styles.name, { color: colors.text }, event.cancelled && styles.struck]}
-            >
-              {event.name}
-            </Text>
+            <EventName event={event} size={28} />
             <View style={[styles.facts, { borderColor: colors.divider }]}>
               <Fact
                 tone={tone}
@@ -112,6 +112,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
             </View>
           </View>
 
+          {event.cancelled && <CancelledNotice hasSchedule={hasItems} />}
           <QueryNotice query={schedule} />
           {schedule.error && !schedule.data ? (
             <ErrorState
@@ -120,7 +121,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
             />
           ) : !cards ? (
             <ListSkeleton />
-          ) : cards.length === 0 ? (
+          ) : event.cancelled && !hasItems ? null : cards.length === 0 ? (
             <Text style={[textStyles.body, { color: colors.textMuted }]}>
               Nada no Resumo por enquanto. A programação inteira está na Timeline.
             </Text>
@@ -274,7 +275,6 @@ const styles = StyleSheet.create({
   body: { marginTop: -72, paddingHorizontal: 16, gap: 10 },
   card: { borderRadius: 24, padding: 16, gap: 12, marginBottom: 6 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  name: { fontFamily: fonts.sans700, fontSize: 28, lineHeight: 30 },
   struck: { textDecorationLine: 'line-through' },
   facts: { borderTopWidth: 1, paddingTop: 12, flexDirection: 'row', gap: 8 },
   fact: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },

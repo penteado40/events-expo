@@ -1,12 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react-native'
+import { screen, waitFor, within } from '@testing-library/react-native'
 
 import { mockBackend } from '@/shared/mock-backend'
-import { useSession, userSchema } from '@/shared/session'
 
 import { EventScreen } from '../components/event-screen'
 import { ItemScreen } from '../components/item-screen'
 import { TimelineScreen } from '../components/timeline-screen'
+import { renderAs } from './render-as'
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() }
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
@@ -20,14 +19,7 @@ const CARRO_1 = 3
 const BRUNO = { email: 'bruno.reis@example.com' }
 
 /** Lu opens a screen of the Event, with nothing read before (a new opening). */
-async function luOpens(ui: React.ReactElement) {
-  const user = userSchema.parse(mockBackend.user(LU))
-  useSession.setState({ session: { id: `demo-${LU}`, user, live: false } })
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
-}
+const luOpens = (ui: React.ReactElement) => renderAs(LU, ui)
 
 /** Lu opens the Event and its Last seen is marked; then she leaves it. */
 async function luVisits() {

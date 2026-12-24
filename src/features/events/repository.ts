@@ -45,7 +45,7 @@ export interface EventsRepository {
   get(eventId: number): Promise<Event>
   /**
    * `PATCH /events/:id`: an Owner edits name, place and period, a Finished event too. Errors as
-   * `create`.
+   * `create`; `EVENT_CANCELLED` for a Cancelled one, frozen.
    */
   update(eventId: number, changes: EventChanges): Promise<Event>
   /**
@@ -54,6 +54,17 @@ export interface EventsRepository {
    * `EVENT_CANCELLED` for a Cancelled one; `FORBIDDEN` for a Viewer; `NOT_FOUND` outside the Group.
    */
   publish(eventId: number): Promise<Event>
+  /**
+   * `POST /events/:id/cancel`: an Owner (or the Super admin) cancels an Event in Draft or
+   * published; it stays visible, Cancelled, and frozen, its items too. One already Cancelled is
+   * `EVENT_CANCELLED`; `FORBIDDEN` for a Viewer; `NOT_FOUND` outside the Group.
+   */
+  cancel(eventId: number): Promise<Event>
+  /**
+   * `POST /events/:id/uncancel`: back to the state it was cancelled from, nothing lost. One not
+   * Cancelled is `EVENT_NOT_CANCELLED`; otherwise errors as `cancel`.
+   */
+  uncancel(eventId: number): Promise<Event>
 }
 
 /**

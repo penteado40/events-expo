@@ -44,6 +44,10 @@ export function createMockEventsRepository({
       eventSchema.parse(await backend.updateEvent(await identity(), eventId, changes)),
     publish: async (eventId) =>
       eventSchema.parse(await backend.publishEvent(await identity(), eventId)),
+    cancel: async (eventId) =>
+      eventSchema.parse(await backend.cancelEvent(await identity(), eventId)),
+    uncancel: async (eventId) =>
+      eventSchema.parse(await backend.uncancelEvent(await identity(), eventId)),
   }
 }
 

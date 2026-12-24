@@ -21,6 +21,10 @@ export type EventPermissions = {
   editsItems: boolean
   /** Only a Draft is published (story 55). */
   publishes: boolean
+  /** Draft or published, a Finished event too (story 56). */
+  cancels: boolean
+  /** The one write a Cancelled Event takes: back to how it was. */
+  uncancels: boolean
   /** Items in Draft, and the Event's own Draft badge: the production's. */
   seesDrafts: boolean
   /**
@@ -45,6 +49,8 @@ export function eventPermissions(
       editsEvent: false,
       editsItems: false,
       publishes: false,
+      cancels: false,
+      uncancels: false,
       seesDrafts: false,
       seesSchedule: event.isParticipant === true && event.state === 'PUBLISHED',
     }
@@ -54,6 +60,8 @@ export function eventPermissions(
     editsEvent: edits,
     editsItems: edits,
     publishes: edits && event.state === 'DRAFT',
+    cancels: edits,
+    uncancels: event.cancelled,
     seesDrafts: true,
     seesSchedule: true,
   }

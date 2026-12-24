@@ -46,6 +46,7 @@ const eventItemTimeWithoutDate = () =>
   new ApiError('EVENT_ITEM_TIME_WITHOUT_DATE', 'O Event item só pode ter hora se tiver data.')
 const eventCancelled = () =>
   new ApiError('EVENT_CANCELLED', 'O Event está cancelado. Descancele para alterar.')
+const eventNotCancelled = () => new ApiError('EVENT_NOT_CANCELLED', 'O Event não está cancelado.')
 const eventNotDraft = () =>
   new ApiError('EVENT_NOT_DRAFT', 'Só um Event em Draft pode ser publicado.')
 const eventItemNotDraft = () =>
@@ -1062,13 +1063,14 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
 
     /**
      * `PATCH /events/:id` (PROJ-182): an Owner or the Super admin edits name, place and period, a
-     * Finished event too; what is left out stays.
+     * Finished event too; what is left out stays. A Cancelled one is frozen: `EVENT_CANCELLED`.
      */
     async updateEvent(identity: VerifiedIdentity | null, eventId: number, body: EventBody) {
       await delay()
       const asker = requester(identity)
       const row = reachEvent(asker, eventId, { write: true })
       const { name, place, period } = checkEventBody(body, { partial: true })
+      if (row.cancelled) throw eventCancelled()
       if (name !== undefined) row.name = name
       if (place !== undefined) row.place = place
       if (period !== undefined) Object.assign(row, period)
@@ -1088,6 +1090,29 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
       if (row.cancelled) throw eventCancelled()
       if (row.state !== 'DRAFT') throw eventNotDraft()
       row.state = 'PUBLISHED'
+      return eventJson(row, asker)
+    },
+
+    /**
+     * `POST /events/:id/cancel` (events-api): an Owner or the Super admin cancels an Event in Draft
+     * or published, frozen until uncancelled; one already Cancelled is `EVENT_CANCELLED`.
+     */
+    async cancelEvent(identity: VerifiedIdentity | null, eventId: number) {
+      await delay()
+      const asker = requester(identity)
+      const row = reachEvent(asker, eventId, { write: true })
+      if (row.cancelled) throw eventCancelled()
+      row.cancelled = true
+      return eventJson(row, asker)
+    },
+
+    /** `POST /events/:id/uncancel` (events-api): back to the state it was cancelled from. */
+    async uncancelEvent(identity: VerifiedIdentity | null, eventId: number) {
+      await delay()
+      const asker = requester(identity)
+      const row = reachEvent(asker, eventId, { write: true })
+      if (!row.cancelled) throw eventNotCancelled()
+      row.cancelled = false
       return eventJson(row, asker)
     },
 

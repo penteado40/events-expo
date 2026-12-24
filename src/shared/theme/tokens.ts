@@ -61,12 +61,28 @@ export type Theme = {
   teamChip: (tone: Tone) => { bg: string; text: string }
   /** An Event's cover, the same in both modes. */
   cover: (tone: Tone) => Gradient
+  /** The same cover once the Event is Cancelled, grayed (D-Cancelado). */
+  cancelledCover: (tone: Tone) => Gradient
   timelineDot: (tone: Tone) => string
+}
+
+/** How much D-Cancelado grays the cover: its CSS `grayscale(0.55)`. */
+const CANCELLED_GRAY = 0.55
+
+/** CSS `grayscale()` worked out on the color: on iOS React Native ignores the filter by default. */
+function grayed(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  const mixed = [r, g, b].map((channel) =>
+    Math.round(channel + (luminance - channel) * CANCELLED_GRAY),
+  )
+  return `#${mixed.map((c) => c.toString(16).padStart(2, '0')).join('')}`.toUpperCase()
 }
 
 const shared = {
   header: [palette.blue[900], palette.blue[500]],
   cover: (tone: Tone) => [palette[tone][900], palette[tone][500]],
+  cancelledCover: (tone: Tone) => [grayed(palette[tone][900]), grayed(palette[tone][500])],
   timelineDot: (tone: Tone) => palette[tone][500],
 } as const satisfies Partial<Theme>
 

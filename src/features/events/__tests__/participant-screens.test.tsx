@@ -1,13 +1,10 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react-native'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react-native'
 import { Linking } from 'react-native'
-
-import { mockBackend } from '@/shared/mock-backend'
-import { useSession, userSchema } from '@/shared/session'
 
 import { EventScreen } from '../components/event-screen'
 import { ItemScreen } from '../components/item-screen'
 import { TimelineScreen } from '../components/timeline-screen'
+import { renderAs } from './render-as'
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() }
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
@@ -19,15 +16,6 @@ const MANAUS = 3
 const CHECK_IN = 4
 const SHOW = 5
 const TRANSLADO = 8
-
-async function renderAs(userId: number, ui: React.ReactElement) {
-  const user = userSchema.parse(mockBackend.user(userId))
-  useSession.setState({ session: { id: `demo-${userId}`, user, live: false } })
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
-  await render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
-}
 
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }))
 
@@ -43,8 +31,10 @@ describe('publishing the Event', () => {
 
     await press('Publicar')
 
-    expect(await screen.findByText('Turnê Minas')).toBeOnTheScreen()
-    expect(screen.queryByText('RASCUNHO · o Group vê só onde e quando')).toBeNull()
+    await waitFor(() =>
+      expect(screen.queryByText('RASCUNHO · o Group vê só onde e quando')).toBeNull(),
+    )
+    expect(screen.getByText('Turnê Minas')).toBeOnTheScreen()
     expect(screen.queryByRole('button', { name: 'Publicar' })).toBeNull()
   })
 

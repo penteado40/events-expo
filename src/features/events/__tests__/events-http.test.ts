@@ -78,6 +78,25 @@ describe('HTTP EventsRepository over the events-api as it is', () => {
     await expect(admin.get(7)).resolves.toMatchObject({ isParticipant: null })
   })
 
+  it('cancels and uncancels on their own routes, with no body, back to the state answered', async () => {
+    const cancelling = clientAnswering({ data: { ...API_EVENT, state: 'CANCELLED' } })
+    const uncancelling = clientAnswering({ data: API_EVENT })
+
+    await expect(createHttpEventsRepository(cancelling.http).cancel(7)).resolves.toMatchObject({
+      cancelled: true,
+    })
+    await expect(createHttpEventsRepository(uncancelling.http).uncancel(7)).resolves.toMatchObject({
+      state: 'DRAFT',
+      cancelled: false,
+    })
+
+    const sent = [...cancelling.fetch.mock.calls, ...uncancelling.fetch.mock.calls]
+    expect(sent.map(([url, init]) => [init?.method, url, init?.body])).toEqual([
+      ['POST', 'https://api.test/events/7/cancel', undefined],
+      ['POST', 'https://api.test/events/7/uncancel', undefined],
+    ])
+  })
+
   it('keeps what the API says once it sends it', async () => {
     const repo = repositoryAnswering({
       data: { ...API_EVENT, cancelled: true, isParticipant: true },
