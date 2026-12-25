@@ -3,12 +3,37 @@ import type { Team } from '@/shared/domain/team'
 
 import type { Participant } from './schemas'
 
+/**
+ * What the Participants are called. Of a Finished event the app knows who was on the list, not who
+ * was there: it says "na lista", never that someone went.
+ */
+export const participantsWords = (finished: boolean) =>
+  finished
+    ? {
+        title: 'Participants',
+        count: (going: number, group: number) => `${going} de ${group} do Group na lista`,
+        howToMark:
+          'A lista nasceu copiada do Group ou dos Teams. Marque quem fica na lista e desmarque quem sai.',
+        wholeTeam: (team: string) => `${team}, todos na lista`,
+        empty: 'Ninguém na lista deste Event',
+        notGoing: 'fora da lista',
+      }
+    : {
+        title: 'Quem vai',
+        count: (going: number, group: number) => `${going} de ${group} do Group vão`,
+        howToMark:
+          'A lista nasceu copiada do Group ou dos Teams. Marque quem vai e desmarque quem não vai.',
+        wholeTeam: (team: string) => `${team}, todos vão`,
+        empty: 'Ninguém vai a este Event ainda.',
+        notGoing: 'não vai',
+      }
+
 /** A person on the Participants screen (D-Participants). */
 export type ParticipantRow = {
   userId: number
   name: string
   going: boolean
-  /** Under the name: their Teams, "Owner" and "não vai" ("Produção · Owner"). */
+  /** Under the name: their Teams, "Owner" and "não vai" ("fora da lista"): "Produção · Owner". */
   detail: string
   /** Their first Team, which colors the avatar; none for someone in no Team. */
   firstTeamId: number | null
@@ -34,7 +59,7 @@ export function participantsList(
   members: GroupMember[],
   teams: Team[],
   participants: Participant[],
-  { editable }: { editable: boolean },
+  { editable, finished = false }: { editable: boolean; finished?: boolean },
 ): ParticipantsList {
   const goingIds = new Set(participants.map((p) => p.userId))
   const memberIds = new Set(members.map((m) => m.userId))
@@ -54,7 +79,7 @@ export function participantsList(
       const detail = [
         own.map((t) => t.name).join(', '),
         role === 'OWNER' ? 'Owner' : '',
-        going ? '' : 'não vai',
+        going ? '' : participantsWords(finished).notGoing,
       ]
         .filter(Boolean)
         .join(' · ')

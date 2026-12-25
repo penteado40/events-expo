@@ -33,6 +33,7 @@ import { fonts, palette, spacing, textStyles, useTheme, type Tone } from '@/shar
 
 import type { Event } from '../api'
 import type { EventItem, ItemField } from '../schemas'
+import { showsAsFinished } from '../finished-event'
 import { useEvent } from '../hooks/use-event'
 import { groupEventsQueryKey } from '../hooks/use-group-events'
 import { useMarkSeen } from '../hooks/use-mark-seen'
@@ -58,6 +59,7 @@ import {
   type ScheduleLines,
 } from '../schedule-lines'
 import { CancelledNotice } from './cancelled-notice'
+import { coverStatusBar } from './event-cover'
 import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
 import { NoScheduleYet } from './no-schedule-yet'
 import { NotGoingScreen } from './not-going-screen'
@@ -184,6 +186,9 @@ function Timeline({
   const tone = autoTone(event.id)
   const [from, to] = theme.cover(tone)
   const muted = palette[tone][100]
+  // Only the name in the header, too thin where the device draws no status bar: keeps the frame's.
+  // Only of a Finished event: PROJ-309 leaves the others as they are.
+  const tallHeader = lines.isEmpty && showsAsFinished(event)
   const editable = can.editsItems
   // The production opens an item's actions; whoever goes, the item itself.
   const production = can.seesDrafts
@@ -221,10 +226,11 @@ function Timeline({
         ]}
       >
         <View
+          testID="timeline-header"
           style={[
             styles.header,
             {
-              paddingTop: insets.top + 8,
+              paddingTop: (tallHeader ? coverStatusBar(insets.top) : insets.top) + 8,
               backgroundImage: `linear-gradient(160deg, ${from}, ${to})`,
             },
           ]}

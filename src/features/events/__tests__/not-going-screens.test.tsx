@@ -53,12 +53,23 @@ describe('an Event the Viewer does not go to', () => {
     setToday('2026-11-22T23:59:00-04:00')
     const { unmount } = await renderAs(TIAGO, <EventScreen eventId={MANAUS} />)
     expect(await screen.findByText(EXPLANATION)).toBeOnTheScreen()
+    expect(
+      await screen.findByRole('button', { name: /^Quem vai, 4 Participants/ }),
+    ).toBeOnTheScreen()
+    expect(screen.queryByText('ENCERRADO')).toBeNull()
     await unmount()
 
     setToday('2026-11-23T00:01:00-04:00')
     await renderAs(TIAGO, <EventScreen eventId={MANAUS} />)
     expect(await screen.findByText(FINISHED_EXPLANATION)).toBeOnTheScreen()
     expect(screen.queryByText(/fale com a produção/)).toBeNull()
+    expect(screen.getByText('VOCÊ NÃO VAI')).toBeOnTheScreen()
+    expect(screen.getByText('ENCERRADO')).toBeOnTheScreen()
+    expect(
+      await screen.findByRole('button', { name: /^Participants, 4 Participants, / }),
+    ).toBeOnTheScreen()
+    expect(screen.getByText('Participants')).toBeOnTheScreen()
+    expect(screen.queryByText('Quem vai')).toBeNull()
   })
 
   it('says the weekday and "um dia" for an Event of a single day', async () => {

@@ -5,6 +5,7 @@ import { mockBackend } from '@/shared/mock-backend'
 import { EditEventScreen, NewEventScreen } from '../components/event-form-screen'
 import { EventScreen } from '../components/event-screen'
 import { renderAs } from './render-as'
+import { setToday } from './set-today'
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() }
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
@@ -35,6 +36,9 @@ beforeEach(() => {
   mockRouter.push.mockClear()
   mockRouter.replace.mockClear()
   mockRouter.back.mockClear()
+})
+afterEach(() => {
+  jest.useRealTimers()
 })
 
 describe('NewEventScreen', () => {
@@ -277,6 +281,7 @@ describe('EventScreen', () => {
   })
 
   it('shows the Owner who goes, opening the Participants', async () => {
+    setToday('2026-11-01T12:00:00-03:00')
     await renderAs(OWNER, <EventScreen eventId={3} />)
 
     const row = await screen.findByRole('button', { name: 'Participants, 4 de 5 do Group vão' })
@@ -286,6 +291,7 @@ describe('EventScreen', () => {
   })
 
   it('shows a Viewer who goes too, even to an Event they do not go to', async () => {
+    setToday('2026-11-01T12:00:00-03:00')
     await renderAs(VIEWER, <EventScreen eventId={4} />)
 
     expect(

@@ -4,6 +4,7 @@ import { mockBackend } from '@/shared/mock-backend'
 
 import { ParticipantsScreen } from '../components/participants-screen'
 import { renderAs } from './render-as'
+import { setToday } from './set-today'
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() }
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
@@ -14,6 +15,9 @@ const VIEWER = 5
 const person = (name: RegExp | string) => screen.findByRole('checkbox', { name })
 const checked = (element: { props: { accessibilityState?: { checked?: boolean } } }) =>
   element.props.accessibilityState?.checked
+
+beforeEach(() => setToday('2026-11-01T12:00:00-03:00'))
+afterEach(() => jest.useRealTimers())
 
 describe('ParticipantsScreen, for an Owner', () => {
   it('lists the whole Group, each marked, with how many go', async () => {

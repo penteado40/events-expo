@@ -15,8 +15,12 @@ const LU = 5
 /** Published, everyone goes, and nothing in its schedule. */
 const ENSAIO_GERAL = 6
 const MANAUS = 3
+const FESTIVAL_CANCELLED = 5
 const TITLE = 'A programação ainda não saiu'
-const FINISHED_TITLE = 'Este Event terminou sem programação para você'
+const FINISHED_TITLE = 'Este Event terminou'
+/** The drawing is hidden from screen readers. */
+const isDrawn = () =>
+  screen.queryByTestId('timeline-to-fill', { includeHiddenElements: true }) !== null
 const TIMES = 'Cada hora é a do lugar onde o item acontece'
 
 beforeEach(() => {
@@ -39,6 +43,7 @@ describe('a published Event with no items for the Participant', () => {
     expect(
       screen.getByText('Quando a produção publicar os itens, eles aparecem aqui.'),
     ).toBeOnTheScreen()
+    expect(isDrawn()).toBe(true)
     expect(screen.queryByText(/Nada no Resumo|Nenhum item ainda/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
   })
@@ -52,8 +57,10 @@ describe('a published Event with no items for the Participant', () => {
     await renderAs(LU, ui)
 
     expect(await screen.findByRole('header', { name: FINISHED_TITLE })).toBeOnTheScreen()
+    expect(screen.getByText('Não teve programação para você')).toBeOnTheScreen()
     expect(screen.queryByText(TITLE)).toBeNull()
     expect(screen.queryByText(/Quando a produção publicar/)).toBeNull()
+    expect(isDrawn()).toBe(false)
   })
 
   it("is not Finished while its last day lasts in the Event's timezone", async () => {
@@ -62,6 +69,8 @@ describe('a published Event with no items for the Participant', () => {
     await renderAs(LU, <EventScreen eventId={ENSAIO_GERAL} />)
 
     expect(await screen.findByRole('header', { name: TITLE })).toBeOnTheScreen()
+    expect(screen.getByText('VOCÊ VAI')).toBeOnTheScreen()
+    expect(screen.queryByText('ENCERRADO')).toBeNull()
   })
 
   it.each([
@@ -72,6 +81,19 @@ describe('a published Event with no items for the Participant', () => {
 
     expect(await screen.findByText(empty)).toBeOnTheScreen()
     expect(screen.queryByText(TIMES)).toBeNull()
+  })
+
+  it.each([
+    ['is taller', 'without items', ENSAIO_GERAL, '2026-11-06T00:01:00-03:00', 52],
+    ['stays as it was', 'without items', ENSAIO_GERAL, '2026-11-05T23:59:00-03:00', 8],
+    ['stays as it was', 'of a Cancelled one', FESTIVAL_CANCELLED, '2026-11-29T12:00:00-03:00', 8],
+    ['stays as it was', 'with items', MANAUS, '2026-11-23T00:01:00-04:00', 8],
+  ])('the header %s on a Timeline %s (Event %i at %s)', async (_, __, eventId, now, paddingTop) => {
+    setToday(now)
+    await renderAs(LU, <TimelineScreen eventId={eventId} />)
+
+    // No status bar here, as on the web: the frame's 44 only where the header has just the name.
+    expect(await screen.findByTestId('timeline-header')).toHaveStyle({ paddingTop })
   })
 
   it('explains the times once there are items', async () => {

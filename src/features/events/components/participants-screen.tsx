@@ -11,6 +11,7 @@ import { useSession } from '@/shared/session'
 import { fonts, palette, textStyles, useTheme } from '@/shared/theme'
 
 import type { Event } from '../api'
+import { showsAsFinished } from '../finished-event'
 import { useEvent } from '../hooks/use-event'
 import {
   participantsAvailable,
@@ -19,7 +20,12 @@ import {
   useParticipants,
   useParticipantWrites,
 } from '../hooks/use-participants'
-import { participantsList, type ParticipantRow, type TeamShortcut } from '../participants-list'
+import {
+  participantsList,
+  participantsWords,
+  type ParticipantRow,
+  type TeamShortcut,
+} from '../participants-list'
 import { CheckRow } from './check-row'
 import { TeamChip } from './team-chip'
 
@@ -27,7 +33,7 @@ import { TeamChip } from './team-chip'
  * "Quem vai" (D-Participants, PROJ-222): an Event's Participants, for any Group member. Who edits
  * the Event (an Owner, the Super admin; not while it is Cancelled) sees the whole Group and marks
  * or unmarks each person, or a whole Team at once, warned of what leaving means. Everyone else
- * sees who goes.
+ * sees who goes. Of a Finished event, it says who is "na lista" (`participantsWords`).
  */
 export function ParticipantsScreen({ eventId }: { eventId: number }) {
   const { colors } = useTheme()
@@ -60,11 +66,13 @@ function Participants({ event }: { event: Event }) {
   const [error, setError] = useState<string | null>(null)
   const tone = autoTone(event.id)
   const [from, to] = cover(tone)
+  const finished = showsAsFinished(event)
+  const words = participantsWords(finished)
   const writing = writes.add.isPending || writes.remove.isPending
 
   const list =
     participants.data && members.data && teams.data
-      ? participantsList(members.data, teams.data, participants.data, { editable })
+      ? participantsList(members.data, teams.data, participants.data, { editable, finished })
       : null
   const failed = participants.error ?? members.error ?? teams.error
   const retry = () => {
@@ -103,8 +111,9 @@ function Participants({ event }: { event: Event }) {
             </Text>
           </View>
           <View style={styles.titleRow}>
-            <Text accessibilityRole="header" accessibilityLabel="Quem vai" style={styles.title}>
-              Quem vai<Text style={{ color: palette.coral[100] }}>·</Text>
+            <Text accessibilityRole="header" accessibilityLabel={words.title} style={styles.title}>
+              {words.title}
+              <Text style={{ color: palette.coral[100] }}>·</Text>
             </Text>
             {list && (
               <Text style={styles.count}>
@@ -127,7 +136,7 @@ function Participants({ event }: { event: Event }) {
                   checked={shortcut.missing.length === 0}
                   accessibilityLabel={
                     shortcut.missing.length === 0
-                      ? `${shortcut.name}, todos vão`
+                      ? words.wholeTeam(shortcut.name)
                       : `Marcar Team ${shortcut.name}`
                   }
                   disabled={shortcut.missing.length === 0 || writing}
@@ -148,13 +157,12 @@ function Participants({ event }: { event: Event }) {
             <>
               {editable && (
                 <Text style={[textStyles.caption, { color: colors.textMuted }]}>
-                  A lista nasceu copiada do Group ou dos Teams. Marque quem vai e desmarque quem não
-                  vai.
+                  {words.howToMark}
                 </Text>
               )}
               {list.rows.length === 0 ? (
                 <Text style={[textStyles.body, styles.empty, { color: colors.textMuted }]}>
-                  Ninguém vai a este Event ainda.
+                  {words.empty}
                 </Text>
               ) : (
                 <View

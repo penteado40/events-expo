@@ -11,6 +11,7 @@ import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import type { Event } from '../api'
+import { showsAsFinished } from '../finished-event'
 import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
 import { illustrationOf } from '../illustration'
@@ -32,7 +33,8 @@ import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
  * card opens its item. The Event's bar below. Since the Last seen (stories 18, 25, 32, 33): how
  * many changes ("3 MUDANÇAS"), where and when seen last struck beside what is now, and on each
  * card the old time struck or "NOVO". Cancelled, a notice says it will not happen (story 48).
- * With no items for them, it says the schedule is not out yet (D-TimelineVazia, story 49).
+ * With no items for them, it says the schedule is not out yet (D-TimelineVazia, story 49). Once a
+ * Finished event, "ENCERRADO" beside "VOCÊ VAI"; Cancelled, it never happened: only "CANCELADO".
  */
 export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId: number }) {
   const theme = useTheme()
@@ -48,6 +50,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
   const was = schedule.data ? eventSince(event, schedule.data) : {}
   const { period } = event
   const oneDay = period.startDate === period.endDate
+  const finished = showsAsFinished(event)
   const notOutYet =
     !!schedule.data &&
     isNotOutYet(event, assembleSchedule(schedule.data, period, { withRemoved: true }))
@@ -97,6 +100,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
               ) : (
                 <Badge label="VOCÊ VAI" tone="green" />
               )}
+              {finished && <Badge label="ENCERRADO" tone="gray" />}
               {changes > 0 && <Badge label={changesLabel(changes)} tone="coral" />}
             </View>
             <EventName event={event} size={28} />

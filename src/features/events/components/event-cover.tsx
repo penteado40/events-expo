@@ -12,6 +12,9 @@ import type { Illustration } from '../illustration'
 /** The status bar the design's 390×844 frames draw: their covers count it in their height. */
 const FRAME_STATUS_BAR = 44
 
+/** The status bar a cover leaves room for: the device's, or the frame's where it draws none. */
+export const coverStatusBar = (insetTop: number) => Math.max(insetTop, FRAME_STATUS_BAR)
+
 /**
  * Where each board draws the illustration: its size, its corner offsets, and how faint its white
  * stroke is (D-Resumo, D-Item, the featured card of D-Início).
@@ -74,7 +77,7 @@ export function EventCover({ tone, height, cancelled = false, illustration, chil
       style={[
         styles.cover,
         {
-          height: Math.max(insets.top, FRAME_STATUS_BAR) + height,
+          height: coverStatusBar(insets.top) + height,
           backgroundImage: `linear-gradient(135deg, ${from}, ${to})`,
         },
       ]}
