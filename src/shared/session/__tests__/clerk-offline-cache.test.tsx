@@ -24,13 +24,13 @@ const seconds = () => Math.floor(Date.now() / 1000)
 const jwt = () =>
   [
     base64url({ alg: 'RS256', typ: 'JWT', kid: 'key_1' }),
-    base64url({ sub: 'user_1', sid: 'sess_1', iat: seconds(), exp: seconds() + 60 }),
+    base64url({ sub: 'user_1', sid: server.sessionId, iat: seconds(), exp: seconds() + 60 }),
     'signature',
   ].join('.')
 
 const session = () => ({
   object: 'session',
-  id: 'sess_1',
+  id: server.sessionId,
   status: 'active',
   expire_at: Date.now() + 6e8,
   abandon_at: Date.now() + 9e8,
@@ -50,6 +50,7 @@ const server = {
   network: 'up' as Network,
   busy: false,
   hasSession: true,
+  sessionId: 'sess_1',
   /** What making a session the current one runs into. */
   touch: 'ok' as 'ok' | 'slow' | 'fails',
   /** While set, what was already answered waits here to be delivered. */
@@ -73,7 +74,7 @@ async function clerkAnswer(input: string | URL | Request, init?: RequestInit) {
     sessions: server.hasSession ? [session()] : [],
     sign_in: null,
     sign_up: null,
-    last_active_session_id: server.hasSession ? 'sess_1' : null,
+    last_active_session_id: server.hasSession ? server.sessionId : null,
     created_at: Date.now(),
     updated_at: Date.now(),
   })
@@ -137,18 +138,32 @@ async function answer<T>(promise: Promise<T>) {
 // React Native has none; Node's would keep Jest from exiting.
 Reflect.deleteProperty(globalThis, 'BroadcastChannel')
 
+/** The app's modules and the SDK's, from scratch. */
+function loadModules() {
+  jest.resetModules()
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  return {
+    ...(require('react') as typeof import('react')),
+    ...(require('test-renderer') as typeof import('test-renderer')),
+    ...(require('@clerk/expo') as typeof import('@clerk/expo')),
+    ...(require('../with-clerk') as typeof import('../with-clerk')),
+    ...(require('../identity') as { clerkIdentity: Identity }),
+  }
+  /* eslint-enable @typescript-eslint/no-require-imports */
+}
+
+// Compiling all this takes seconds when Jest's cache is empty (CI): here, not in the first test's
+// time. Expo's `fetch` and the `Modal` Clerk's provider renders only load when first read.
+loadModules()
+void globalThis.fetch
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+void (require('react-native') as typeof import('react-native')).Modal
+
 let close = async () => {}
 
 /** Opens the app: the SDK starts from nothing but what is stored, under the app's provider. */
 async function launch() {
-  jest.resetModules()
-  /* eslint-disable @typescript-eslint/no-require-imports */
-  const { act } = require('react') as typeof import('react')
-  const { createRoot } = require('test-renderer') as typeof import('test-renderer')
-  const { getClerkInstance, useClerk } = require('@clerk/expo') as typeof import('@clerk/expo')
-  const { WithClerk } = require('../with-clerk') as typeof import('../with-clerk')
-  const { clerkIdentity } = require('../identity') as { clerkIdentity: Identity }
-  /* eslint-enable @typescript-eslint/no-require-imports */
+  const { act, createRoot, getClerkInstance, useClerk, WithClerk, clerkIdentity } = loadModules()
   // Only now: loading the modules again installs Expo's own `fetch` over it.
   jest.spyOn(globalThis, 'fetch').mockImplementation(clerkServer)
   const seen = { status: '' }
@@ -192,7 +207,14 @@ beforeEach(() => {
   jest.useFakeTimers()
   jest.spyOn(console, 'warn').mockImplementation(() => {})
   stored.clear()
-  Object.assign(server, { network: 'up', busy: false, hasSession: true, touch: 'ok', held: null })
+  Object.assign(server, {
+    network: 'up',
+    busy: false,
+    hasSession: true,
+    sessionId: 'sess_1',
+    touch: 'ok',
+    held: null,
+  })
 })
 
 afterEach(async () => {
@@ -321,10 +343,10 @@ describe('an answer that comes after someone signed in', () => {
     return { ...app, deliver: held[0] }
   }
 
-  async function signIn(clerk: Awaited<ReturnType<typeof launch>>['clerk']) {
-    server.hasSession = true
+  async function signIn(clerk: Awaited<ReturnType<typeof launch>>['clerk'], sessionId = 'sess_1') {
+    Object.assign(server, { hasSession: true, sessionId })
     await clerk.client!.signIn.create({ identifier: 'bruno@vocallivre.test', password: 'x' })
-    await clerk.setActive({ session: 'sess_1' })
+    await clerk.setActive({ session: sessionId })
   }
 
   it.each([
@@ -344,6 +366,50 @@ describe('an answer that comes after someone signed in', () => {
       value: expect.stringMatching(/\w+\.\w+/),
     })
     expect(await answer(identity.sessionId())).toEqual({ value: 'sess_1' })
+  })
+
+  it.each<[string, Network]>([
+    ['with a connection', 'up'],
+    ['with the connection lost as it came, and back later', 'down'],
+  ])('does not keep them from signing out of Clerk: %s', async (_, network) => {
+    const { clerk, identity, deliver } = await launchWithLateAnswer()
+    expect(await answer(identity.getToken())).toEqual({ value: null })
+    await answer(signIn(clerk))
+    server.network = network
+    deliver()
+    await later(5_000)
+    if (network === 'down') {
+      server.network = 'up'
+      await answer(identity.getToken())
+    }
+
+    await answer(identity.signOut())
+
+    expect(server.hasSession).toBe(false)
+    expect(clerk.session).toBeFalsy()
+  })
+
+  it('does not sign them out when they sign in once more while it asks again', async () => {
+    const { clerk, identity, deliver } = await launchWithLateAnswer()
+    await answer(signIn(clerk))
+    // That session ends elsewhere, so the second answer is "no session" too.
+    const heldAgain: (() => void)[] = []
+    Object.assign(server, { hasSession: false, held: heldAgain })
+    deliver()
+    await later(100)
+    server.held = null
+    expect(heldAgain).toHaveLength(1)
+    await answer(signIn(clerk, 'sess_2'))
+    expect(clerk.session?.id).toBe('sess_2')
+
+    heldAgain[0]()
+    await later(5_000)
+
+    expect(clerk.session?.id).toBe('sess_2')
+    expect(await answer(identity.getToken())).toEqual({
+      value: expect.stringMatching(/\w+\.\w+/),
+    })
+    expect(await answer(identity.sessionId())).toEqual({ value: 'sess_2' })
   })
 })
 

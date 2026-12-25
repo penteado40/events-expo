@@ -106,10 +106,15 @@ const confirmedClients = new WeakSet<Client>()
 const confirm = shared(async (clerk) => {
   const client = clerk.client
   if (!client) throw new Error('Clerk has no client yet')
-  const before = clerk.session?.id
+  let before = clerk.session?.id
   await client.reload()
-  // Someone signed in or out meanwhile: the answer is about before that. The next call asks again.
-  if (clerk.session?.id !== before) return
+  // Someone signed in or out meanwhile: the answer is about before that, and Clerk already took its
+  // sessions from it, so "Sair" would find none to end. Asks again; if that fails, the next call does.
+  while (clerk.session?.id !== before) {
+    confirmedClients.delete(client)
+    before = clerk.session?.id
+    await client.reload()
+  }
   const sessions = client.signedInSessions
   if (!sessions.some(({ id }) => id === clerk.session?.id)) {
     const current = sessions.find(({ id }) => id === client.lastActiveSessionId) ?? sessions[0]
