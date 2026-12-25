@@ -22,6 +22,7 @@ import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import type { Event } from '../api'
+import { showsAsFinished } from '../finished-event'
 import { useEvent } from '../hooks/use-event'
 import { useMarkSeen } from '../hooks/use-mark-seen'
 import { standingRefusal, useMoveEvent, type EventMove } from '../hooks/use-move-event'
@@ -29,6 +30,7 @@ import { participantsAvailable, useGroupMembers, useParticipants } from '../hook
 import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
 import { ITEM_STATE_MARKS } from '../item-state'
+import { participantsWords } from '../participants-list'
 import { assembleSchedule, type ItemLine } from '../schedule-lines'
 import { CancelledNotice } from './cancelled-notice'
 import { EventCover } from './event-cover'
@@ -184,6 +186,8 @@ function EventCard({ event, draftShown }: { event: Event; draftShown: boolean })
   const { colors } = theme
   const tone = autoTone(event.id)
   const { period } = event
+  const draft = event.state === 'DRAFT' && draftShown
+  const finished = showsAsFinished(event)
   const where = [event.place, periodLabel(period), gmtOffset(period.timezone, period.startDate)]
 
   return (
@@ -199,8 +203,12 @@ function EventCard({ event, draftShown }: { event: Event; draftShown: boolean })
       {event.cancelled ? (
         <Badge label="CANCELADO" tone="red" />
       ) : (
-        event.state === 'DRAFT' &&
-        draftShown && <Badge label="RASCUNHO · o Group vê só onde e quando" tone="gold" />
+        (draft || finished) && (
+          <View style={styles.badges}>
+            {draft && <Badge label="RASCUNHO · o Group vê só onde e quando" tone="gold" />}
+            {finished && <Badge label="ENCERRADO" tone="gray" />}
+          </View>
+        )
       )}
       <EventName event={event} size={26} />
       <Text style={[styles.where, { color: theme.badge(tone).text }]}>{where.join(' · ')}</Text>
@@ -208,7 +216,7 @@ function EventCard({ event, draftShown }: { event: Event; draftShown: boolean })
   )
 }
 
-/** D-Rascunho's "Participants": how many of the Group go ("20 de 30 do Group vão"). */
+/** D-Rascunho's "Participants": how many of the Group go ("20 de 30 do Group vão", or "na lista"). */
 function ParticipantsLine({ event }: { event: Event }) {
   const theme = useTheme()
   const { colors } = theme
@@ -218,7 +226,10 @@ function ParticipantsLine({ event }: { event: Event }) {
   const badge = theme.badge(autoTone(event.id))
   const count =
     participants.data && members.data
-      ? `${participants.data.length} de ${members.data.length} do Group vão`
+      ? participantsWords(showsAsFinished(event)).count(
+          participants.data.length,
+          members.data.length,
+        )
       : null
 
   return (
@@ -404,6 +415,7 @@ const styles = StyleSheet.create({
   editLabel: { fontFamily: fonts.sans600, fontSize: 14, color: '#FFFFFF' },
   body: { marginTop: -70, paddingHorizontal: 16, gap: 14 },
   card: { borderRadius: 24, padding: 16, gap: 8 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   struck: { textDecorationLine: 'line-through' },
   where: { fontFamily: fonts.sans600, fontSize: 14 },
   participants: {

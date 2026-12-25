@@ -7,24 +7,22 @@ import { fonts, textStyles, useTheme } from '@/shared/theme'
 /**
  * A published Event with no items for the Participant (D-TimelineVazia, story 49): the schedule is
  * not out yet, not an error. In place of the Summary's cards and of the Timeline. A Finished event
- * promises nothing more: it ended with none for them.
+ * promises nothing more: it ended with none for them, without the drawing of a Timeline to fill.
  */
 export function NoScheduleYet({ tone, period }: { tone: AutoTone; period: Period }) {
   const { colors } = useTheme()
   const finished = isFinished(period, new Date())
   return (
     <View style={styles.box}>
-      <EmptyTimeline tone={tone} />
+      {!finished && <EmptyTimeline tone={tone} />}
       <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-        {finished
-          ? 'Este Event terminou sem programação para você'
-          : 'A programação ainda não saiu'}
+        {finished ? 'Este Event terminou' : 'A programação ainda não saiu'}
       </Text>
-      {!finished && (
-        <Text style={[textStyles.body, styles.text, { color: colors.textMuted }]}>
-          Quando a produção publicar os itens, eles aparecem aqui.
-        </Text>
-      )}
+      <Text style={[textStyles.body, styles.text, { color: colors.textMuted }]}>
+        {finished
+          ? 'Não teve programação para você'
+          : 'Quando a produção publicar os itens, eles aparecem aqui.'}
+      </Text>
     </View>
   )
 }
@@ -36,6 +34,7 @@ function EmptyTimeline({ tone }: { tone: AutoTone }) {
   const soft = theme.teamChip(tone).bg
   return (
     <View
+      testID="timeline-to-fill"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={styles.drawing}

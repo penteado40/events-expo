@@ -11,23 +11,19 @@ import {
 } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { firstName } from '@/shared/domain/initials'
-import {
-  isFinished,
-  longDate,
-  periodDays,
-  periodLabel,
-  type Period,
-} from '@/shared/domain/local-dates'
+import { longDate, periodDays, periodLabel } from '@/shared/domain/local-dates'
 import { plural } from '@/shared/domain/plural'
 import { timezoneCity } from '@/shared/domain/timezones'
 import { loadErrorMessage } from '@/shared/lib/api-error'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import type { Event } from '../api'
+import { showsAsFinished } from '../finished-event'
 import { useEvent } from '../hooks/use-event'
 import { participantsAvailable, useParticipants } from '../hooks/use-participants'
 import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { lastRead } from '../last-read'
+import { participantsWords } from '../participants-list'
 import { CancelledNotice } from './cancelled-notice'
 import { EventCover } from './event-cover'
 import { EventName } from './event-name'
@@ -38,7 +34,8 @@ const PEOPLE = 4
 /**
  * The Event for a Viewer who is not a Participant (D-NaoVai, story 46): where and when, why there
  * is no schedule here, and who goes. No Summary, Timeline nor Event's bar. Cancelled, "CANCELADO"
- * and that it will not happen take the place of "VOCÊ NÃO VAI" and the explanation.
+ * and that it will not happen take the place of "VOCÊ NÃO VAI" and the explanation. A Finished
+ * event adds "ENCERRADO" to it, and who went is "Participants", not "Quem vai".
  */
 export function NotGoingScreen({ event }: { event: Event }) {
   const { colors } = useTheme()
@@ -48,6 +45,7 @@ export function NotGoingScreen({ event }: { event: Event }) {
   const tone = autoTone(event.id)
   const { period } = event
   const days = periodDays(period)
+  const finished = showsAsFinished(event)
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
@@ -71,11 +69,14 @@ export function NotGoingScreen({ event }: { event: Event }) {
             },
           ]}
         >
-          {event.cancelled ? (
-            <Badge label="CANCELADO" tone="red" />
-          ) : (
-            <Badge label="VOCÊ NÃO VAI" tone="gray" />
-          )}
+          <View style={styles.badges}>
+            {event.cancelled ? (
+              <Badge label="CANCELADO" tone="red" />
+            ) : (
+              <Badge label="VOCÊ NÃO VAI" tone="gray" />
+            )}
+            {finished && <Badge label="ENCERRADO" tone="gray" />}
+          </View>
           <EventName event={event} size={28} />
           <View style={[styles.facts, { borderColor: colors.divider }]}>
             <Fact title={event.place} detail={`horário de ${timezoneCity(period.timezone)}`} />
@@ -93,9 +94,11 @@ export function NotGoingScreen({ event }: { event: Event }) {
           {event.cancelled ? (
             <CancelledNotice hasSchedule={false} />
           ) : (
-            <WhyNoSchedule period={period} />
+            <WhyNoSchedule finished={finished} />
           )}
-          {participantsAvailable() && <WhoGoes eventId={event.id} participants={participants} />}
+          {participantsAvailable() && (
+            <WhoGoes eventId={event.id} finished={finished} participants={participants} />
+          )}
         </View>
       </ScrollView>
     </View>
@@ -113,7 +116,7 @@ function Fact({ title, detail }: { title: string; detail: string }) {
 }
 
 /** A Finished event has no more to settle with the production. */
-function WhyNoSchedule({ period }: { period: Period }) {
+function WhyNoSchedule({ finished }: { finished: boolean }) {
   const { colors } = useTheme()
   return (
     <View style={[styles.why, { backgroundColor: colors.surface }]}>
@@ -121,7 +124,7 @@ function WhyNoSchedule({ period }: { period: Period }) {
         <Icon name="lock" color={colors.textMuted} size={20} />
       </View>
       <Text style={[styles.whyText, { color: colors.textMuted }]}>
-        {isFinished(period, new Date())
+        {finished
           ? 'Você não estava entre os Participants, então a programação deste Event não aparece para você.'
           : 'Você não está entre os Participants, então a programação deste Event não aparece para você. Se vai, fale com a produção.'}
       </Text>
@@ -132,9 +135,11 @@ function WhyNoSchedule({ period }: { period: Period }) {
 /** The first people who go and "+ N"; the whole card opens the full list (story 47). */
 function WhoGoes({
   eventId,
+  finished,
   participants,
 }: {
   eventId: number
+  finished: boolean
   participants: ReturnType<typeof useParticipants>
 }) {
   const { colors } = useTheme()
@@ -154,13 +159,14 @@ function WhoGoes({
   const shown = people.slice(0, PEOPLE)
   const more = people.length - shown.length
   const count = plural(people.length, 'Participant', 'Participants')
+  const title = participantsWords(finished).title
 
   return (
     <Pressable
       onPress={() => router.push(`/events/${eventId}/participants`)}
       accessibilityRole="button"
       accessibilityLabel={[
-        'Quem vai',
+        title,
         count,
         ...shown.map((person) => person.name),
         more > 0 && `e mais ${more}`,
@@ -174,7 +180,7 @@ function WhoGoes({
       ]}
     >
       <View style={styles.whoHeader}>
-        <Text style={[styles.whoTitle, { color: colors.text }]}>Quem vai</Text>
+        <Text style={[styles.whoTitle, { color: colors.text }]}>{title}</Text>
         <Text style={[textStyles.caption, { color: colors.textMuted }]}>{count}</Text>
       </View>
       {shown.length > 0 && (
@@ -207,6 +213,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { paddingBottom: 32 },
   card: { marginTop: -72, marginHorizontal: 16, borderRadius: 24, padding: 16, gap: 12 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   facts: { borderTopWidth: 1, paddingTop: 12, flexDirection: 'row', gap: 8 },
   fact: { flex: 1 },
   factTitle: { fontFamily: fonts.sans600, fontSize: 14 },
