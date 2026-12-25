@@ -61,3 +61,20 @@ export function persistReads(
     if (timer) clearTimeout(timer)
   }
 }
+
+/**
+ * Restores the last reads, then starts keeping them: they come back before they start being kept,
+ * so an empty cache never wipes them. `stop` holds even if they are still being restored.
+ */
+export function keepLastReads(client: QueryClient, storage: CacheStorage) {
+  let stopped = false
+  let stopPersisting = () => {}
+  const restored = restoreReads(client, storage).then(() => {
+    if (!stopped) stopPersisting = persistReads(client, storage)
+  })
+  const stop = () => {
+    stopped = true
+    stopPersisting()
+  }
+  return { restored, stop }
+}
