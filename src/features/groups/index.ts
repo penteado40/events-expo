@@ -1,6 +1,7 @@
 export { AddPersonScreen } from './components/add-person-screen'
 export { GroupHome } from './components/group-home'
 export type { GroupNoteSource } from './components/group-switcher'
+export { hasSavedHome } from './saved-home'
 export { GroupPeople } from './components/group-people'
 export { PersonScreen } from './components/person-screen'
 export { RouteGroup } from './components/route-group'

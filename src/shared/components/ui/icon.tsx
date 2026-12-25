@@ -62,6 +62,9 @@ const ICONS = {
       <Path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </>
   ),
+  offline: (
+    <Path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M12 19h.01M3 3l18 18" />
+  ),
   trash: <Path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
   car: <Path d="M5 17h14M6 17l1.5-6h9L18 17M6 17v2.5M18 17v2.5M8 11l1-3h6l1 3" />,
   flight: (

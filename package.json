@@ -3,7 +3,7 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "dependencies": {
-    "@clerk/expo": "^4.14.4",
+    "@clerk/expo": "^4.18.11",
     "@expo-google-fonts/ibm-plex-mono": "^0.4.1",
     "@expo-google-fonts/outfit": "^0.4.3",
     "@react-native-community/datetimepicker": "9.2.1",

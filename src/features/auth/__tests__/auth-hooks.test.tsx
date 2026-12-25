@@ -9,10 +9,10 @@ import { FAKE_CODE, fakeClerk } from '@/shared/session/__tests__/fake-clerk'
 import { useSession, type Session, type User } from '@/shared/session'
 
 import { createHttpAuthRepository } from '../api'
+import { checkSession } from '../check-session'
 import { useEnterDemo } from '../hooks/use-enter-demo'
 import { usePasswordReset } from '../hooks/use-password-reset'
 import { usePasswordSignIn, useSignInCode } from '../hooks/use-password-sign-in'
-import { checkSession } from '../hooks/use-session-check'
 import { useSsoSignIn } from '../hooks/use-sso-sign-in'
 
 // The redirect URL needs the app's manifest, which tests don't have.
@@ -293,7 +293,7 @@ describe('useEnterDemo', () => {
   )
 })
 
-describe('checkSession (background GET /me on startup)', () => {
+describe('checkSession (GET /me on startup and on pull-to-refresh)', () => {
   const saved: Session = { id: 'sess_1', live: true, user: { ...bruno, name: 'Nome Antigo' } }
 
   it('replaces the stored User with the fresh data', async () => {

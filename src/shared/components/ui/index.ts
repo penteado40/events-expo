@@ -1,3 +1,4 @@
+export { AssemblingBrandMark, ASSEMBLE_MS } from './assembling-brand-mark'
 export { Avatar } from './avatar'
 export { BackButton } from './back-button'
 export { Badge } from './badge'

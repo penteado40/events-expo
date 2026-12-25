@@ -1,13 +1,11 @@
-import { ClerkProvider } from '@clerk/expo'
-import { tokenCache } from '@clerk/expo/token-cache'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 
-import { useSessionCheck } from '@/features/auth'
-import { CLERK_PUBLISHABLE_KEY } from '@/shared/lib/clerk-key'
+import { AppOpening } from '@/features/auth'
+import { hasSavedHome } from '@/features/groups'
 import { deviceCacheStorage } from '@/shared/lib/cache-storage'
 import { keepLastReads } from '@/shared/lib/query-persistence'
 import {
@@ -17,6 +15,7 @@ import {
 } from '@/shared/lib/query-client'
 import { endIdentityWithSession, useSession } from '@/shared/session'
 import { reloadRestoredPage } from '@/shared/session/restored-page'
+import { WithClerk } from '@/shared/session/with-clerk'
 import { useAppFonts, useTheme } from '@/shared/theme'
 
 SplashScreen.preventAutoHideAsync()
@@ -30,16 +29,6 @@ reloadRestoredPage(() => {
   stopEndingIdentity()
 })
 refetchOnAppFocus()
-
-/** Clerk around the app; a development build without its key runs without it (Demo mode only). */
-function WithClerk({ children }: { children: ReactNode }) {
-  if (CLERK_PUBLISHABLE_KEY === null) return children
-  return (
-    <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY} tokenCache={tokenCache}>
-      {children}
-    </ClerkProvider>
-  )
-}
 
 export default function RootLayout() {
   const fontsLoaded = useAppFonts()
@@ -57,53 +46,55 @@ export default function RootLayout() {
     lastReads.restored.then(() => setReadsRestored(true))
   }, [])
   const ready = fontsLoaded && sessionLoaded && readsRestored
-  // Optimistic startup: a saved Session enters at once; a Live one is re-checked in the background.
-  useSessionCheck(sessionLoaded)
 
+  // The native splash gives way at once to the animated one, drawn over the same blue and card.
   useEffect(() => {
-    if (ready) SplashScreen.hideAsync()
-  }, [ready])
-
-  if (!ready) return null
+    SplashScreen.hideAsync()
+  }, [])
 
   return (
     <WithClerk>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider value={navigationTheme}>
-          <StatusBar style="auto" />
-          <Stack
-            screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}
-          >
-            <Stack.Protected guard={!signedIn}>
-              <Stack.Screen name="(auth)/login" />
-              <Stack.Screen name="(auth)/forgot-password" />
-              <Stack.Screen name="(auth)/activate" />
-            </Stack.Protected>
-            <Stack.Protected guard={signedIn}>
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="profile/index" />
-              <Stack.Screen name="profile/edit" options={{ presentation: 'fullScreenModal' }} />
-              <Stack.Screen
-                name="groups/[groupId]/people/add"
-                options={{ presentation: 'fullScreenModal' }}
-              />
-              <Stack.Screen name="groups/[groupId]/people/[userId]" />
-              <Stack.Screen name="groups/[groupId]/teams/[teamId]" />
-              <Stack.Screen name="events/new" options={{ presentation: 'fullScreenModal' }} />
-              <Stack.Screen name="events/[id]/index" />
-              <Stack.Screen name="events/[id]/edit" options={{ presentation: 'fullScreenModal' }} />
-              <Stack.Screen name="events/[id]/timeline" />
-              <Stack.Screen name="events/[id]/participants" />
-              <Stack.Screen
-                name="events/[id]/items/new"
-                options={{ presentation: 'fullScreenModal' }}
-              />
-              <Stack.Screen
-                name="events/[id]/items/[itemId]"
-                options={{ presentation: 'fullScreenModal' }}
-              />
-            </Stack.Protected>
-          </Stack>
+          <AppOpening ready={ready} hasSavedReads={() => hasSavedHome(queryClient)}>
+            <StatusBar style="auto" />
+            <Stack
+              screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}
+            >
+              <Stack.Protected guard={!signedIn}>
+                <Stack.Screen name="(auth)/login" />
+                <Stack.Screen name="(auth)/forgot-password" />
+                <Stack.Screen name="(auth)/activate" />
+              </Stack.Protected>
+              <Stack.Protected guard={signedIn}>
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="profile/index" />
+                <Stack.Screen name="profile/edit" options={{ presentation: 'fullScreenModal' }} />
+                <Stack.Screen
+                  name="groups/[groupId]/people/add"
+                  options={{ presentation: 'fullScreenModal' }}
+                />
+                <Stack.Screen name="groups/[groupId]/people/[userId]" />
+                <Stack.Screen name="groups/[groupId]/teams/[teamId]" />
+                <Stack.Screen name="events/new" options={{ presentation: 'fullScreenModal' }} />
+                <Stack.Screen name="events/[id]/index" />
+                <Stack.Screen
+                  name="events/[id]/edit"
+                  options={{ presentation: 'fullScreenModal' }}
+                />
+                <Stack.Screen name="events/[id]/timeline" />
+                <Stack.Screen name="events/[id]/participants" />
+                <Stack.Screen
+                  name="events/[id]/items/new"
+                  options={{ presentation: 'fullScreenModal' }}
+                />
+                <Stack.Screen
+                  name="events/[id]/items/[itemId]"
+                  options={{ presentation: 'fullScreenModal' }}
+                />
+              </Stack.Protected>
+            </Stack>
+          </AppOpening>
         </ThemeProvider>
       </QueryClientProvider>
     </WithClerk>
