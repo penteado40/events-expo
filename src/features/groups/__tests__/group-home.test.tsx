@@ -3,11 +3,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { Pressable, Text } from 'react-native'
 
 import { networkError } from '@/shared/lib/api-error'
+import { persistReads, restoreReads } from '@/shared/lib/query-persistence'
 import { mockBackend } from '@/shared/mock-backend'
 import { useSession, userSchema, type Session } from '@/shared/session'
 
+import { groupsRepository } from '../api'
 import { GroupHome } from '../components/group-home'
 import type { GroupNoteSource } from '../components/group-switcher'
+import { hasSavedHome } from '../saved-home'
 import { useGroupChoice } from '../group-choice-store'
 
 function demoSession(userId: number): Session {
@@ -15,8 +18,13 @@ function demoSession(userId: number): Session {
   return { id: `demo-${userId}`, user, live: false }
 }
 
-async function renderHome(onRefresh?: () => Promise<unknown>, withGroupNote?: GroupNoteSource) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+async function renderHome(
+  onRefresh?: () => Promise<unknown>,
+  withGroupNote?: GroupNoteSource,
+  client = newClient(),
+) {
   return render(
     <QueryClientProvider client={client}>
       <GroupHome onRefresh={onRefresh} withGroupNote={withGroupNote}>
@@ -47,6 +55,33 @@ describe('GroupHome', () => {
     await renderHome()
 
     expect(await screen.findByText('Início de Coral Jovem Vitória como VIEWER')).toBeOnTheScreen()
+  })
+
+  it('opens on the Groups saved on the device when there is no connection', async () => {
+    useSession.setState({ session: demoSession(5) })
+    let saved: string | null = null
+    const storage = {
+      read: async () => saved,
+      write: async (text: string) => void (saved = text),
+      remove: async () => void (saved = null),
+    }
+    const online = newClient()
+    const stop = persistReads(online, storage, { delay: 0 })
+    const home = await renderHome(undefined, undefined, online)
+    await screen.findByText(/^Início de/)
+    await waitFor(() => expect(saved).not.toBeNull())
+    stop()
+    await home.unmount()
+    online.clear()
+
+    const offline = newClient()
+    offline.setDefaultOptions({ queries: { retry: false, staleTime: 0 } })
+    await restoreReads(offline, storage)
+    const list = jest.spyOn(groupsRepository, 'list').mockRejectedValue(networkError())
+    await renderHome(undefined, undefined, offline)
+
+    await waitFor(() => expect(list).toHaveBeenCalled())
+    expect(screen.getByText('Início de Coral Jovem Vitória como VIEWER')).toBeOnTheScreen()
   })
 
   it('switches Group from the "Seus Groups" sheet and remembers the choice', async () => {
@@ -135,5 +170,73 @@ describe('GroupHome', () => {
 
     await waitFor(() => expect(listGroups).toHaveBeenCalledTimes(1))
     expect(onRefresh).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('whether the Início has a saved version to open', () => {
+  const groups = [
+    { id: 1, name: 'Vocal Livre' },
+    { id: 2, name: 'Coral Jovem Vitória' },
+  ]
+  const GROUPS = ['groups']
+  const eventsOf = (id: number) => ['groups', id, 'events']
+
+  it.each<[string, [unknown[], unknown][], number | null, boolean]>([
+    ['nothing is saved', [], null, false],
+    ['only the Groups are', [[GROUPS, groups]], null, false],
+    ['only the Events are', [[eventsOf(1), []]], null, false],
+    [
+      'the person was in no Group',
+      [
+        [GROUPS, []],
+        [eventsOf(1), []],
+      ],
+      null,
+      false,
+    ],
+    [
+      'the first Group is, with its Events',
+      [
+        [GROUPS, groups],
+        [eventsOf(1), []],
+      ],
+      null,
+      true,
+    ],
+    [
+      'the Events are of another Group',
+      [
+        [GROUPS, groups],
+        [eventsOf(2), []],
+      ],
+      null,
+      false,
+    ],
+    [
+      'the chosen Group is, with its Events',
+      [
+        [GROUPS, groups],
+        [eventsOf(2), []],
+      ],
+      2,
+      true,
+    ],
+    [
+      'the Events are not of the chosen Group',
+      [
+        [GROUPS, groups],
+        [eventsOf(1), []],
+      ],
+      2,
+      false,
+    ],
+  ])('when %s', (_, reads, chosen, expected) => {
+    useSession.setState({ session: demoSession(5) })
+    if (chosen) useGroupChoice.setState({ chosenBy: { 5: chosen } })
+    const client = newClient()
+    for (const [key, data] of reads) client.setQueryData(key, data)
+
+    expect(hasSavedHome(client)).toBe(expected)
+    client.clear()
   })
 })

@@ -1,4 +1,10 @@
-import { dehydrate, hydrate, type DehydratedState, type QueryClient } from '@tanstack/react-query'
+import {
+  dehydrate,
+  hydrate,
+  type DehydratedState,
+  type Query,
+  type QueryClient,
+} from '@tanstack/react-query'
 
 /** Where the last reads are kept between runs of the app: one blob of text. */
 export type CacheStorage = {
@@ -7,10 +13,21 @@ export type CacheStorage = {
   remove: () => Promise<void>
 }
 
-/** A read worth keeping for the plane: an Event, its schedule, or a Group's list of Events. */
+/** The person's Groups: without them the Início has no Group to show the saved Events of. */
+const isGroupList = (key: readonly unknown[]) => key[0] === 'groups' && key.length === 1
+
+const isGroupEvents = (key: readonly unknown[]) =>
+  key[0] === 'groups' && typeof key[1] === 'number' && key[2] === 'events'
+
+/**
+ * A read worth keeping for the plane: an Event, its schedule, a Group's list of Events, or the
+ * person's Groups.
+ */
 const isKeptRead = (key: readonly unknown[]) =>
-  (key[0] === 'events' && typeof key[1] === 'number') ||
-  (key[0] === 'groups' && typeof key[1] === 'number' && key[2] === 'events')
+  (key[0] === 'events' && typeof key[1] === 'number') || isGroupList(key) || isGroupEvents(key)
+
+const isKeptSuccess = (query: Query) =>
+  query.state.status === 'success' && isKeptRead(query.queryKey)
 
 /** The first parts of the keys of the reads worth keeping (see `isKeptRead`). */
 export const KEPT_READ_ROOTS = [['events'], ['groups']] as const
@@ -31,8 +48,8 @@ export async function restoreReads(client: QueryClient, storage: CacheStorage) {
 }
 
 /**
- * Keeps the last successful read of each Event (and its schedule, and the Group's list) on the
- * device, shortly after it changes. An emptied cache (sign-out) empties it too. Returns the stop.
+ * Keeps the last successful read of each Event (and its schedule, and the lists of Events and of
+ * Groups) on the device, shortly after it changes. An emptied cache (sign-out) empties it too. Returns the stop.
  */
 export function persistReads(
   client: QueryClient,
@@ -43,7 +60,7 @@ export function persistReads(
   const save = () => {
     timer = undefined
     const state = dehydrate(client, {
-      shouldDehydrateQuery: (q) => q.state.status === 'success' && isKeptRead(q.queryKey),
+      shouldDehydrateQuery: isKeptSuccess,
     })
     const done = state.queries.length ? storage.write(JSON.stringify(state)) : storage.remove()
     done.catch(() => {})

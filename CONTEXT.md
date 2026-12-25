@@ -23,5 +23,5 @@ _Avoid_: produção, modo real
 ## Sem conexão
 
 **Saved read** (leitura salva):
-A última leitura bem-sucedida de um Event, da sua programação ou da lista de Events de um Group, guardada no aparelho (ADR-0006). Sem conexão, o app mostra a leitura salva com o aviso de quando ela é ("salvo às 14:32") e "Tentar de novo". Termina junto com a Session.
+A última leitura bem-sucedida de um Event, da sua programação, da lista de Events de um Group ou da lista de Groups da pessoa, guardada no aparelho (ADR-0006). Sem conexão, o app mostra a leitura salva com o aviso de quando ela é ("salvo às 14:32") e "Tentar de novo". Termina junto com a Session.
 _Avoid_: modo offline, cache (é a implementação)

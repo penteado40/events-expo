@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 
 /** The code the fake "emails" for client trust and password reset. */
 export const FAKE_CODE = '424242'
@@ -41,6 +41,10 @@ export function createFakeClerk() {
 
   const clerk = {
     loaded: true,
+    /** `degraded` once opened from the offline cache; as in the SDK, it never leaves it. */
+    status: 'ready' as 'ready' | 'degraded',
+    /** The sessions Clerk knows of, behind `openOffline`. */
+    client: createClient(),
     session: null as { id: string; getToken: () => Promise<string | null> } | null,
     user: null as { primaryEmailAddress: { emailAddress: string } } | null,
     /** When true, a correct password still asks for the emailed code (Clerk's client trust). */
@@ -72,11 +76,7 @@ export function createFakeClerk() {
     restore(email: string) {
       activate(email)
     },
-    async signOut() {
-      clerk.signOutCount += 1
-      clerk.session = null
-      clerk.user = null
-    },
+    signOut,
     /** Clerk at cold start: not loaded yet, so no session or user until `finishLoading`. */
     startLoading() {
       restoring = { session: clerk.session, user: clerk.user }
@@ -89,6 +89,48 @@ export function createFakeClerk() {
       restoring = null
       statusHandlers.forEach((handler) => handler('ready'))
     },
+    /**
+     * Opened with no connection, from Clerk's offline cache: `cached` has the session, with an
+     * expired token it keeps trying to renew; without it Clerk knows of no session. `revoked` =
+     * Clerk's server no longer has that session once reached. `hangs` = the network swallows the
+     * requests instead of failing them.
+     */
+    openOffline({ cached = true, revoked = false, hangs = false } = {}) {
+      const kept = { session: clerk.session!, user: clerk.user }
+      const { getToken } = kept.session
+      let online = false
+      const session = {
+        id: kept.session.id,
+        getToken: async () => {
+          if (!online) return new Promise<string | null>(() => {})
+          if (!revoked) return getToken()
+          throw clerkError('resource_not_found')
+        },
+      }
+      clerk.status = 'degraded'
+      clerk.session = cached ? session : null
+      clerk.user = cached ? kept.user : null
+      clerk.client = createClient(async () => {
+        if (!online && hangs) return new Promise(() => {})
+        if (!online) throw clerkError('network_error')
+        clerk.client.signedInSessions = revoked ? [] : [session]
+        clerk.client.lastActiveSessionId = revoked ? null : session.id
+      })
+      if (cached) clerk.client.signedInSessions = [session]
+      clerk.setActive = async ({ session: id }) => {
+        const active = id === session.id
+        clerk.session = active ? session : null
+        clerk.user = active ? kept.user : null
+      }
+      // Offline, the SDK forgets the session here and swallows the failure to end it for real.
+      clerk.signOut = async () => {
+        clerk.session = null
+        clerk.user = null
+        if (online) clerk.client.signedInSessions = []
+      }
+      return { reachClerk: () => void (online = true) }
+    },
+    setActive: async (_: { session: string | null }) => {},
     on(_event: 'status', handler: (status: string) => void) {
       if (clerk.loaded) handler('ready')
       else statusHandlers.push(handler)
@@ -107,6 +149,9 @@ export function createFakeClerk() {
       statusHandlers = []
       restoring = null
       clerk.loaded = true
+      clerk.status = 'ready'
+      clerk.client = createClient()
+      clerk.signOut = signOut
       clerk.session = null
       clerk.user = null
       clerk.requireClientTrust = false
@@ -118,6 +163,20 @@ export function createFakeClerk() {
       clerk.signIn = createSignIn()
       clerk.signUp = createSignUp()
     },
+  }
+
+  async function signOut() {
+    clerk.signOutCount += 1
+    clerk.session = null
+    clerk.user = null
+  }
+
+  function createClient(reload: () => Promise<void> = async () => {}) {
+    return {
+      signedInSessions: [] as { id: string }[],
+      lastActiveSessionId: null as string | null,
+      reload,
+    }
   }
 
   function activate(email: string) {
@@ -250,6 +309,16 @@ export const fakeClerk = createFakeClerk()
 /** What `jest.mock('@clerk/expo')` answers with. */
 export const fakeClerkModule = {
   getClerkInstance: () => fakeClerk,
+  /** The status as React sees it: `loading` until `finishLoading`. */
+  useClerk: () => ({
+    status: useSyncExternalStore(
+      (onChange) => {
+        fakeClerk.on('status', onChange)
+        return () => fakeClerk.off('status', onChange)
+      },
+      () => (fakeClerk.loaded ? fakeClerk.status : 'loading'),
+    ),
+  }),
   useSignIn: () => ({ signIn: fakeClerk.signIn, errors: {}, fetchStatus: 'idle' }),
   useSignUp: () => ({ signUp: fakeClerk.signUp, errors: {}, fetchStatus: 'idle' }),
   useSSO: () => ({
