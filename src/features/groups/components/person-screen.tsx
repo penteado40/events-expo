@@ -12,6 +12,7 @@ import {
   ListSkeleton,
   Notice,
 } from '@/shared/components/ui'
+import { ActivationLinkCard } from '@/shared/components/invite'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { firstName as firstNameOf, initials } from '@/shared/domain/initials'
 import { groupPermissions } from '@/shared/domain/permissions'
@@ -25,7 +26,6 @@ import { useGroupById } from '../hooks/use-current-group'
 import { useGroupMembers, useGroupTeams } from '../hooks/use-group-people'
 import { useReissueActivationLink, useRemoveViewer } from '../hooks/use-people-writes'
 import { joinPeopleAndTeams, type Person } from '../people-and-teams'
-import { ActivationLinkCard } from './activation-link-card'
 
 type Props = { groupId: number; userId: number }
 

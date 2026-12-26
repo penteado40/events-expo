@@ -12,22 +12,22 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Button, Icon, Notice, TextField } from '@/shared/components/ui'
+import { AddedPersonScreen } from '@/shared/components/invite'
 import { autoTone } from '@/shared/domain/auto-tone'
-import { firstName as firstNameOf } from '@/shared/domain/initials'
 import { groupPermissions } from '@/shared/domain/permissions'
+import {
+  checkPersonForm,
+  EMPTY_PERSON_FORM,
+  personErrorsFromApi,
+  type PersonErrors,
+  type PersonForm,
+} from '@/shared/domain/person-form'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import { useGroupById } from '../hooks/use-current-group'
 import { useGroupTeams } from '../hooks/use-group-people'
 import { useAddViewer, type AddViewerResult } from '../hooks/use-people-writes'
 import { canEditTeamMembers } from '../hooks/use-team-writes'
-import {
-  checkViewerForm,
-  viewerErrorsFromApi,
-  type ViewerErrors,
-  type ViewerForm,
-} from '../viewer-form'
-import { ActivationLinkCard } from './activation-link-card'
 
 type Props = { groupId: number }
 
@@ -37,10 +37,25 @@ type Props = { groupId: number }
  * the email had no account, or only the confirmation when it had.
  */
 export function AddPersonScreen({ groupId }: Props) {
+  const router = useRouter()
   const [added, setAdded] = useState<{ result: AddViewerResult; phone: string } | null>(null)
   const group = useGroupById(groupId)
   const groupName = group?.name ?? ''
-  if (added) return <Added groupName={groupName} {...added} />
+  if (added) {
+    return (
+      <AddedPersonScreen
+        person={added.result}
+        phone={added.phone}
+        groupName={groupName}
+        warning={
+          added.result.teamsFailed
+            ? 'Não foi possível pôr a pessoa nos Teams escolhidos. Ela já está no Group.'
+            : undefined
+        }
+        onDone={() => router.back()}
+      />
+    )
+  }
   // Opened by a deep link, a Viewer meets the refusal, not a form the API would refuse.
   if (group && !groupPermissions(group.role).managesPeople) return <NotAllowed />
   return <AddForm groupId={groupId} onAdded={setAdded} />
@@ -57,15 +72,15 @@ function AddForm({
   const groupName = group?.name ?? ''
   const teams = useGroupTeams(groupId)
   const add = useAddViewer(groupId)
-  const [form, setForm] = useState<ViewerForm>({ name: '', email: '', phone: '' })
+  const [form, setForm] = useState(EMPTY_PERSON_FORM)
   const [teamIds, setTeamIds] = useState<number[]>([])
-  const [errors, setErrors] = useState<ViewerErrors>({})
+  const [errors, setErrors] = useState<PersonErrors>({})
   // Putting someone in a Team is a Team write: only who manages Teams picks them, and only where
   // the repository can do it (not over the events-api until PROJ-183).
   const picksTeams =
     canEditTeamMembers() && (group ? groupPermissions(group.role).managesTeams : false)
 
-  const edit = (field: keyof ViewerForm) => (value: string) => {
+  const edit = (field: keyof PersonForm) => (value: string) => {
     setForm((current) => ({ ...current, [field]: value }))
     setErrors((current) => ({ ...current, [field]: undefined, form: undefined }))
   }
@@ -76,15 +91,15 @@ function AddForm({
     )
 
   const submit = () => {
-    const checked = checkViewerForm(form)
+    const checked = checkPersonForm(form)
     setErrors(checked.errors)
-    if (!checked.viewer) return
-    const { phone } = checked.viewer
+    if (!checked.person) return
+    const { phone } = checked.person
     add.mutate(
-      { viewer: checked.viewer, teamIds },
+      { viewer: checked.person, teamIds },
       {
         onSuccess: (result) => onAdded({ result, phone }),
-        onError: (error) => setErrors(viewerErrorsFromApi(error)),
+        onError: (error) => setErrors(personErrorsFromApi(error)),
       },
     )
   }
@@ -203,63 +218,6 @@ function AddForm({
   )
 }
 
-function Added({
-  result,
-  phone,
-  groupName,
-}: {
-  result: AddViewerResult
-  phone: string
-  groupName: string
-}) {
-  const { colors } = useTheme()
-  const insets = useSafeAreaInsets()
-  const router = useRouter()
-  const firstName = firstNameOf(result.name)
-
-  return (
-    <View style={[styles.screen, { backgroundColor: colors.bg }]}>
-      <ScrollView contentContainerStyle={styles.addedBody}>
-        <View
-          style={[
-            styles.hero,
-            {
-              paddingTop: insets.top + 56,
-              backgroundImage: `linear-gradient(160deg, ${palette.green[900]}, ${palette.green[500]})`,
-            },
-          ]}
-        >
-          <View style={styles.tick}>
-            <Icon name="check" color={palette.green[700]} size={36} strokeWidth={2.4} />
-          </View>
-          <Text accessibilityRole="header" style={styles.heroTitle}>
-            {firstName} está no Group
-          </Text>
-          <Text style={[styles.heroLine, { color: palette.green[100] }]}>
-            {addedLine(result, firstName)}
-          </Text>
-        </View>
-        <View style={styles.afterHero}>
-          {result.activationLink && (
-            <ActivationLinkCard
-              link={result.activationLink}
-              name={result.name}
-              phone={phone}
-              groupName={groupName}
-            />
-          )}
-          {result.teamsFailed && (
-            <Notice message="Não foi possível pôr a pessoa nos Teams escolhidos. Ela já está no Group." />
-          )}
-        </View>
-      </ScrollView>
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
-        <Button label="Concluir" variant="link" onPress={() => router.back()} />
-      </View>
-    </View>
-  )
-}
-
 /** A Viewer here (only by a deep link, "+ Pessoa" is hidden): the refusal and the way back. */
 function NotAllowed() {
   const { colors } = useTheme()
@@ -276,18 +234,6 @@ function NotAllowed() {
       </View>
     </View>
   )
-}
-
-/**
- * Who was told what: a new email got the invitation (and the link is below); a Pending user who
- * already had a link got only the Group access email; an active User, only the notice.
- */
-function addedLine({ activationLink, isPending, email }: AddViewerResult, firstName: string) {
-  if (activationLink) return `O convite foi para ${email}`
-  if (isPending) {
-    return `${firstName} ainda não ativou a conta: o aviso foi por e-mail. Se não chegar, gere um novo link na página da pessoa.`
-  }
-  return `${email} já tem conta: o aviso de que entrou vai por e-mail.`
 }
 
 const styles = StyleSheet.create({
@@ -315,24 +261,4 @@ const styles = StyleSheet.create({
   info: { borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12 },
   infoText: { fontFamily: fonts.sans400, fontSize: 13, lineHeight: 19 },
   footer: { paddingHorizontal: 20, paddingTop: 8 },
-  addedBody: { paddingBottom: 24 },
-  hero: {
-    paddingHorizontal: 24,
-    paddingBottom: 72,
-    alignItems: 'center',
-    gap: 12,
-    borderBottomLeftRadius: 40,
-    borderBottomRightRadius: 40,
-  },
-  tick: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroTitle: { fontFamily: fonts.sans700, fontSize: 28, color: '#FFFFFF', textAlign: 'center' },
-  heroLine: { fontFamily: fonts.sans400, fontSize: 15, textAlign: 'center' },
-  afterHero: { marginTop: -50, paddingHorizontal: 16, gap: 14 },
 })

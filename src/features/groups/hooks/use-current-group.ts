@@ -1,13 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback } from 'react'
 
+import { groupsQueryKey } from '@/shared/lib/group-query-keys'
 import { useSession } from '@/shared/session'
 
 import { groupsRepository } from '../api'
 import { resolveCurrentGroup } from '../current-group'
 import { useGroupChoice } from '../group-choice-store'
-
-export const groupsQueryKey = ['groups'] as const
 
 /**
  * The person's Groups and the one the Início shows, as chosen on this device (remembered per

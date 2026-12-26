@@ -11,6 +11,8 @@ import {
   type EventItemRow,
   type EventRow,
   type FieldPersonRow,
+  type GroupMemberRow,
+  type GroupRow,
   type ItemFieldRow,
   type ItemPlaceRow,
   type TeamRow,
@@ -38,6 +40,8 @@ export const notFound = () => new ApiError('NOT_FOUND', 'Recurso não encontrado
 const forbidden = () => new ApiError('FORBIDDEN', 'Você não tem permissão para esta ação.')
 const alreadyAGroupMember = () =>
   new ApiError('ALREADY_A_GROUP_MEMBER', 'Esta pessoa já é Group member deste Group.')
+const lastOwner = () =>
+  new ApiError('LAST_OWNER', 'O Group não pode ficar sem Owner: defina outro Owner antes.')
 const superAdminNotAGroupMember = () =>
   new ApiError('SUPER_ADMIN_NOT_A_GROUP_MEMBER', 'O Super admin não pode ser Group member.')
 const eventPeriodInvalid = () =>
@@ -91,14 +95,20 @@ const teamNameTaken = () =>
 /** How long an Activation link lasts (the Clerk invitation the events-api creates). */
 const LINK_DAYS = 7
 
+/** The longest Group name the API takes (events-api GroupName). */
+const GROUP_NAME_MAX_LENGTH = 100
+
+/** The body of `POST /groups` (PROJ-168). */
+export type GroupBody = { name: string }
+
 /** The longest Team name the API takes (events-api TeamName). */
 const TEAM_NAME_MAX_LENGTH = 100
 
 /** The body of `POST /groups/:id/teams` and `PATCH /groups/:id/teams/:teamId` (PROJ-181). */
 export type TeamBody = { name: string }
 
-/** The body of `POST /groups/:id/viewers`: name and phone are used only for a new email. */
-export type NewViewerBody = { name: string; email: string; phone: string }
+/** The body of `POST /groups/:id/viewers` and `/owners`: name and phone are only for a new email. */
+export type NewMemberBody = { name: string; email: string; phone: string }
 
 /** The body of `PATCH /me`: what is left out stays. The email is Clerk's and never edited here. */
 export type MeChanges = { name?: string; phone?: string }
@@ -540,6 +550,66 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
     if (!asker.isSuperAdmin && roleIn(asker.id, groupId) !== 'OWNER') throw forbidden()
   }
 
+  /** The API's `manageOwners` (ADR-0017): only the Super admin; a Group member gets `FORBIDDEN`. */
+  function assertManagesOwners(asker: UserRow, groupId: number) {
+    assertSeesGroup(asker, groupId)
+    if (!asker.isSuperAdmin) throw forbidden()
+  }
+
+  /**
+   * Adds a person to the Group by email, as `POST /groups/:id/viewers` and `/owners` do: the body
+   * is checked first, then who asks (`assertAllowed`), then who the email is.
+   */
+  function addMember(
+    groupId: number,
+    body: NewMemberBody,
+    role: GroupMemberRow['role'],
+    assertAllowed: () => void,
+  ) {
+    const email = body.email?.trim().toLowerCase() ?? ''
+    const name = body.name?.trim() ?? ''
+    const phone = body.phone?.trim() ?? ''
+    const invalid = [
+      !isEmail(email) && 'email',
+      (name.length < 1 || name.length > 100) && 'name',
+      (phone.length < 1 || phone.length > 30) && 'phone',
+    ].filter((path): path is string => path !== false)
+    if (invalid.length > 0) {
+      throw validationError(invalid.map((path) => ({ path, message: 'Dados inválidos.' })))
+    }
+    assertAllowed()
+
+    let user = data.users.find((u) => u.email === email)
+    let activationLink: ReturnType<typeof newActivationLink> | null = null
+    if (user?.isSuperAdmin) throw superAdminNotAGroupMember()
+    if (user && isMember(user.id, groupId)) throw alreadyAGroupMember()
+    // A Pending user who already had a link gets none: only the Group access email.
+    if (!user) {
+      const e164 = normalizePhone(phone)
+      if (e164 === null) throw validationError()
+      user = {
+        id: Math.max(...data.users.map((u) => u.id)) + 1,
+        name,
+        email,
+        phone: e164,
+        isSuperAdmin: false,
+        deactivatedAt: null,
+        isPending: true,
+      }
+      data.users.push(user)
+      activationLink = newActivationLink()
+    }
+    data.groupMembers.push({ groupId, userId: user.id, role })
+    return {
+      member: {
+        groupId,
+        role,
+        user: { id: user.id, name: user.name, email: user.email, isPending: user.isPending },
+      },
+      activationLink,
+    }
+  }
+
   /** Anyone outside the Group gets `NOT_FOUND`, so it does not leak. */
   function assertSeesGroup(asker: UserRow, groupId: number) {
     const group = data.groups.find((g) => g.id === groupId)
@@ -558,10 +628,10 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
     return team
   }
 
-  /** A Team's name as the API's DTO and TeamName check it: trimmed, 1 to 100 characters. */
-  function teamName(body: TeamBody): string {
+  /** A Group's or a Team's name as the API's DTOs check it: trimmed, 1 to `max` characters. */
+  function checkedName(body: { name: string }, max: number): string {
     const name = typeof body?.name === 'string' ? body.name.trim() : ''
-    if (name.length < 1 || name.length > TEAM_NAME_MAX_LENGTH) {
+    if (name.length < 1 || name.length > max) {
       throw validationError([{ path: 'name', message: 'Dados inválidos.' }])
     }
     return name
@@ -821,15 +891,34 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
 
     /**
      * `GET /groups` (events-api PROJ-168): the Groups the User is a Group member of, every Group
-     * for the Super admin; by name.
+     * for the Super admin; by name, with its Owners and people counted (PROJ-221).
      */
     async groups(identity: VerifiedIdentity | null) {
       await delay()
       const asker = requester(identity)
       return data.groups
         .filter((g) => asker.isSuperAdmin || isMember(asker.id, g.id))
-        .map(({ id, name }) => ({ id, name }))
+        .map((g) => {
+          const members = data.groupMembers.filter((m) => m.groupId === g.id)
+          const ownerCount = members.filter((m) => m.role === 'OWNER').length
+          return { ...g, ownerCount, memberCount: members.length }
+        })
         .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    },
+
+    /** `POST /groups` (events-api PROJ-168): the Super admin creates a Group, with nobody in it. */
+    async createGroup(identity: VerifiedIdentity | null, body: GroupBody) {
+      await delay()
+      const asker = requester(identity)
+      const name = checkedName(body, GROUP_NAME_MAX_LENGTH)
+      if (!asker.isSuperAdmin) throw forbidden()
+      const group: GroupRow = {
+        id: Math.max(0, ...data.groups.map((g) => g.id)) + 1,
+        name,
+        createdAt: new Date().toISOString(),
+      }
+      data.groups.push(group)
+      return { ...group }
     },
 
     /**
@@ -875,7 +964,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
     async createTeam(identity: VerifiedIdentity | null, groupId: number, body: TeamBody) {
       await delay()
       const asker = requester(identity)
-      const name = teamName(body)
+      const name = checkedName(body, TEAM_NAME_MAX_LENGTH)
       assertManagesGroup(asker, groupId)
       assertTeamNameFree(groupId, name, null)
       const team: TeamRow = {
@@ -898,7 +987,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
     ) {
       await delay()
       const asker = requester(identity)
-      const name = teamName(body)
+      const name = checkedName(body, TEAM_NAME_MAX_LENGTH)
       assertManagesGroup(asker, groupId)
       const team = teamIn(groupId, teamId)
       assertTeamNameFree(groupId, name, teamId)
@@ -919,51 +1008,42 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
      * email becomes a Pending user with the name and phone, and only then the answer carries the
      * Activation link. Validated as the API's DTO, then its Phone for the new User.
      */
-    async addViewer(identity: VerifiedIdentity | null, groupId: number, body: NewViewerBody) {
+    async addViewer(identity: VerifiedIdentity | null, groupId: number, body: NewMemberBody) {
       await delay()
       const asker = requester(identity)
-      const email = body.email?.trim().toLowerCase() ?? ''
-      const name = body.name?.trim() ?? ''
-      const phone = body.phone?.trim() ?? ''
-      const invalid = [
-        !isEmail(email) && 'email',
-        (name.length < 1 || name.length > 100) && 'name',
-        (phone.length < 1 || phone.length > 30) && 'phone',
-      ].filter((path): path is string => path !== false)
-      if (invalid.length > 0) {
-        throw validationError(invalid.map((path) => ({ path, message: 'Dados inválidos.' })))
-      }
-      assertManagesGroup(asker, groupId)
+      return addMember(groupId, body, 'VIEWER', () => assertManagesGroup(asker, groupId))
+    },
 
-      let user = data.users.find((u) => u.email === email)
-      let activationLink: ReturnType<typeof newActivationLink> | null = null
-      if (user?.isSuperAdmin) throw superAdminNotAGroupMember()
-      if (user && isMember(user.id, groupId)) throw alreadyAGroupMember()
-      // A Pending user who already had a link gets none: only the Group access email.
-      if (!user) {
-        const e164 = normalizePhone(phone)
-        if (e164 === null) throw validationError()
-        user = {
-          id: Math.max(...data.users.map((u) => u.id)) + 1,
-          name,
-          email,
-          phone: e164,
-          isSuperAdmin: false,
-          deactivatedAt: null,
-          isPending: true,
-        }
-        data.users.push(user)
-        activationLink = newActivationLink()
-      }
-      data.groupMembers.push({ groupId, userId: user.id, role: 'VIEWER' })
-      return {
-        member: {
-          groupId,
-          role: 'VIEWER' as const,
-          user: { id: user.id, name: user.name, email: user.email, isPending: user.isPending },
-        },
-        activationLink,
-      }
+    /**
+     * `POST /groups/:id/owners` (events-api PROJ-172): as `addViewer`, giving the role of Owner,
+     * and only for the Super admin. A Viewer is `ALREADY_A_GROUP_MEMBER`: they are promoted.
+     */
+    async addOwner(identity: VerifiedIdentity | null, groupId: number, body: NewMemberBody) {
+      await delay()
+      const asker = requester(identity)
+      return addMember(groupId, body, 'OWNER', () => assertManagesOwners(asker, groupId))
+    },
+
+    /** `POST /groups/:id/members/:userId/promote` (events-api PROJ-175): an Owner stays one. */
+    async promoteToOwner(identity: VerifiedIdentity | null, groupId: number, userId: number) {
+      await delay()
+      assertManagesOwners(requester(identity), groupId)
+      const member = data.groupMembers.find((m) => m.groupId === groupId && m.userId === userId)
+      if (!member) throw notFound()
+      member.role = 'OWNER'
+      return { ...member }
+    },
+
+    /** `POST /groups/:id/owners/:userId/demote` (events-api PROJ-175): never the last Owner. */
+    async demoteOwner(identity: VerifiedIdentity | null, groupId: number, userId: number) {
+      await delay()
+      assertManagesOwners(requester(identity), groupId)
+      const owners = data.groupMembers.filter((m) => m.groupId === groupId && m.role === 'OWNER')
+      const member = owners.find((m) => m.userId === userId)
+      if (!member) throw notFound()
+      if (owners.length === 1) throw lastOwner()
+      member.role = 'VIEWER'
+      return { ...member }
     },
 
     /**

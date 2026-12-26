@@ -37,6 +37,7 @@ export default function RootLayout() {
   const fontsLoaded = useAppFonts()
   const sessionLoaded = useSession((state) => state.hydrated)
   const signedIn = useSession((state) => state.session !== null)
+  const isSuperAdmin = useSession((state) => state.session?.user.isSuperAdmin === true)
   const { scheme, colors } = useTheme()
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme
   const navigationTheme = {
@@ -64,13 +65,25 @@ export default function RootLayout() {
             <Stack
               screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}
             >
-              <Stack.Protected guard={!signedIn}>
+              {/* Signing in opens the home; without a name the router takes the first free route. */}
+              <Stack.Protected guard={!signedIn} redirectTo="(tabs)">
                 <Stack.Screen name="(auth)/login" />
                 <Stack.Screen name="(auth)/forgot-password" />
                 <Stack.Screen name="(auth)/activate" />
               </Stack.Protected>
               <Stack.Protected guard={signedIn}>
-                <Stack.Screen name="(tabs)" />
+                {/* The Super admin is no Group member: the platform's Groups in place of the tabs. */}
+                <Stack.Protected guard={!isSuperAdmin} redirectTo="admin/index">
+                  <Stack.Screen name="(tabs)" />
+                </Stack.Protected>
+                <Stack.Protected guard={isSuperAdmin} redirectTo="(tabs)">
+                  <Stack.Screen name="admin/index" />
+                  <Stack.Screen
+                    name="admin/groups/new"
+                    options={{ presentation: 'fullScreenModal' }}
+                  />
+                  <Stack.Screen name="admin/groups/[groupId]" />
+                </Stack.Protected>
                 <Stack.Screen name="profile/index" />
                 <Stack.Screen name="profile/edit" options={{ presentation: 'fullScreenModal' }} />
                 <Stack.Screen

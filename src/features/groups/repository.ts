@@ -1,7 +1,9 @@
+import type { NewPerson } from '@/shared/domain/person-form'
+
 import type { ActivationLink, AddedViewer, Group, GroupMember, Team } from './schemas'
 
 /** Who to add as a Viewer. Name and phone are used only when the email has no User yet. */
-export type NewViewer = { name: string; email: string; phone: string }
+export type NewViewer = NewPerson
 
 /** Mirrors the events-api's `groups` module. */
 export interface GroupsRepository {

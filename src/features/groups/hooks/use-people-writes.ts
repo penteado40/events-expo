@@ -39,6 +39,8 @@ export function useAddViewer(groupId: number) {
 export function useReissueActivationLink(groupId: number) {
   return useMutation<ActivationLink, unknown, number>({
     mutationFn: (userId) => groupsRepository.reissueActivationLink(groupId, userId),
+    // The link gives access: it leaves memory with the screen that shows it.
+    gcTime: 0,
   })
 }
 
