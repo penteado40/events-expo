@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { dehydrate, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react-native'
 import type { ReactNode } from 'react'
 
@@ -11,6 +11,7 @@ import { eventsRepository, scheduleRepository } from '../api'
 import { useEvent } from '../hooks/use-event'
 import { useGroupEvents } from '../hooks/use-group-events'
 import { useSchedule } from '../hooks/use-schedule'
+import { upgradeSavedRead } from '../saved-read'
 
 const ENSAIO_DA_BANDA = 4
 
@@ -104,6 +105,56 @@ describe('the last read of an Event on the device', () => {
 
     await expect(restoreReads(client, storage)).resolves.toBeUndefined()
     expect(client.getQueryCache().getAll()).toHaveLength(0)
+  })
+
+  it('opens a schedule saved before the marks of PROJ-202, whole, with nothing struck', async () => {
+    const storage = memoryStorage()
+    const old = {
+      id: 6,
+      name: 'Passagem de som',
+      when: { date: '2026-11-21', time: '16:00', timezone: 'America/Manaus' },
+      place: { name: 'Teatro Amazonas', timezone: null },
+      state: 'PUBLISHED',
+      highlight: false,
+      fields: [{ id: 1, type: 'TEXT', name: 'Obs', value: 'Levar cabos', highlight: false }],
+      audience: { kind: 'ALL' },
+      updatedAt: null,
+      updatedBy: null,
+    }
+    const first = newRun()
+    first.setQueryData(['events', 3], { id: 3 })
+    first.setQueryData(['events', 3, 'schedule'], {
+      generalInfo: [],
+      timeline: [{ date: '2026-11-21', items: [{ ...old, seen: { name: 'Passagem' } }] }],
+      eventSeen: { place: 'Belém, PA' },
+    })
+    first.setQueryData(['events', 4, 'schedule'], { nothing: 'the app can read' })
+    storage.text = JSON.stringify(dehydrate(first))
+    const second = newRun()
+
+    await restoreReads(second, storage, { upgrade: upgradeSavedRead })
+
+    expect(second.getQueryData(['events', 3, 'schedule'])).toEqual({
+      generalInfo: [],
+      timeline: [{ date: '2026-11-21', items: [{ ...old, marks: [] }] }],
+      marks: [],
+    })
+    expect(second.getQueryData(['events', 3])).toEqual({ id: 3 })
+    expect(second.getQueryData(['events', 4, 'schedule'])).toBeUndefined()
+  })
+
+  it('gives back as it was a schedule saved with its marks', async () => {
+    const storage = memoryStorage()
+    const read = await scheduleRepository.get(ENSAIO_DA_BANDA)
+    const first = newRun()
+    const marks = [{ attribute: 'place' as const, before: 'Sede', after: 'Estúdio' }]
+    first.setQueryData(['events', 4, 'schedule'], { ...read, marks })
+    storage.text = JSON.stringify(dehydrate(first))
+    const second = newRun()
+
+    await restoreReads(second, storage, { upgrade: upgradeSavedRead })
+
+    expect(second.getQueryData(['events', 4, 'schedule'])).toEqual({ ...read, marks })
   })
 
   it('keeps the Event and the Group list too, with the moment they were read', async () => {

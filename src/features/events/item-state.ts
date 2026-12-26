@@ -4,6 +4,7 @@ import { timeAgo } from '@/shared/domain/relative-time'
 import type { Tone } from '@/shared/theme'
 
 import type { Event, EventItem } from './schemas'
+import type { ItemSince } from './since-last-seen'
 
 /** An Event item's state (events-api PROJ-194, PROJ-195). */
 export type ItemState = EventItem['state']
@@ -24,6 +25,15 @@ export const ITEM_STATE_MARKS: Record<
   PUBLISHED: null,
   CANCELLED: { badge: 'CANCELADO', tone: 'red', spoken: 'cancelado' },
 }
+
+/**
+ * The badge of the state the item had at the Last seen, struck: "RASCUNHO" once published,
+ * "CANCELADO" once uncancelled. An item with a badge of its own now shows only that one.
+ */
+export const oldStateMark = ({ state, since }: { state: ItemState; since: ItemSince | null }) =>
+  since?.kind === 'changed' && since.state && !ITEM_STATE_MARKS[state]
+    ? ITEM_STATE_MARKS[since.state]
+    : null
 
 /** What the item's actions offer, by its state, to who writes the Event's items. */
 export type ItemActions = {

@@ -15,12 +15,14 @@ import { showsAsFinished } from '../finished-event'
 import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
 import { illustrationOf } from '../illustration'
+import { oldStateMark } from '../item-state'
 import { summaryCards, type SummaryCard } from '../personal-schedule'
 import { assembleSchedule, isNotOutYet, scheduleItems } from '../schedule-lines'
-import { changeCount, changesLabel, eventSince } from '../since-last-seen'
+import { changeCount, changesLabel, eventSince, spokenLine, spokenText } from '../since-last-seen'
 import { CancelledNotice } from './cancelled-notice'
 import { EventCover } from './event-cover'
 import { EventName } from './event-name'
+import { MarkedLine } from './marked-line'
 import { NoScheduleYet } from './no-schedule-yet'
 import { WasText } from './was-text'
 import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
@@ -46,15 +48,15 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
   const tone = autoTone(event.id)
   const cards = schedule.data && summaryCards(schedule.data, event.period, viewerId)
   const hasItems = !!schedule.data && scheduleItems(schedule.data).length > 0
-  const changes = schedule.data ? changeCount(schedule.data) : 0
-  const was = schedule.data ? eventSince(event, schedule.data) : {}
+  const changes = schedule.data ? changeCount(schedule.data, event) : 0
+  const was = eventSince(event, schedule.data)
   const { period } = event
   const oneDay = period.startDate === period.endDate
   const finished = showsAsFinished(event)
   const notOutYet =
     !!schedule.data &&
     isNotOutYet(event, assembleSchedule(schedule.data, period, { withRemoved: true }))
-  const moved = was.place !== undefined || was.period !== undefined
+  const moved = Object.keys(was).length > 0
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
@@ -116,6 +118,7 @@ export function EventSummaryScreen({ event, viewerId }: { event: Event; viewerId
                   title={event.place}
                   was={was.place}
                   detail={`horário de ${timezoneCity(period.timezone)}`}
+                  detailWas={was.timezone && `horário de ${timezoneCity(was.timezone)}`}
                 />
                 <Fact
                   tone={tone}
@@ -170,6 +173,7 @@ function Fact({
   title,
   was,
   detail,
+  detailWas,
 }: {
   tone: ReturnType<typeof autoTone>
   icon: 'place' | 'calendar'
@@ -177,6 +181,8 @@ function Fact({
   /** What the person saw last, struck beside the title (story 25). */
   was?: string
   detail: string
+  /** The same, over the detail. */
+  detailWas?: string
 }) {
   const theme = useTheme()
   const badge = theme.badge(tone)
@@ -195,7 +201,17 @@ function Fact({
         >
           {title}
         </Text>
-        <Text style={[textStyles.caption, { color: theme.colors.textMuted }]}>{detail}</Text>
+        {detailWas !== undefined && <WasText value={detailWas} />}
+        <Text
+          style={[
+            textStyles.caption,
+            {
+              color: detailWas !== undefined ? theme.badge('coral').text : theme.colors.textMuted,
+            },
+          ]}
+        >
+          {detail}
+        </Text>
       </View>
     </View>
   )
@@ -224,6 +240,7 @@ export function SummaryCardRow({
   const cancelled = line.state === 'CANCELLED'
   const changed = line.since?.kind === 'changed' ? line.since : null
   const isNew = line.since?.kind === 'new'
+  const stateWas = oldStateMark(line)
   const day = date ? String(Number(dayAndMonth(date).day)) : null
   return (
     <Pressable
@@ -234,11 +251,13 @@ export function SummaryCardRow({
         day ? `dia ${day}` : 'Informações gerais',
         changed?.time !== undefined && `antes ${changed.time}`,
         line.time,
+        changed?.name !== undefined && `antes ${changed.name}`,
         line.name,
         isNew && 'novo',
-        line.detail,
-        ...card.highlights,
+        spokenLine(line.where),
+        ...card.highlights.map(spokenText),
         cancelled ? 'cancelado' : null,
+        stateWas && `antes ${stateWas.spoken}`,
       ]
         .filter(Boolean)
         .join(', ')}
@@ -264,10 +283,14 @@ export function SummaryCardRow({
             </Text>
           </>
         ) : (
-          <Text style={[styles.info, { color: colors.textMuted }]}>INFO</Text>
+          <>
+            <Text style={[styles.info, { color: colors.textMuted }]}>INFO</Text>
+            {changed?.time !== undefined && <WasText value={changed.time} style={styles.time} />}
+          </>
         )}
       </View>
       <View style={styles.cardText}>
+        {changed?.name !== undefined && <WasText value={changed.name} style={styles.detail} />}
         <View style={styles.cardTop}>
           <Text
             style={[styles.itemName, { color: colors.text }, cancelled && styles.struck]}
@@ -277,14 +300,13 @@ export function SummaryCardRow({
           </Text>
           {cancelled && <Badge label="CANCELADO" tone="red" />}
           {isNew && <Badge label="NOVO" tone="coral" />}
+          {stateWas && <Badge label={stateWas.badge} tone="gray" struck />}
         </View>
-        {line.detail && (
-          <Text style={[styles.detail, { color: colors.textMuted }]}>{line.detail}</Text>
+        {line.where.length > 0 && (
+          <MarkedLine parts={line.where} color={colors.textMuted} style={styles.detail} />
         )}
         {card.highlights.length > 0 && (
-          <Text style={[styles.highlights, { color: colors.text }]}>
-            {card.highlights.join(' · ')}
-          </Text>
+          <MarkedLine parts={card.highlights} color={colors.text} style={styles.highlights} />
         )}
       </View>
     </Pressable>

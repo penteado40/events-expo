@@ -34,7 +34,11 @@ import { TimelineScreen } from './timeline-screen'
 /** The next Event's card shows this many Highlights under the General info. */
 const HIGHLIGHTS = 3
 
-type Props = { groupId: number }
+type Props = {
+  groupId: number
+  /** Whether "Agora" is the tab chosen: the tabs stay mounted, and leaving it leaves the Event. */
+  selected?: boolean
+}
 
 /**
  * "Agora" (PROJ-231, D-Hoje): what is happening, or will, in the Events the person goes to. One
@@ -44,7 +48,7 @@ type Props = { groupId: number }
  * are read one by one first; an Event starting today is read too, to know whether its first item
  * has come. The day turning changes the scene on the next read.
  */
-export function NowScreen({ groupId }: Props) {
+export function NowScreen({ groupId, selected = true }: Props) {
   const { colors } = useTheme()
   const events = useGroupEvents(groupId)
   const now = new Date()
@@ -55,7 +59,7 @@ export function NowScreen({ groupId }: Props) {
     lookups.known && starts.firstItems ? nowView(lookups.known, now, starts.firstItems) : null
 
   if (view?.kind === 'happening' && view.events.length === 1) {
-    return <TimelineScreen eventId={view.events[0].id} embedded />
+    return <TimelineScreen eventId={view.events[0].id} embedded visited={selected} />
   }
 
   const refresh = () => Promise.all([events.refetch(), lookups.refetch(), starts.refetch()])

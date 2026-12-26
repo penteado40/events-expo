@@ -32,11 +32,13 @@ import { useSchedule } from '../hooks/use-schedule'
 import { ITEM_STATE_MARKS } from '../item-state'
 import { participantsWords } from '../participants-list'
 import { assembleSchedule, type ItemLine } from '../schedule-lines'
+import { eventSince } from '../since-last-seen'
 import { CancelledNotice } from './cancelled-notice'
 import { EventCover } from './event-cover'
 import { EventName } from './event-name'
 import { EventSummaryScreen } from './event-summary'
 import { NotGoingScreen } from './not-going-screen'
+import { WasText } from './was-text'
 
 /**
  * An Event's screen (D-Rascunho, PROJ-217, PROJ-220): the cover in its automatic color, and the
@@ -48,8 +50,8 @@ import { NotGoingScreen } from './not-going-screen'
  * and 56); Cancelled, a notice says it will not happen. A Participant of a published Event sees
  * its Summary instead (`EventSummaryScreen`, PROJ-224); a Viewer who does not go, why they have
  * none (`NotGoingScreen`, PROJ-229); one who goes to a Draft, only where, when and how many go.
- * Opening it marks the Last seen of whoever goes (story 36); the production, who sees the Drafts
- * and makes the changes, has none marked.
+ * Opening it marks the Last seen of whoever opens it (story 36, PROJ-202), and where and when changed
+ * since are struck over the current ones.
  */
 export function EventScreen({ eventId }: { eventId: number }) {
   const { colors } = useTheme()
@@ -61,7 +63,7 @@ export function EventScreen({ eventId }: { eventId: number }) {
   const can = event.data && role ? eventPermissions(role, event.data) : null
   const tone = autoTone(eventId)
   const hasFoot = !!can && (can.cancels || can.uncancels || can.publishes)
-  useMarkSeen(eventId, { enabled: !!can?.seesSchedule && !can.seesDrafts })
+  useMarkSeen(eventId, { enabled: !!can })
 
   if (event.data && user && can && can.seesSchedule && !can.seesDrafts) {
     return <EventSummaryScreen event={event.data} viewerId={user.id} />
@@ -188,7 +190,11 @@ function EventCard({ event, draftShown }: { event: Event; draftShown: boolean })
   const { period } = event
   const draft = event.state === 'DRAFT' && draftShown
   const finished = showsAsFinished(event)
-  const where = [event.place, periodLabel(period), gmtOffset(period.timezone, period.startDate)]
+  const zone = (timezone: string) => gmtOffset(timezone, period.startDate)
+  const where = [event.place, periodLabel(period), zone(period.timezone)]
+  const since = eventSince(event, useSchedule(event.id).data)
+  const zoneWas = since.timezone && zone(since.timezone)
+  const was = [since.place, since.period, zoneWas !== where[2] && zoneWas].filter(Boolean)
 
   return (
     <View
@@ -211,7 +217,12 @@ function EventCard({ event, draftShown }: { event: Event; draftShown: boolean })
         )
       )}
       <EventName event={event} size={26} />
-      <Text style={[styles.where, { color: theme.badge(tone).text }]}>{where.join(' · ')}</Text>
+      <View>
+        {was.length > 0 && <WasText value={was.join(' · ')} />}
+        <Text style={[styles.where, { color: theme.badge(was.length > 0 ? 'coral' : tone).text }]}>
+          {where.join(' · ')}
+        </Text>
+      </View>
     </View>
   )
 }

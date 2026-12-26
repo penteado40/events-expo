@@ -14,6 +14,9 @@ export async function renderAs(userId: number, ui: React.ReactElement) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  const { unmount } = await render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
-  return { client, unmount }
+  const inClient = (screen: React.ReactElement) => (
+    <QueryClientProvider client={client}>{screen}</QueryClientProvider>
+  )
+  const { unmount, rerender } = await render(inClient(ui))
+  return { client, unmount, rerender: (next: React.ReactElement) => rerender(inClient(next)) }
 }

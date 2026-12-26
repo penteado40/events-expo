@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
 
 import { AppOpening } from '@/features/auth'
+import { upgradeSavedRead } from '@/features/events'
 import { hasSavedHome } from '@/features/groups'
 import { deviceCacheStorage } from '@/shared/lib/cache-storage'
 import { keepLastReads } from '@/shared/lib/query-persistence'
@@ -22,7 +23,9 @@ SplashScreen.preventAutoHideAsync()
 
 const queryClient = createQueryClient()
 clearCacheOnSignOut(queryClient)
-const lastReads = keepLastReads(queryClient, deviceCacheStorage)
+const lastReads = keepLastReads(queryClient, deviceCacheStorage, {
+  upgrade: upgradeSavedRead,
+})
 const stopEndingIdentity = endIdentityWithSession()
 reloadRestoredPage(() => {
   lastReads.stop()

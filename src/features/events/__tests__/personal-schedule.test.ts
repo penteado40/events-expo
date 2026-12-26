@@ -5,9 +5,19 @@ import {
   itemsForYou,
   nextItemFor,
   personalItem,
+  removedFieldSpoken,
   summaryCards,
 } from '../personal-schedule'
-import type { EventItem, ItemField, PeopleField, Schedule } from '../schemas'
+import { spokenText } from '../since-last-seen'
+import type {
+  EventItem,
+  ItemField,
+  ItemMark,
+  MarkedField,
+  MarkedPerson,
+  PeopleField,
+  Schedule,
+} from '../schemas'
 
 const LU = 5
 const MATIAS = 3
@@ -34,6 +44,7 @@ function item(
     audience: { kind: 'ALL' },
     updatedAt: null,
     updatedBy: null,
+    marks: [],
   }
 }
 
@@ -167,6 +178,7 @@ describe('summaryCards', () => {
     text(2, 'Contato', 'Técnico do teatro', true),
   ])
   const schedule: Schedule = {
+    marks: [],
     generalInfo: [oQueLevar, contatos],
     timeline: [
       { date: '2026-11-20', items: [checkIn] },
@@ -175,7 +187,10 @@ describe('summaryCards', () => {
     ],
   }
   const cards = (viewerId: number) =>
-    summaryCards(schedule, saidaManaus, viewerId).map((card) => [card.line.name, card.highlights])
+    summaryCards(schedule, saidaManaus, viewerId).map((card) => [
+      card.line.name,
+      card.highlights.map(spokenText),
+    ])
 
   it('makes a card per item with a Field in Highlight, the General info first, only with those Fields', () => {
     expect(cards(LU)).toEqual([
@@ -218,6 +233,7 @@ describe('summaryCards', () => {
     }
     const none = item(23, 'Check-out', '2026-11-22', '11:00', [text(33, 'Obs', 'x')])
     const day: Schedule = {
+      marks: [],
       generalInfo: [],
       timeline: [{ date: '2026-11-22', items: [saida, onlyField, both, none] }],
     }
@@ -229,16 +245,18 @@ describe('summaryCards', () => {
       expect(card.highlights).toEqual([])
       expect(card.date).toBe('2026-11-22')
       expect(card.line.time).toBe('05:30')
-      expect(card.line.detail).toBe('Hotel Taj Mahal')
+      expect(card.line.where.map((w) => w.value)).toEqual(['Hotel Taj Mahal'])
     })
 
     it('makes a card for an item with only a Field in Highlight, as before', () => {
-      expect(shown.find((c) => c.line.name === 'Almoço')?.highlights).toEqual(['Obs: Sem glúten'])
+      expect(shown.find((c) => c.line.name === 'Almoço')?.highlights).toEqual([
+        { name: 'Obs', value: 'Sem glúten', was: null },
+      ])
     })
 
     it('shows only the Fields in Highlight when the item is too, an address as text', () => {
       expect(shown.find((c) => c.line.name === 'Show')?.highlights).toEqual([
-        'Endereço: Largo de São Sebastião',
+        { name: 'Endereço', value: 'Largo de São Sebastião', was: null },
       ])
     })
 
@@ -258,6 +276,7 @@ describe('summaryCards', () => {
 describe('itemsForYou', () => {
   it('counts the items that reach the person, General info too, leaving out Drafts and Cancelled ones', () => {
     const schedule: Schedule = {
+      marks: [],
       generalInfo: [item(1, 'Contatos', null, null)],
       timeline: [
         {
@@ -282,6 +301,7 @@ describe('itemsForYou', () => {
 
   it("counts for an Owner, who gets the whole schedule, only what reaches them: everyone's, chosen for them, or in a Field of people with them", () => {
     const schedule: Schedule = {
+      marks: [],
       generalInfo: [],
       timeline: [
         {
@@ -315,6 +335,7 @@ describe('nextItemFor', () => {
   /** Saturday 21 Nov, 15:20 in Manaus. */
   const NOW = new Date('2026-11-21T15:20:00-04:00')
   const schedule = (items: EventItem[]): Schedule => ({
+    marks: [],
     generalInfo: [item(1, 'Contato da produção', null, null)],
     timeline: [...new Set(items.map((i) => i.when!.date))].map((date) => ({
       date,
@@ -374,6 +395,7 @@ describe('nextItemFor', () => {
 describe('firstItemFor', () => {
   it("is the person's first timed item of the Event, past or not", () => {
     const schedule: Schedule = {
+      marks: [],
       generalInfo: [item(1, 'Contato', null, null)],
       timeline: [
         {
@@ -394,20 +416,30 @@ describe('firstItemFor', () => {
 })
 
 describe('personalItem since the Last seen', () => {
+  const named = (userId: number | null, name: string) => ({ userId, name })
+  const field = (
+    fieldId: number,
+    before: MarkedField | null,
+    after: MarkedField | null,
+  ): ItemMark => ({ attribute: 'field', fieldId, before, after })
+  const obsOf = (value: string, name = 'Obs'): MarkedField => ({ kind: 'TEXT', name, value })
+  const carOf = (...value: MarkedPerson[]): MarkedField => ({
+    kind: 'PEOPLE',
+    name: 'Carro 1 - EC',
+    value,
+  })
+  const matias = named(MATIAS, 'Matias Costa')
+  const raimundo = named(null, 'Seu Raimundo')
+  const lu = named(LU, 'Lu Andrade')
   const swapped = {
     ...translado,
-    seen: {
-      fields: [
-        {
-          id: 3,
-          people: [
-            { userId: MATIAS, name: 'Matias Costa' },
-            { userId: JACQUE, name: 'Jacque Moreira' },
-            { userId: null, name: 'Seu Raimundo' },
-          ],
-        },
-      ],
-    },
+    marks: [
+      field(
+        3,
+        carOf(matias, named(JACQUE, 'Jacque Moreira'), raimundo),
+        carOf(matias, lu, raimundo),
+      ),
+    ],
   }
 
   it('marks who joined a Field of people and puts who left at its end, struck', () => {
@@ -423,10 +455,13 @@ describe('personalItem since the Last seen', () => {
   })
 
   it('keeps a Field the viewer left out of theirs, with them struck in it', () => {
-    const before = { ...swapped, fields: [people(3, 'Carro 1 - EC', [person(MATIAS, 'Matias')])] }
-    const seenWithLu = { fields: [{ id: 3, people: [{ userId: LU, name: 'Lu Andrade' }] }] }
-
-    const shown = personalItem({ ...before, seen: seenWithLu }, LU)
+    const shown = personalItem(
+      {
+        fields: [people(3, 'Carro 1 - EC', [person(MATIAS, 'Matias')])],
+        marks: [field(3, carOf(lu), carOf(matias))],
+      },
+      LU,
+    )
 
     expect(shown.fields).toEqual([])
     expect(shown.others[0].people.map((p) => [p.name, p.change])).toEqual([
@@ -435,28 +470,55 @@ describe('personalItem since the Last seen', () => {
     ])
   })
 
-  it('gives a text Field changed the value seen, struck; one that was not there is new', () => {
-    const obs = text(1, 'Obs', 'Despachar o som no Carro 2')
-    const local = text(2, 'Local', 'Teatro')
-    const changed = item(6, 'Passagem de som', '2026-11-21', '16:00', [obs, local])
+  it('marks a Field of people created since as new, with nobody joining it', () => {
+    const [car] = personalItem({ ...swapped, marks: [field(3, null, carOf(lu))] }, LU).fields
 
+    expect(car).toMatchObject({ added: true, nameWas: null })
+    expect(car.kind === 'PEOPLE' && car.people.every((p) => p.change === null)).toBe(true)
+  })
+
+  it('gives a text Field changed the value and the name seen, struck; one created is new', () => {
     const shown = personalItem(
       {
-        ...changed,
-        seen: {
-          fields: [
-            { id: 1, value: 'Despachar no Carro 1' },
-            { id: 2, value: null },
-          ],
-        },
+        fields: [text(1, 'Obs', 'Despachar no Carro 2'), text(2, 'Local', 'Teatro')],
+        marks: [
+          field(1, obsOf('Despachar no Carro 1', 'Nota'), obsOf('Despachar no Carro 2')),
+          field(2, null, obsOf('Teatro', 'Local')),
+        ],
       },
       LU,
     )
 
     expect(shown.fields).toEqual([
-      expect.objectContaining({ name: 'Obs', was: 'Despachar no Carro 1', added: false }),
-      expect.objectContaining({ name: 'Local', was: null, added: true }),
+      expect.objectContaining({
+        name: 'Obs',
+        nameWas: 'Nota',
+        was: 'Despachar no Carro 1',
+        added: false,
+      }),
+      expect.objectContaining({ name: 'Local', nameWas: null, was: null, added: true }),
     ])
+  })
+
+  it('gives the Fields removed since, the people by name', () => {
+    const shown = personalItem(
+      {
+        fields: [],
+        marks: [field(1, obsOf('Levar cabos'), null), field(3, carOf(matias, raimundo), null)],
+      },
+      LU,
+    )
+
+    expect(shown.removed).toEqual([
+      { id: 1, name: 'Obs', value: 'Levar cabos' },
+      { id: 3, name: 'Carro 1 - EC', value: 'Matias Costa, Seu Raimundo' },
+    ])
+  })
+
+  it('reads out a Field of people removed with nobody in it, with no "antes"', () => {
+    const { removed } = personalItem({ fields: [], marks: [field(3, carOf(), null)] }, LU)
+
+    expect(removed.map(removedFieldSpoken)).toEqual(['Carro 1 - EC apagado'])
   })
 
   it('marks nothing in an item that is only new (a Draft published)', () => {
@@ -464,5 +526,16 @@ describe('personalItem since the Last seen', () => {
     const shownPeople = car.kind === 'PEOPLE' ? car.people : []
 
     expect(shownPeople.map((p) => p.change)).toEqual([null, null, null])
+  })
+
+  it('strikes the old value of a Field in Highlight on the card of the Summary', () => {
+    const show = item(6, 'Show', '2026-11-21', '19:00', [text(1, 'Figurino', 'verde', true)])
+    const marks = [field(1, obsOf('azul', 'Figurino'), obsOf('verde', 'Figurino'))]
+    const day = { date: '2026-11-21', items: [{ ...show, marks }] }
+
+    const [card] = summaryCards({ marks: [], generalInfo: [], timeline: [day] }, saidaManaus, LU)
+
+    expect(card.highlights).toEqual([{ name: 'Figurino', value: 'verde', was: 'azul' }])
+    expect(card.highlights.map(spokenText)).toEqual(['Figurino: antes azul, verde'])
   })
 })

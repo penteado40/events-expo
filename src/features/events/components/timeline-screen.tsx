@@ -32,7 +32,7 @@ import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme, type Tone } from '@/shared/theme'
 
 import type { Event } from '../api'
-import type { EventItem, ItemField } from '../schemas'
+import type { EventItem } from '../schemas'
 import { showsAsFinished } from '../finished-event'
 import { useEvent } from '../hooks/use-event'
 import { groupEventsQueryKey } from '../hooks/use-group-events'
@@ -48,9 +48,10 @@ import {
   ITEM_STATE_MARKS,
   itemActions,
   lastChangeText,
+  oldStateMark,
 } from '../item-state'
 import { lastRead, type LastRead } from '../last-read'
-import { isAhead, personalItem } from '../personal-schedule'
+import { isAhead, personalItem, removedFieldSpoken, textHighlights } from '../personal-schedule'
 import {
   assembleSchedule,
   isNotOutYet,
@@ -58,9 +59,11 @@ import {
   type ItemLine,
   type ScheduleLines,
 } from '../schedule-lines'
+import { spokenLine, spokenText, type MarkedText } from '../since-last-seen'
 import { CancelledNotice } from './cancelled-notice'
 import { coverStatusBar } from './event-cover'
 import { EVENT_TAB_BAR_SPACE, EventTabBar } from './event-tab-bar'
+import { MarkedLine } from './marked-line'
 import { NoScheduleYet } from './no-schedule-yet'
 import { NotGoingScreen } from './not-going-screen'
 import { WasText } from './was-text'
@@ -77,12 +80,15 @@ import { WasText } from './was-text'
  * ("Seu carro: Carro 1 - EC"), opening the item, and the Event's bar below. Since the Last seen
  * (stories 32–35), a changed item has what was seen struck beside what is now, in coral; a new one
  * "NOVO"; one that no longer reaches the person stays as a ghost, struck, "você não está mais neste
- * item". Opening it marks the Last seen. With no items for them, it says the schedule is not out
- * yet (story 49); a Viewer who does not go sees why they have none (`NotGoingScreen`).
+ * item" ("item apagado" for the production, whom every item reaches); one published or uncancelled
+ * has its old badge struck. Opening it marks the Last seen, the production's too (PROJ-202). With
+ * no items for them, it says the schedule is not out yet (story 49); a Viewer who does not go sees
+ * why they have none (`NotGoingScreen`).
  */
 export function TimelineScreen({
   eventId,
   embedded = false,
+  visited = true,
 }: {
   eventId: number
   /**
@@ -90,6 +96,8 @@ export function TimelineScreen({
    * no way back; the header says the Group and today's date, and "AGORA" by the name.
    */
   embedded?: boolean
+  /** False while the person is in another tab: the visit to the Event is over (`useMarkSeen`). */
+  visited?: boolean
 }) {
   const { colors } = useTheme()
   const user = useSession((state) => state.session?.user)
@@ -97,8 +105,7 @@ export function TimelineScreen({
   const role = event.data && user ? roleIn(user, event.data.groupId) : null
   const can = event.data && role ? eventPermissions(role, event.data) : null
   const schedule = useSchedule(eventId, { enabled: !!can?.seesSchedule })
-  // The production edits here: its own changes are not marked for it (stories 32–36 are who goes).
-  useMarkSeen(eventId, { enabled: !!can?.seesSchedule && !can.seesDrafts })
+  useMarkSeen(eventId, { enabled: !!can && visited })
 
   // In "Agora", the Group's list still said they go: read again, it leaves this Event.
   const client = useQueryClient()
@@ -392,7 +399,13 @@ function Timeline({
       </ScrollView>
 
       {chosen && (
-        <ItemActions event={event} role={role} line={chosen} onClose={() => setChosen(null)} />
+        <ItemActions
+          event={event}
+          role={role}
+          line={chosen}
+          viewerId={viewerId}
+          onClose={() => setChosen(null)}
+        />
       )}
       {!production && !embedded && <EventTabBar eventId={event.id} current="timeline" />}
     </View>
@@ -403,16 +416,6 @@ function Timeline({
 function initialDay(lines: ScheduleLines, timezone: string): string | null {
   const today = todayIn(timezone, new Date())
   return lines.days.find((day) => day.date === today)?.date ?? lines.days[0]?.date ?? null
-}
-
-/**
- * The Highlight Fields of an item as text: "Figurino: azul", "Endereço: Largo de São Sebastião"
- * (people Fields have no short form).
- */
-function highlightsOf(item: EventItem): string[] {
-  return item.fields.flatMap((field) =>
-    field.highlight && field.type !== 'PEOPLE' ? [`${field.name}: ${field.value}`] : [],
-  )
 }
 
 function Heading({ label, tone }: { label: string; tone: Tone }) {
@@ -526,12 +529,13 @@ function ItemRow({
   const since = line.since
   const removed = since?.kind === 'removed'
   const changed = since?.kind === 'changed' ? since : null
-  // Changed or new since the Last seen: in coral, the struck values beside what is now.
+  // Changed or new since the Last seen: in coral (a Cancelled one stays gray), the struck values beside what is now.
   const marked = !!changed || since?.kind === 'new'
   const coral = theme.badge('coral')
   const cancelled = line.state === 'CANCELLED'
+  const stateWas = oldStateMark(line)
   const when = general ? '' : (line.time ?? 'a definir')
-  const accent = marked ? palette.coral[500] : palette[track.tone][500]
+  const accent = marked && !cancelled ? palette.coral[500] : palette[track.tone][500]
   const mark = removed ? null : ITEM_STATE_MARKS[line.state]
   const audience = production ? audienceMark(line.item) : null
   const inSummary = production ? highlightMark(line.item) : null
@@ -539,20 +543,21 @@ function ItemRow({
     !cancelled &&
     !removed &&
     (line.item.highlight || line.item.fields.some((field) => field.highlight))
-  const detail = removed
-    ? 'você não está mais neste item'
-    : [line.detail, ...(featured ? highlightsOf(line.item) : []), ...yours]
-        .filter(Boolean)
-        .join(' · ') || null
+  const plain = (value: string): MarkedText => ({ name: null, value, was: null })
+  const details = removed
+    ? [plain(production ? 'item apagado' : 'você não está mais neste item')]
+    : [...line.where, ...(featured ? textHighlights(line.item) : []), ...yours.map(plain)]
+  // Over the cover's gradient, the muted text of the light screen would not be read.
+  const onCover = featured && { color: cover.soft }
   const label = [
     changed?.time !== undefined && `antes ${changed.time}`,
     when,
     changed?.name !== undefined && `antes ${changed.name}`,
     line.name,
-    changed?.place && `antes ${changed.place}`,
-    detail,
+    spokenLine(details),
     since?.kind === 'new' && 'novo',
     mark?.spoken,
+    stateWas && `antes ${stateWas.spoken}`,
     audience?.spoken,
     inSummary?.spoken,
   ]
@@ -645,7 +650,12 @@ function ItemRow({
                     : { backgroundColor: colors.surface },
         ]}
       >
-        {changed?.name !== undefined && <WasText value={changed.name} style={styles.detail} />}
+        {general && changed?.time !== undefined && (
+          <WasText value={changed.time} style={[styles.detail, onCover]} />
+        )}
+        {changed?.name !== undefined && (
+          <WasText value={changed.name} style={[styles.detail, onCover]} />
+        )}
         <View style={styles.cardTop}>
           <Text
             style={[
@@ -657,24 +667,23 @@ function ItemRow({
           >
             {line.name}
           </Text>
-          {(mark || audience || inSummary || since?.kind === 'new') && (
+          {(mark || stateWas || audience || inSummary || since?.kind === 'new') && (
             <View style={styles.badges}>
               {since?.kind === 'new' && <Badge label="NOVO" tone="coral" />}
               {mark && <Badge label={mark.badge} tone={mark.tone} />}
+              {stateWas && <Badge label={stateWas.badge} tone="gray" struck />}
               {audience && <Badge label={audience.badge} tone={audience.tone} />}
               {inSummary && <Badge label={inSummary.badge} tone={inSummary.tone} />}
             </View>
           )}
         </View>
-        {(detail || (untimed && !general)) && (
-          <Text style={[styles.detail, { color: featured ? cover.soft : colors.textMuted }]}>
-            {changed?.place ? (
-              <>
-                <Text style={styles.struck}>{changed.place}</Text>{' '}
-              </>
-            ) : null}
-            {detail ?? 'horário a confirmar'}
-          </Text>
+        {(details.length > 0 || (untimed && !general)) && (
+          <MarkedLine
+            parts={details.length > 0 ? details : [plain('horário a confirmar')]}
+            color={featured ? cover.soft : colors.textMuted}
+            now={featured ? '#FFFFFF' : undefined}
+            style={styles.detail}
+          />
         )}
       </View>
     </Pressable>
@@ -690,11 +699,13 @@ function ItemActions({
   event,
   role,
   line,
+  viewerId,
   onClose,
 }: {
   event: Event
   role: GroupRole
   line: ItemLine
+  viewerId: number
   onClose: () => void
 }) {
   const { colors } = useTheme()
@@ -739,12 +750,10 @@ function ItemActions({
   const pending = (to: ItemMove) => move.isPending && move.variables?.move === to
   return (
     <Sheet visible title={line.name} onClose={onClose}>
-      {line.detail && (
-        <Text style={[textStyles.body, { color: colors.textMuted }]}>{line.detail}</Text>
-      )}
+      <ItemTop line={line} />
       {line.state === 'DRAFT' && <Badge label={DRAFT_BADGE} tone="gold" />}
       {line.state === 'CANCELLED' && <Badge label="CANCELADO" tone="red" />}
-      <ItemContent fields={line.item.fields} />
+      <ItemContent item={line.item} viewerId={viewerId} />
       {lastChange && (
         <Text
           style={[
@@ -804,39 +813,105 @@ function ItemActions({
   )
 }
 
+/** Under the item's name in its actions: the time, only when it changed, and where it is. */
+function ItemTop({ line }: { line: ItemLine }) {
+  const { colors } = useTheme()
+  const timeWas = line.since?.kind === 'changed' ? line.since.time : undefined
+  const time = { name: null, value: line.time ?? 'a definir', was: timeWas ?? null }
+  if (timeWas === undefined && line.where.length === 0) return null
+  return (
+    <View
+      accessible
+      accessibilityLabel={[timeWas !== undefined && spokenText(time), spokenLine(line.where)]
+        .filter(Boolean)
+        .join(', ')}
+    >
+      {timeWas !== undefined && (
+        <MarkedLine parts={[time]} color={colors.textMuted} style={textStyles.body} />
+      )}
+      {line.where.length > 0 && (
+        <MarkedLine parts={line.where} color={colors.textMuted} style={textStyles.body} />
+      )}
+    </View>
+  )
+}
+
 /**
  * What the item holds, so the Owner sees it before choosing an action: each Field in order, a text
  * one with its value, one of people with their names (and Personal notes, the Owner sees them all).
- * Long content scrolls inside the sheet; an item with no Fields says so.
+ * Since the Last seen, as on the item's screen: old names and values struck, who joined and who
+ * left, a new Field "NOVO" and the removed ones struck at the end. Long content scrolls inside the
+ * sheet; an item with no Fields says so.
  */
-function ItemContent({ fields }: { fields: ItemField[] }) {
-  const { colors } = useTheme()
-  if (fields.length === 0) {
+function ItemContent({ item, viewerId }: { item: EventItem; viewerId: number }) {
+  const { colors, badge } = useTheme()
+  const { fields, others, removed } = personalItem(item, viewerId)
+  if (item.fields.length + removed.length === 0) {
     return <Text style={[textStyles.body, { color: colors.textMuted }]}>Sem conteúdo ainda.</Text>
   }
+  const coral = badge('coral').text
+  // `personalItem` sets apart the Fields the viewer is not in: here all keep the item's order.
+  const order = new Map(item.fields.map((field, index) => [field.id, index]))
+  const shown = [...fields, ...others].sort((a, b) => order.get(a.id)! - order.get(b.id)!)
   return (
     <ScrollView
       style={[styles.content, { backgroundColor: colors.bg }]}
       contentContainerStyle={styles.contentInner}
     >
-      {fields.map((field) => (
+      {shown.map((field) => (
         <View key={field.id} style={styles.field}>
-          <Text style={[styles.fieldName, { color: colors.textMuted }]}>{field.name}</Text>
-          {field.type !== 'PEOPLE' ? (
-            <Text selectable style={[textStyles.body, { color: colors.text }]}>
-              {field.value}
-            </Text>
+          {field.nameWas !== null && <WasText value={field.nameWas} />}
+          <View style={styles.fieldTop}>
+            <Text style={[styles.fieldName, { color: colors.textMuted }]}>{field.name}</Text>
+            {field.added && <Badge label="NOVO" tone="coral" />}
+          </View>
+          {field.kind !== 'PEOPLE' ? (
+            <>
+              {field.was !== null && <WasText value={field.was} />}
+              <Text
+                selectable
+                style={[textStyles.body, { color: field.was !== null ? coral : colors.text }]}
+              >
+                {field.value}
+              </Text>
+            </>
           ) : field.people.length === 0 ? (
             <Text style={[textStyles.body, { color: colors.textMuted }]}>Ninguém ainda.</Text>
           ) : (
-            field.people.map((person, index) => (
-              <Text key={`${person.userId ?? person.name}-${index}`} style={textStyles.body}>
-                <Text style={{ color: colors.text }}>{person.name}</Text>
-                {person.personalNote ? (
-                  <Text style={{ color: colors.textMuted }}> · {person.personalNote}</Text>
-                ) : null}
-              </Text>
-            ))
+            field.people.map(({ userId, avatarName: name, note, change }, index) =>
+              change === 'left' ? (
+                <Text
+                  key={`${userId ?? name}-${index}`}
+                  accessibilityLabel={`${name}, saiu`}
+                  style={[textStyles.body, styles.struck, { color: colors.textMuted }]}
+                >
+                  {name}
+                </Text>
+              ) : (
+                <Text key={`${userId ?? name}-${index}`} style={textStyles.body}>
+                  <Text style={{ color: change === 'joined' ? coral : colors.text }}>{name}</Text>
+                  {change === 'joined' && <Text style={{ color: coral }}> · entrou</Text>}
+                  {note ? <Text style={{ color: colors.textMuted }}> · {note}</Text> : null}
+                </Text>
+              ),
+            )
+          )}
+        </View>
+      ))}
+      {removed.map((field) => (
+        <View
+          key={field.id}
+          accessible
+          accessibilityLabel={removedFieldSpoken(field)}
+          style={styles.field}
+        >
+          <Text style={[styles.fieldName, styles.struck, { color: colors.textMuted }]}>
+            {field.name}
+          </Text>
+          {field.value !== '' && (
+            <Text style={[textStyles.body, styles.struck, { color: colors.textMuted }]}>
+              {field.value}
+            </Text>
           )}
         </View>
       ))}
@@ -877,6 +952,7 @@ const styles = StyleSheet.create({
   content: { maxHeight: 280, borderRadius: 14 },
   contentInner: { padding: 12, gap: 12 },
   field: { gap: 2 },
+  fieldTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   fieldName: { fontFamily: fonts.sans600, fontSize: 12, textTransform: 'uppercase' },
   screen: { flex: 1 },
   padded: { padding: 20, paddingTop: 80 },

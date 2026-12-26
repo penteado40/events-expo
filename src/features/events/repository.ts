@@ -248,13 +248,15 @@ export interface EventItemsRepository {
 /** Mirrors the events-api's `GET /events/:id/schedule`. */
 export interface ScheduleRepository {
   /**
-   * The whole schedule, for an Owner or the Super admin (PROJ-187). A Viewer gets `FORBIDDEN` for
-   * now; someone outside the Group `NOT_FOUND`.
+   * For any Group member and the Super admin (PROJ-187), only the items that reach them: all for
+   * the production, none for a Viewer who does not go or of an Event in Draft. The marks of where
+   * and when come for everyone (PROJ-202). `NOT_FOUND` for someone outside the Group.
    */
   get(eventId: number): Promise<Schedule>
   /**
    * `POST /events/:id/last-seen` (PROJ-202): marks the Last seen up to the `seenUpTo` of a read,
-   * never back; what changed before it stops being marked in the next read.
+   * never back; what changed before it stops being marked in the next read. Who saw more on
+   * another device keeps that one: the API answers where it stands, which the app has no use for.
    */
   markSeen(eventId: number, seenUpTo: string): Promise<void>
 }

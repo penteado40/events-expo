@@ -249,14 +249,21 @@ describe('TimelineScreen', () => {
     })
     await renderAs(OWNER, <TimelineScreen eventId={MANAUS} />)
 
-    const draft = await screen.findByRole('button', { name: '11:00, Ensaio no hotel, rascunho' })
+    const draft = await screen.findByRole('button', {
+      name: /^11:00, Ensaio no hotel, (novo, )?rascunho$/,
+    })
     expect(within(draft).getByText('RASCUNHO')).toBeOnTheScreen()
     await fireEvent.press(draft)
     expect(screen.queryByRole('button', { name: 'Cancelar item' })).toBeNull()
     await press('Publicar')
 
-    expect(await screen.findByRole('button', { name: '11:00, Ensaio no hotel' })).toBeOnTheScreen()
-    expect(screen.queryByText('RASCUNHO')).toBeNull()
+    // Since the Last seen: the old badge stays, struck, until the next visit.
+    const published = await screen.findByRole('button', {
+      name: '11:00, Ensaio no hotel, antes rascunho',
+    })
+    expect(within(published).getByText('RASCUNHO')).toHaveStyle({
+      textDecorationLine: 'line-through',
+    })
     await mockBackend.deleteItem(BRUNO, MANAUS, id)
   })
 
@@ -268,7 +275,9 @@ describe('TimelineScreen', () => {
     await press('Apagar')
     await press('Apagar')
 
-    await waitFor(() => expect(screen.queryByText('Ensaio extra')).toBeNull())
+    // Its ghost stays until the next visit, with no actions.
+    await screen.findByLabelText('a definir, Ensaio extra, item apagado')
+    expect(screen.queryByRole('button', { name: /Ensaio extra/ })).toBeNull()
     expect((await allItems(MANAUS)).map((i) => i.name)).not.toContain('Ensaio extra')
   })
 
@@ -280,7 +289,8 @@ describe('TimelineScreen', () => {
     expect(screen.getByText('O item sai da programação e não dá para desfazer.')).toBeOnTheScreen()
     await press('Apagar')
 
-    await waitFor(() => expect(screen.queryByText('Check-out')).toBeNull())
+    await screen.findByLabelText('11:00, Check-out, item apagado')
+    expect(screen.queryByRole('button', { name: /Check-out/ })).toBeNull()
     expect((await allItems(MINAS)).map((i) => i.name)).not.toContain('Check-out')
   })
 

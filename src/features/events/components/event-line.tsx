@@ -124,7 +124,7 @@ function Cover({ line }: { line: HomeLine }) {
   const participants = useParticipants(event.id, { enabled: participantsAvailable() })
   const viewerId = useSession((state) => state.session?.user.id)
   const forYou = schedule.data && viewerId ? itemsForYou(schedule.data, viewerId) : 0
-  const changes = schedule.data ? changeCount(schedule.data) : 0
+  const changes = schedule.data ? changeCount(schedule.data, event) : 0
   const details = [
     days > 1 ? `${days} dias` : longDate(event.period.startDate),
     forYou > 0 && plural(forYou, 'item para você', 'itens para você'),

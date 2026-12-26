@@ -22,11 +22,14 @@ import { showsAsFinished } from '../finished-event'
 import { useEvent } from '../hooks/use-event'
 import { participantsAvailable, useParticipants } from '../hooks/use-participants'
 import { usePullRefresh } from '../hooks/use-pull-refresh'
+import { useSchedule } from '../hooks/use-schedule'
 import { lastRead } from '../last-read'
 import { participantsWords } from '../participants-list'
+import { eventSince } from '../since-last-seen'
 import { CancelledNotice } from './cancelled-notice'
 import { EventCover } from './event-cover'
 import { EventName } from './event-name'
+import { WasText } from './was-text'
 
 /** "Quem vai" shows this many people before "+ N". */
 const PEOPLE = 4
@@ -35,7 +38,8 @@ const PEOPLE = 4
  * The Event for a Viewer who is not a Participant (D-NaoVai, story 46): where and when, why there
  * is no schedule here, and who goes. No Summary, Timeline nor Event's bar. Cancelled, "CANCELADO"
  * and that it will not happen take the place of "VOCÊ NÃO VAI" and the explanation. A Finished
- * event adds "ENCERRADO" to it, and who went is "Participants", not "Quem vai".
+ * event adds "ENCERRADO" to it, and who went is "Participants", not "Quem vai". Where and when
+ * changed since the Last seen are struck over the current ones, in coral (PROJ-202).
  */
 export function NotGoingScreen({ event }: { event: Event }) {
   const { colors } = useTheme()
@@ -46,6 +50,7 @@ export function NotGoingScreen({ event }: { event: Event }) {
   const { period } = event
   const days = periodDays(period)
   const finished = showsAsFinished(event)
+  const was = eventSince(event, useSchedule(event.id).data)
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
@@ -79,9 +84,15 @@ export function NotGoingScreen({ event }: { event: Event }) {
           </View>
           <EventName event={event} size={28} />
           <View style={[styles.facts, { borderColor: colors.divider }]}>
-            <Fact title={event.place} detail={`horário de ${timezoneCity(period.timezone)}`} />
+            <Fact
+              title={event.place}
+              was={was.place}
+              detail={`horário de ${timezoneCity(period.timezone)}`}
+              detailWas={was.timezone && `horário de ${timezoneCity(was.timezone)}`}
+            />
             <Fact
               title={days === 1 ? longDate(period.startDate) : periodLabel(period)}
+              was={was.period}
               detail={days === 1 ? 'um dia' : `${days} dias`}
             />
           </View>
@@ -105,12 +116,31 @@ export function NotGoingScreen({ event }: { event: Event }) {
   )
 }
 
-function Fact({ title, detail }: { title: string; detail: string }) {
-  const { colors } = useTheme()
+function Fact({
+  title,
+  was,
+  detail,
+  detailWas,
+}: {
+  title: string
+  /** What the person saw last, struck over the title. */
+  was?: string
+  detail: string
+  /** The same, over the detail. */
+  detailWas?: string
+}) {
+  const { colors, badge } = useTheme()
+  const now = (changed: boolean, color: string) => (changed ? badge('coral').text : color)
   return (
     <View style={styles.fact}>
-      <Text style={[styles.factTitle, { color: colors.text }]}>{title}</Text>
-      <Text style={[styles.factDetail, { color: colors.textMuted }]}>{detail}</Text>
+      {was !== undefined && <WasText value={was} />}
+      <Text style={[styles.factTitle, { color: now(was !== undefined, colors.text) }]}>
+        {title}
+      </Text>
+      {detailWas !== undefined && <WasText value={detailWas} />}
+      <Text style={[styles.factDetail, { color: now(detailWas !== undefined, colors.textMuted) }]}>
+        {detail}
+      </Text>
     </View>
   )
 }
