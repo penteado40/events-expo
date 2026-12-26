@@ -188,7 +188,7 @@ Reescrever o events-expo para a primeira fatia da V2, com o design D (canvas "ev
 - Criar o Group e definir o primeiro Owner são duas chamadas. Se a segunda falhar, o Group fica, a tela dele abre com o aviso e o que foi digitado, e só o Owner é tentado de novo.
 - O Activation link dá acesso: vive só na tela que o mostra, nunca no aparelho nem em log.
 - O último Owner não é rebaixado: a API responde `LAST_OWNER`, e a tela mostra a mensagem dela sem mudar nada.
-- Diferenças do canvas: a lista não mostra o número de Events, e Nome e Telefone com DDI não estão desenhados (decisões do Felipe); a página do Group também não mostra o número de Events; o avatar do Perfil fica no cabeçalho de "Groups", porque sem as abas não haveria como sair da conta; o toque num Owner abre a página da pessoa, onde um pendente ganha um novo Activation link.
+- Diferenças do canvas: a lista e a página do Group não mostram o número de Events, e Nome e Telefone com DDI não estão desenhados (decisões do Felipe); o avatar do Perfil fica no cabeçalho de "Groups", porque sem as abas não haveria como sair da conta; o toque num Owner abre a página da pessoa, onde um pendente ganha um novo Activation link.
 
 **Abertura do app (D-Abertura, PROJ-308)**
 
