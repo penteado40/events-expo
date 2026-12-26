@@ -48,7 +48,6 @@ export function createMockGroupsRepository({
       ),
     deleteTeam: async (groupId, teamId) =>
       backend.deleteTeam(await identityOf(getEmail), groupId, teamId),
-    editsTeamMembers: () => true,
     addTeamMember: async (groupId, teamId, userId) =>
       backend.addTeamMember(await identityOf(getEmail), groupId, teamId, userId),
     removeTeamMember: async (groupId, teamId, userId) =>

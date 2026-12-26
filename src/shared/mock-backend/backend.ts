@@ -646,8 +646,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
   }
 
   /**
-   * A Team as the API answers it (PROJ-181). `members` comes with PROJ-183, whose shape is assumed
-   * (`[{ userId }]`, see the groups feature's schemas).
+   * A Team as the API answers it (PROJ-181), with who is in it by User id (PROJ-183).
    */
   const teamJson = ({ id, groupId, name, createdAt, memberIds }: TeamRow) => ({
     id,
@@ -1079,8 +1078,8 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
     },
 
     /**
-     * `PUT /groups/:id/teams/:teamId/members/:userId`, as PROJ-183 plans it (not built in the
-     * events-api yet): puts a Group member in a Team; already there, nothing changes.
+     * `PUT /groups/:id/teams/:teamId/members/:userId` (events-api PROJ-183): puts a Group member
+     * in a Team; already there, nothing changes.
      */
     async addTeamMember(
       identity: VerifiedIdentity | null,
@@ -1096,7 +1095,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
     },
 
     /**
-     * `DELETE /groups/:id/teams/:teamId/members/:userId`, as PROJ-183 plans it: takes a person out
+     * `DELETE /groups/:id/teams/:teamId/members/:userId` (events-api PROJ-183): takes a person out
      * of a Team, `NOT_FOUND` when they are not in it. They stay in the Group.
      */
     async removeTeamMember(

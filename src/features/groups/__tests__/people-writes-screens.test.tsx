@@ -7,7 +7,6 @@ import { ApiError } from '@/shared/lib/api-error'
 import { DEMO_OWNER_ID, DEMO_VIEWER_ID, mockBackend } from '@/shared/mock-backend'
 import { useSession, userSchema } from '@/shared/session'
 
-import { groupsRepository } from '../api'
 import { AddPersonScreen } from '../components/add-person-screen'
 import { GroupPeople } from '../components/group-people'
 import { PersonScreen } from '../components/person-screen'
@@ -127,22 +126,6 @@ describe('AddPersonScreen', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Mostrar menos' }))
     expect(screen.getByLabelText('Link de ativação').props.numberOfLines).toBe(2)
-  })
-
-  it('offers no Teams where the repository cannot put someone in one (the events-api)', async () => {
-    signInDemo(DEMO_OWNER_ID)
-    jest.spyOn(groupsRepository, 'editsTeamMembers').mockReturnValue(false)
-    const listTeams = jest.spyOn(groupsRepository, 'listTeams')
-    await renderWithQuery(<AddPersonScreen groupId={VOCAL_LIVRE} />)
-
-    // The Teams are loaded (Vocal Livre has "Banda"), and still none is offered.
-    await waitFor(() => expect(listTeams).toHaveBeenCalled())
-    await expect(listTeams.mock.results[0].value).resolves.toContainEqual(
-      expect.objectContaining({ name: 'Banda' }),
-    )
-    expect(await screen.findByLabelText('Nome')).toBeOnTheScreen()
-    expect(screen.queryByRole('checkbox', { name: 'Banda' })).toBeNull()
-    expect(screen.queryByText(/opcional/)).toBeNull()
   })
 
   it('only confirms when the email already has an account: no link to pass on', async () => {

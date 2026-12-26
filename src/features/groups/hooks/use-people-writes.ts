@@ -7,7 +7,7 @@ import { groupMembersQueryKey, groupTeamsQueryKey } from './use-group-people'
 export type AddViewerResult = AddedViewer & { teamsFailed: boolean }
 
 /** Reloads who is in the Group and in its Teams after a write. */
-function useRefreshPeople(groupId: number) {
+export function useRefreshPeople(groupId: number) {
   const client = useQueryClient()
   return () =>
     Promise.all([
@@ -17,9 +17,8 @@ function useRefreshPeople(groupId: number) {
 }
 
 /**
- * Adds a person as a Viewer (PROJ-177), then puts them in the chosen Teams one by one: the API's
- * adding takes no Teams, and Team members (PROJ-183) are not built in the events-api yet. A Team
- * that fails does not undo the adding.
+ * Adds a person as a Viewer (PROJ-177), then puts them in the chosen Teams, one call
+ * each (PROJ-183): the API's adding takes no Teams. A Team that fails does not undo the adding.
  */
 export function useAddViewer(groupId: number) {
   const refresh = useRefreshPeople(groupId)

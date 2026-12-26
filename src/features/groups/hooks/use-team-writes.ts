@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { groupsRepository, type Team } from '../api'
 import { groupTeamsQueryKey } from './use-group-people'
+import { useRefreshPeople } from './use-people-writes'
 
 /** Reloads the Group's Teams after a write, so every count and chip follows. */
 function useRefreshTeams(groupId: number) {
@@ -44,19 +45,26 @@ export function useDeleteTeam(groupId: number, teamId: number) {
   })
 }
 
-/** Puts a Group member in the Team, or takes them out (PROJ-183, planned in the events-api). */
+/**
+ * Puts a Group member in the Team, or takes them out (PROJ-183), done once the people and the Teams
+ * reloaded. A failure reloads them too, since a `NOT_FOUND` means someone else changed the Group or
+ * the Team meanwhile, but without waiting: offline, the reload would hold the error back.
+ */
 export function useTeamMembership(groupId: number, teamId: number) {
-  const refresh = useRefreshTeams(groupId)
+  const refresh = useRefreshPeople(groupId)
+  const reload = {
+    onSuccess: refresh,
+    onError: () => {
+      void refresh()
+    },
+  }
   const add = useMutation<void, unknown, number>({
     mutationFn: (userId) => groupsRepository.addTeamMember(groupId, teamId, userId),
-    onSettled: refresh,
+    ...reload,
   })
   const remove = useMutation<void, unknown, number>({
     mutationFn: (userId) => groupsRepository.removeTeamMember(groupId, teamId, userId),
-    onSettled: refresh,
+    ...reload,
   })
   return { add, remove }
 }
-
-/** Whether who is in a Team can change here: not over the events-api yet (PROJ-183). */
-export const canEditTeamMembers = () => groupsRepository.editsTeamMembers()

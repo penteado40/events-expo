@@ -27,7 +27,6 @@ import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 import { useGroupById } from '../hooks/use-current-group'
 import { useGroupTeams } from '../hooks/use-group-people'
 import { useAddViewer, type AddViewerResult } from '../hooks/use-people-writes'
-import { canEditTeamMembers } from '../hooks/use-team-writes'
 
 type Props = { groupId: number }
 
@@ -75,10 +74,8 @@ function AddForm({
   const [form, setForm] = useState(EMPTY_PERSON_FORM)
   const [teamIds, setTeamIds] = useState<number[]>([])
   const [errors, setErrors] = useState<PersonErrors>({})
-  // Putting someone in a Team is a Team write: only who manages Teams picks them, and only where
-  // the repository can do it (not over the events-api until PROJ-183).
-  const picksTeams =
-    canEditTeamMembers() && (group ? groupPermissions(group.role).managesTeams : false)
+  // Putting someone in a Team is a Team write: only who manages Teams picks them.
+  const picksTeams = group ? groupPermissions(group.role).managesTeams : false
 
   const edit = (field: keyof PersonForm) => (value: string) => {
     setForm((current) => ({ ...current, [field]: value }))

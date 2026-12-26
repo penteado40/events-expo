@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native'
 
+import { networkError } from '@/shared/lib/api-error'
 import { DEMO_OWNER_ID, DEMO_VIEWER_ID, mockBackend } from '@/shared/mock-backend'
 import { useSession, userSchema } from '@/shared/session'
 
-import { groupsRepository } from '../api'
 import { GroupPeople } from '../components/group-people'
 import { TeamScreen } from '../components/team-screen'
 import { useGroupChoice } from '../group-choice-store'
@@ -187,15 +187,39 @@ describe('TeamScreen', () => {
     }
   })
 
-  it("offers no change to who is in it where the repository can't (the events-api)", async () => {
+  it('keeps the person in the Team when taking them out fails offline, and says so at once', async () => {
     signInDemo(DEMO_OWNER_ID)
-    jest.spyOn(groupsRepository, 'editsTeamMembers').mockReturnValue(false)
     await renderWithQuery(<TeamScreen groupId={VOCAL_LIVRE} teamId={4} />)
+    const takeOut = await screen.findByRole('button', { name: 'Tirar Jacque do Team' })
+    jest.spyOn(mockBackend, 'removeTeamMember').mockRejectedValue(networkError())
+    // The reload hangs, as on a dead connection: the error must not wait for it.
+    jest.spyOn(mockBackend, 'groupTeams').mockReturnValue(new Promise(() => {}))
 
-    const list = await screen.findByLabelText('Pessoas do Team')
-    expect(within(list).getByText('Jacque Moreira')).toBeOnTheScreen()
-    expect(screen.queryByRole('button', { name: '+ Adicionar pessoas do Group' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Tirar Jacque do Team' })).toBeNull()
-    expect(await screen.findByRole('button', { name: 'Renomear' })).toBeOnTheScreen()
+    await fireEvent.press(takeOut)
+
+    expect(
+      await screen.findByText('Não foi possível conectar. Verifique sua internet e tente de novo.'),
+    ).toBeOnTheScreen()
+    expect(screen.getByText('Jacque Moreira')).toBeOnTheScreen()
+  })
+
+  // Last in the file: it takes Matias and Lu out of the shared mock backend's Group for good.
+  it('says why when the person to add left the Group meanwhile, and no longer offers them', async () => {
+    signInDemo(DEMO_OWNER_ID)
+    const team = await newTeam('Palco', [DEMO_VIEWER_ID])
+    await renderWithQuery(<TeamScreen groupId={VOCAL_LIVRE} teamId={team.id} />)
+    expect(await screen.findByText('1 pessoa')).toBeOnTheScreen()
+    await fireEvent.press(screen.getByRole('button', { name: '+ Adicionar pessoas do Group' }))
+    const matias = screen.getByRole('button', { name: 'Adicionar Matias Costa' })
+    // Another Owner takes both out of the Group: the one in the Team goes with the same reload.
+    await mockBackend.removeViewer(owner, VOCAL_LIVRE, 3)
+    await mockBackend.removeViewer(owner, VOCAL_LIVRE, DEMO_VIEWER_ID)
+
+    await fireEvent.press(matias)
+
+    expect((await screen.findAllByText('Recurso não encontrado.')).length).toBeGreaterThan(0)
+    expect(await screen.findByText('0 pessoas')).toBeOnTheScreen()
+    expect(screen.queryByRole('button', { name: 'Adicionar Matias Costa' })).toBeNull()
+    expect(screen.queryByText('Lu Andrade')).toBeNull()
   })
 })
