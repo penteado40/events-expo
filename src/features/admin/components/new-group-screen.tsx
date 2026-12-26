@@ -21,7 +21,7 @@ import {
   type PersonForm,
 } from '@/shared/domain/person-form'
 import { nameProblem } from '@/shared/domain/person-name'
-import { errorMessage } from '@/shared/lib/api-error'
+import { ApiError, errorMessage } from '@/shared/lib/api-error'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import { useCreateGroup } from '../hooks/use-platform-groups'
@@ -135,17 +135,30 @@ export function NewGroupScreen() {
           />
           {withOwner && <ContactFields form={owner} errors={errors} onEdit={editOwner} />}
           <Text style={[styles.hint, { color: colors.textMuted }]}>
-            Se o e-mail ainda não tem conta, a pessoa recebe um convite e você recebe o link para
-            repassar. Depois do primeiro, o Group nunca fica sem Owner.
+            {withOwner
+              ? 'Nome e telefone só valem se a pessoa ainda não tem conta: ela recebe um convite e você recebe o link para repassar.'
+              : 'Se o e-mail ainda não tem conta, a pessoa recebe um convite e você recebe o link para repassar.'}{' '}
+            Depois do primeiro, o Group nunca fica sem Owner.
           </Text>
         </View>
-        {create.error ? <Notice message={errorMessage(create.error)} /> : null}
+        {create.error ? <Notice message={creationProblem(create.error)} /> : null}
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
         <Button label="Criar Group" loading={create.isPending} onPress={submit} />
       </View>
     </KeyboardAvoidingView>
   )
+}
+
+/**
+ * Why the Group was not created. Without an answer from the API it may have been, and nothing
+ * deletes a Group: the list is checked before a second one is born.
+ */
+function creationProblem(error: unknown) {
+  const answered =
+    error instanceof ApiError && error.code !== 'NETWORK' && error.code !== 'INTERNAL_ERROR'
+  if (answered) return errorMessage(error)
+  return 'Não tivemos resposta. O Group pode ter sido criado: confira a lista antes de tentar de novo.'
 }
 
 const styles = StyleSheet.create({

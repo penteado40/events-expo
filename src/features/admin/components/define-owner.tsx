@@ -135,6 +135,9 @@ export function DefineOwner({ groupId, members, failed, onDefine, onAdded }: Pro
       ) : null}
       {asksContact ? (
         <>
+          <Text style={[styles.hint, { color: colors.textMuted }]}>
+            Nome e telefone só valem se a pessoa ainda não tem conta.
+          </Text>
           <ContactFields form={form} errors={errors} onEdit={edit} />
           {button}
         </>

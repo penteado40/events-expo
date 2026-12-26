@@ -10,13 +10,15 @@ type Props = {
   /** What stands at each end of the top row. */
   left: ReactNode
   right: ReactNode
+  /** Between its rows: 12 on the list, 10 on a Group (the canvas). */
+  gap?: number
 }
 
 /** The platform's dark header (D-AdminGroups), gray 900 → blue 900, the same in both modes. */
-export function AdminHeader({ title, subtitle, left, right }: Props) {
+export function AdminHeader({ title, subtitle, left, right, gap = 10 }: Props) {
   const insets = useSafeAreaInsets()
   return (
-    <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+    <View style={[styles.header, { paddingTop: insets.top + 8, gap }]}>
       <View style={styles.top}>
         {left}
         {right}
@@ -39,7 +41,6 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 20,
     paddingBottom: 22,
-    gap: 10,
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
     backgroundImage: `linear-gradient(160deg, ${palette.gray[900]}, ${palette.blue[900]})`,

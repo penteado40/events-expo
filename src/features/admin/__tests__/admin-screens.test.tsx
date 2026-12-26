@@ -156,6 +156,18 @@ describe('AdminGroupScreen', () => {
 })
 
 describe('NewGroupScreen', () => {
+  it('sends the Super admin to the list when the answer of the creation was lost', async () => {
+    jest.spyOn(adminRepository, 'createGroup').mockRejectedValueOnce(networkError())
+    await renderWithQuery(<NewGroupScreen />)
+
+    await type('Nome do Group', 'Grupo Incerto')
+    await press('Criar Group')
+
+    expect(
+      await screen.findByText(/pode ter sido criado: confira a lista antes de tentar de novo/),
+    ).toBeOnTheScreen()
+  })
+
   it('says the Group was created even when its people do not load', async () => {
     jest.spyOn(adminRepository, 'addOwner').mockRejectedValueOnce(networkError())
     jest.spyOn(adminRepository, 'listMembers').mockRejectedValueOnce(networkError())

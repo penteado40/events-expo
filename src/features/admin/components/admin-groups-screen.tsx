@@ -37,6 +37,7 @@ export function AdminGroupsScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <AdminHeader
+        gap={12}
         title="Groups"
         subtitle={groups.data && `${groups.data.length} na plataforma`}
         left={

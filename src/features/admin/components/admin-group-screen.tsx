@@ -79,7 +79,7 @@ export function AdminGroupScreen({ groupId, failedOwner }: Props) {
       <AdminHeader
         title={name}
         subtitle={members.data && plural(members.data.length, 'pessoa', 'pessoas')}
-        left={<BackButton onPress={() => backToGroups(router)} />}
+        left={<BackButton onDark onPress={() => backToGroups(router)} />}
         right={<SuperAdminBadge />}
       />
       <ScrollView
@@ -132,9 +132,11 @@ export function AdminGroupScreen({ groupId, failedOwner }: Props) {
                 setAdded({ person, phone })
               }}
             />
-            <Text style={[styles.rule, { backgroundColor: gold.bg, color: gold.text }]}>
-              O último Owner não pode ser rebaixado nem sair: defina outro antes.
-            </Text>
+            {owners.length > 0 && (
+              <Text style={[styles.rule, { backgroundColor: gold.bg, color: gold.text }]}>
+                O último Owner não pode ser rebaixado nem sair: defina outro antes.
+              </Text>
+            )}
           </>
         )}
       </ScrollView>
