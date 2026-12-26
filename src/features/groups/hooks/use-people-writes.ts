@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { groupsRepository, type ActivationLink, type AddedViewer, type NewViewer } from '../api'
+import type { TeamRef } from '../people-and-teams'
 import { groupMembersQueryKey, groupTeamsQueryKey } from './use-group-people'
 
-/** The person added, and whether putting them in the chosen Teams failed (they are in the Group). */
-export type AddViewerResult = AddedViewer & { teamsFailed: boolean }
+/** The person added, now in the Group, and the names of the chosen Teams they could not be put in. */
+export type AddViewerResult = AddedViewer & { failedTeams: string[] }
 
 /** Reloads who is in the Group and in its Teams after a write. */
 export function useRefreshPeople(groupId: number) {
@@ -22,13 +23,15 @@ export function useRefreshPeople(groupId: number) {
  */
 export function useAddViewer(groupId: number) {
   const refresh = useRefreshPeople(groupId)
-  return useMutation<AddViewerResult, unknown, { viewer: NewViewer; teamIds: number[] }>({
-    mutationFn: async ({ viewer, teamIds }) => {
+  return useMutation<AddViewerResult, unknown, { viewer: NewViewer; teams: TeamRef[] }>({
+    mutationFn: async ({ viewer, teams }) => {
       const added = await groupsRepository.addViewer(groupId, viewer)
       const results = await Promise.allSettled(
-        teamIds.map((teamId) => groupsRepository.addTeamMember(groupId, teamId, added.userId)),
+        teams.map(({ id }) => groupsRepository.addTeamMember(groupId, id, added.userId)),
       )
-      return { ...added, teamsFailed: results.some((r) => r.status === 'rejected') }
+      // By name, as chosen: a Team deleted meanwhile is gone from the reloaded Teams.
+      const failedTeams = teams.filter((_, i) => results[i].status === 'rejected')
+      return { ...added, failedTeams: failedTeams.map((team) => team.name) }
     },
     onSettled: refresh,
   })

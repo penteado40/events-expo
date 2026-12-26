@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, Icon, Notice, TextField } from '@/shared/components/ui'
 import { AddedPersonScreen } from '@/shared/components/invite'
 import { autoTone } from '@/shared/domain/auto-tone'
+import { listNames } from '@/shared/domain/list-names'
 import { groupPermissions } from '@/shared/domain/permissions'
 import {
   checkPersonForm,
@@ -41,14 +42,15 @@ export function AddPersonScreen({ groupId }: Props) {
   const group = useGroupById(groupId)
   const groupName = group?.name ?? ''
   if (added) {
+    const { failedTeams } = added.result
     return (
       <AddedPersonScreen
         person={added.result}
         phone={added.phone}
         groupName={groupName}
         warning={
-          added.result.teamsFailed
-            ? 'Não foi possível pôr a pessoa nos Teams escolhidos. Ela já está no Group.'
+          failedTeams.length > 0
+            ? `Não foi possível pôr a pessoa em ${listNames(failedTeams)}. Ela já está no Group.`
             : undefined
         }
         onDone={() => router.back()}
@@ -93,7 +95,10 @@ function AddForm({
     if (!checked.person) return
     const { phone } = checked.person
     add.mutate(
-      { viewer: checked.person, teamIds },
+      {
+        viewer: checked.person,
+        teams: (teams.data ?? []).filter((team) => teamIds.includes(team.id)),
+      },
       {
         onSuccess: (result) => onAdded({ result, phone }),
         onError: (error) => setErrors(personErrorsFromApi(error)),

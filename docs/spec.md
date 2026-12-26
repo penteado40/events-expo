@@ -190,6 +190,11 @@ Reescrever o events-expo para a primeira fatia da V2, com o design D (canvas "ev
 - "Rebaixar" pede confirmação, no padrão de "Remover do Group" (decisão do Felipe; o canvas não a desenha). No último Owner não há o que confirmar: a tela mostra a regra, sem chamar a API, e recarrega a lista. Se o `LAST_OWNER` vier da API (outro Owner saiu nesse meio-tempo), a tela mostra a mensagem dela sem mudar nada.
 - Diferenças do canvas: a lista e a página do Group não mostram o número de Events, e Nome e Telefone com DDI não estão desenhados (decisões do Felipe); o avatar do Perfil fica no cabeçalho de "Groups", porque sem as abas não haveria como sair da conta; o toque num Owner abre a página da pessoa, onde um pendente ganha um novo Activation link.
 
+**Membros de Team (D-Team e D-AddPessoa, PROJ-183)**
+
+- Adicionar uma pessoa e pô-la nos Teams escolhidos são chamadas separadas. Se algum Team falhar, a pessoa fica no Group e o aviso cita só os Teams que falharam: "Não foi possível pôr a pessoa em Banda. Ela já está no Group." Com dois, "em Banda e Cantores" (decisão do Felipe; o canvas não desenha a falha).
+- Se pôr ou tirar alguém na tela do Team falhar, o erro aparece na hora, e as pessoas e os Teams são lidos de novo: quem saiu do Group nesse meio-tempo some da tela.
+
 **Abertura do app (D-Abertura, PROJ-308)**
 
 - A cada início do app, a abertura confere a Session guardada antes de mostrar qualquer tela: espera o Clerk carregar e chama `GET /me`. Confirmada, abre o Início com o User atualizado; recusada (Clerk, `UNAUTHENTICATED` ou Deactivated user), vai direto ao login. Sem Session, abre o login sem esperar a rede; em Demo mode, só a animação. Um link passa pela abertura e segue para a sua tela. Voltar do segundo plano não passa por ela.
