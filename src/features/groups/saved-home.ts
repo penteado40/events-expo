@@ -1,10 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query'
 
+import { groupsQueryKey } from '@/shared/lib/group-query-keys'
 import { useSession } from '@/shared/session'
 
 import { resolveCurrentGroup } from './current-group'
 import { useGroupChoice } from './group-choice-store'
-import { groupsQueryKey } from './hooks/use-current-group'
 import type { Group } from './schemas'
 
 /**

@@ -6,10 +6,11 @@ import {
   type EventBody,
   type EventItemBody,
   type FieldOrderBody,
+  type GroupBody,
   type ItemFieldBody,
   type MeChanges,
   type MockBackend,
-  type NewViewerBody,
+  type NewMemberBody,
   type TeamBody,
   type VerifiedIdentity,
 } from './backend'
@@ -37,6 +38,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   USER_ALREADY_ACTIVE: 409,
   ALREADY_A_GROUP_MEMBER: 409,
   SUPER_ADMIN_NOT_A_GROUP_MEMBER: 409,
+  LAST_OWNER: 409,
   TEAM_NAME_TAKEN: 409,
   EVENT_CANCELLED: 409,
   EVENT_NOT_CANCELLED: 409,
@@ -131,6 +133,10 @@ export function createFakeApi({
         return json(200, { data: await backend.updateMe(identity, body) })
       }
       if (route === 'GET /groups') return json(200, { data: await backend.groups(identity) })
+      if (route === 'POST /groups') {
+        const groupBody = JSON.parse(String(init?.body ?? '{}')) as GroupBody
+        return json(201, { data: await backend.createGroup(identity, groupBody) })
+      }
       const body = () => JSON.parse(String(init?.body ?? '{}')) as EventBody
       const groupEvents = route.match(/^(GET|POST) \/groups\/(\d+)\/events$/)
       if (groupEvents?.[1] === 'GET') {
@@ -275,13 +281,28 @@ export function createFakeApi({
       }
       const viewers = route.match(/^POST \/groups\/(\d+)\/viewers$/)
       if (viewers) {
-        const body = JSON.parse(String(init?.body ?? '{}')) as NewViewerBody
+        const body = JSON.parse(String(init?.body ?? '{}')) as NewMemberBody
         return json(201, { data: await backend.addViewer(identity, Number(viewers[1]), body) })
       }
       const link = route.match(/^POST \/groups\/(\d+)\/members\/(\d+)\/activation-link$/)
       if (link) {
         const [, groupId, userId] = link.map(Number)
         return json(201, { data: await backend.reissueActivationLink(identity, groupId, userId) })
+      }
+      const owners = route.match(/^POST \/groups\/(\d+)\/owners$/)
+      if (owners) {
+        const ownerBody = JSON.parse(String(init?.body ?? '{}')) as NewMemberBody
+        return json(201, { data: await backend.addOwner(identity, Number(owners[1]), ownerBody) })
+      }
+      const promoted = route.match(/^POST \/groups\/(\d+)\/members\/(\d+)\/promote$/)
+      if (promoted) {
+        const [, groupId, userId] = promoted.map(Number)
+        return json(200, { data: await backend.promoteToOwner(identity, groupId, userId) })
+      }
+      const demoted = route.match(/^POST \/groups\/(\d+)\/owners\/(\d+)\/demote$/)
+      if (demoted) {
+        const [, groupId, userId] = demoted.map(Number)
+        return json(200, { data: await backend.demoteOwner(identity, groupId, userId) })
       }
       const viewer = route.match(/^DELETE \/groups\/(\d+)\/viewers\/(\d+)$/)
       if (viewer) {

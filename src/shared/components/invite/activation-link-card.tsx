@@ -3,12 +3,11 @@ import { useState } from 'react'
 import { Linking, StyleSheet, Text, View } from 'react-native'
 
 import { Button, Icon } from '@/shared/components/ui'
+import type { ActivationLink } from '@/shared/domain/added-person'
 import { firstName } from '@/shared/domain/initials'
 import { dayLabel, deviceToday } from '@/shared/domain/local-dates'
 import { whatsappMessageUrl } from '@/shared/domain/phone'
 import { fonts, textStyles, useTheme } from '@/shared/theme'
-
-import type { ActivationLink } from '../api'
 
 type Props = {
   link: ActivationLink

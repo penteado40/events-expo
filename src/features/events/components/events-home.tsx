@@ -17,6 +17,7 @@ import {
   GroupHeader,
   Icon,
   ListSkeleton,
+  ProfileButton,
   QueryNotice,
 } from '@/shared/components/ui'
 import { loadErrorMessage } from '@/shared/lib/api-error'
@@ -27,7 +28,6 @@ import { headerSnap } from '../header-snap'
 import { homeLines, type HomeTab } from '../home-lines'
 import { useGroupEvents } from '../hooks/use-group-events'
 import { EventLine } from './event-line'
-import { ProfileButton } from './profile-button'
 
 const TABS: { tab: HomeTab; label: string; empty: string }[] = [
   { tab: 'upcoming', label: 'Próximos', empty: 'Nenhum Event marcado ainda.' },

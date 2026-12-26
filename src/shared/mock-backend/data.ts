@@ -11,7 +11,7 @@ export type UserRow = {
   isPending: boolean
 }
 
-export type GroupRow = { id: number; name: string }
+export type GroupRow = { id: number; name: string; createdAt: string }
 
 export type GroupMemberRow = { groupId: number; userId: number; role: 'OWNER' | 'VIEWER' }
 
@@ -140,8 +140,8 @@ export function createDataset() {
     user(9, 'Tiago Souza', 'tiago.souza@example.com', '+5527999990009', { isPending: true }),
   ]
   const groups: GroupRow[] = [
-    { id: VOCAL_LIVRE, name: 'Vocal Livre' },
-    { id: CORAL_JOVEM, name: 'Coral Jovem Vitória' },
+    { id: VOCAL_LIVRE, name: 'Vocal Livre', createdAt: '2026-08-01T12:00:00.000Z' },
+    { id: CORAL_JOVEM, name: 'Coral Jovem Vitória', createdAt: '2026-09-01T12:00:00.000Z' },
   ]
   const groupMembers: GroupMemberRow[] = [
     { groupId: VOCAL_LIVRE, userId: DEMO_OWNER_ID, role: 'OWNER' },
