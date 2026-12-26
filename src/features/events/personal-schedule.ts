@@ -1,8 +1,16 @@
 import { timeIn, todayIn, type LocalDate, type Period } from '@/shared/domain/local-dates'
 
 import { assembleSchedule, scheduleItems, type ItemLine } from './schedule-lines'
-import type { EventItem, FieldPerson, FieldSeen, PeopleField, Schedule } from './schemas'
-import { personKey } from './since-last-seen'
+import type {
+  EventItem,
+  FieldPerson,
+  ItemField,
+  ItemMark,
+  MarkedField,
+  PeopleField,
+  Schedule,
+} from './schemas'
+import { personKey, type MarkedText } from './since-last-seen'
 
 /** One person of a Field of people as the viewer sees them. */
 export type ShownPerson = {
@@ -28,6 +36,10 @@ export type ShownPeopleField = {
   kind: 'PEOPLE'
   id: number
   name: string
+  /** Its old name, struck; `null` when it is the same. */
+  nameWas: string | null
+  /** Created since the Last seen: "NOVO", with nobody marked as joining it. */
+  added: boolean
   /** Whether the viewer is in it. */
   isYours: boolean
   people: ShownPerson[]
@@ -37,6 +49,8 @@ export type ShownTextField = {
   kind: 'TEXT' | 'ADDRESS'
   id: number
   name: string
+  /** Its old name, struck; `null` when it is the same. */
+  nameWas: string | null
   value: string
   /** The value seen at the Last seen, struck beside the new one; `null` unchanged or new. */
   was: string | null
@@ -46,6 +60,13 @@ export type ShownTextField = {
 
 export type ShownField = ShownTextField | ShownPeopleField
 
+/** A Field removed since the Last seen, all struck: its value, or the people it had by name (if any). */
+export type RemovedField = { id: number; name: string; value: string }
+
+/** A removed Field read out: "Obs apagado, antes Levar cabos". */
+export const removedFieldSpoken = ({ name, value }: RemovedField) =>
+  `${name} apagado${value && `, antes ${value}`}`
+
 /** An Event item as a person sees it (stories 27, 38–40, 43). */
 export type PersonalItem = {
   /** Every Field in the production's order; of the Fields of people, only those with the viewer. */
@@ -54,40 +75,40 @@ export type PersonalItem = {
   others: ShownPeopleField[]
   /** The viewer's own Fields of people, named: "Seu quarto: 101". */
   yours: string[]
+  /** The Fields removed since the Last seen, struck after the others. */
+  removed: RemovedField[]
 }
 
 /**
  * An item for the person who sees it (PRD, schedule assembly): the Fields of people filtered to
  * the viewer's own, the rest kept for "Ver todos"; each Personal note shown where it may be, the
  * viewer's own always (the API already leaves out the ones they may not see) and the others' only
- * where the Field shows them to everyone in the item. Since the Last seen, what changed: a text
- * Field's old value, a new Field, who joined a Field of people and who left it (at its end, struck);
- * nothing in an item that is only new (a Draft published), as `itemSince`.
+ * where the Field shows them to everyone in the item. Since the Last seen, from the item's marks: a
+ * Field's old name and value, a new Field, one removed, who joined a Field of people and who left
+ * it (at its end, struck); nothing in an item that is only new (a Draft published), as `itemSince`.
  */
 export function personalItem(
-  item: Pick<EventItem, 'fields' | 'seen' | 'isNew'>,
+  item: Pick<EventItem, 'fields' | 'marks' | 'isNew'>,
   viewerId: number,
 ): PersonalItem {
   const fields: ShownField[] = []
   const others: ShownPeopleField[] = []
   const yours: string[] = []
-  const seenFields = item.isNew ? [] : (item.seen?.fields ?? [])
   for (const field of item.fields) {
-    const seen = seenFields.find((f) => f.id === field.id)
+    const mark = fieldMark(item, field.id)
     if (field.type !== 'PEOPLE') {
-      const added = seen !== undefined && seen.value === null
-      const was = seen?.value != null && seen.value !== field.value ? seen.value : null
       fields.push({
         kind: field.type,
         id: field.id,
         name: field.name,
+        nameWas: nameWas(field, mark),
         value: field.value,
-        was,
-        added,
+        was: valueWas(field, mark),
+        added: mark?.before === null,
       })
       continue
     }
-    const shown = shownPeopleField(field, viewerId, seen)
+    const shown = shownPeopleField(field, viewerId, mark)
     if (shown.isYours) {
       fields.push(shown)
       yours.push(yourFieldLabel(field.name))
@@ -95,16 +116,44 @@ export function personalItem(
       others.push(shown)
     }
   }
-  return { fields, others, yours }
+  return { fields, others, yours, removed: removedFields(item) }
 }
+
+type FieldMark = Extract<ItemMark, { attribute: 'field' }>
+
+const fieldMarks = (item: Pick<EventItem, 'marks' | 'isNew'>): FieldMark[] =>
+  item.isNew ? [] : item.marks.filter((mark) => mark.attribute === 'field')
+
+/** What changed in one Field of the item since the Last seen, if anything. */
+const fieldMark = (item: Pick<EventItem, 'marks' | 'isNew'>, fieldId: number) =>
+  fieldMarks(item).find((mark) => mark.fieldId === fieldId)
+
+/** The old name of a Field renamed since. */
+const nameWas = (field: ItemField, mark: FieldMark | undefined) =>
+  mark?.before && mark.before.name !== field.name ? mark.before.name : null
+
+/** The old value of a text or address Field, where it differs from the one shown. */
+const valueWas = (field: Exclude<ItemField, PeopleField>, mark: FieldMark | undefined) =>
+  mark?.before && mark.before.kind !== 'PEOPLE' && mark.before.value !== field.value
+    ? mark.before.value
+    : null
+
+const markedValue = (field: MarkedField) =>
+  field.kind === 'PEOPLE' ? field.value.map((person) => person.name).join(', ') : field.value
+
+const removedFields = (item: Pick<EventItem, 'marks' | 'isNew'>): RemovedField[] =>
+  fieldMarks(item).flatMap(({ fieldId, before, after }) =>
+    before && !after ? [{ id: fieldId, name: before.name, value: markedValue(before) }] : [],
+  )
 
 function shownPeopleField(
   field: PeopleField,
   viewerId: number,
-  seen: FieldSeen | undefined,
+  mark: FieldMark | undefined,
 ): ShownPeopleField {
   const forAll = field.personalNotesVisibility === 'ALL'
-  const before = seen?.people && new Set(seen.people.map(personKey))
+  const seen = mark?.before?.kind === 'PEOPLE' ? mark.before.value : null
+  const before = seen && new Set(seen.map(personKey))
   const now = new Set(field.people.map(personKey))
   const people = field.people.map((person: FieldPerson): ShownPerson => {
     const isYou = person.userId === viewerId
@@ -125,7 +174,7 @@ function shownPeopleField(
       change: before && !before.has(personKey(person)) ? 'joined' : null,
     }
   })
-  const left = (seen?.people ?? [])
+  const left = (seen ?? [])
     .filter((person) => !now.has(personKey(person)))
     .map((person): ShownPerson => {
       const isYou = person.userId === viewerId
@@ -145,6 +194,8 @@ function shownPeopleField(
     kind: 'PEOPLE',
     id: field.id,
     name: field.name,
+    nameWas: nameWas(field, mark),
+    added: mark?.before === null,
     isYours: people.some((p) => p.isYou),
     people: [...people, ...left],
   }
@@ -169,8 +220,18 @@ export function yourFieldLabel(name: string): string {
 export type SummaryCard = {
   line: ItemLine
   date: LocalDate | null
-  /** "Contato: Técnico do teatro", "Seu quarto: 101". */
-  highlights: string[]
+  /** The Fields in Highlight in short: "Contato: Técnico do teatro", "Seu quarto: 101". */
+  highlights: MarkedText[]
+}
+
+/** The text and address Fields of an item in Highlight, in its order, with their struck values. */
+export const textHighlights = (item: EventItem): MarkedText[] =>
+  item.fields.flatMap((field) => textHighlight(item, field))
+
+function textHighlight(item: EventItem, field: ItemField): MarkedText[] {
+  if (!field.highlight || field.type === 'PEOPLE') return []
+  const was = valueWas(field, fieldMark(item, field.id))
+  return [{ name: field.name, value: field.value, was }]
 }
 
 /**
@@ -189,9 +250,9 @@ export function summaryCards(schedule: Schedule, period: Period, viewerId: numbe
   ]
   return dated.flatMap(({ line, date }) => {
     const highlights = line.item.fields.flatMap((field) => {
-      if (!field.highlight) return []
-      if (field.type !== 'PEOPLE') return [`${field.name}: ${field.value}`]
-      return field.people.some((p) => p.userId === viewerId) ? [yourFieldLabel(field.name)] : []
+      if (field.type !== 'PEOPLE') return textHighlight(line.item, field)
+      const isYours = field.highlight && field.people.some((p) => p.userId === viewerId)
+      return isYours ? [{ name: null, value: yourFieldLabel(field.name), was: null }] : []
     })
     return line.item.highlight || highlights.length > 0 ? [{ line, date, highlights }] : []
   })

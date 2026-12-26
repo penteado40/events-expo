@@ -80,6 +80,15 @@ function fieldToApi(field: MockField) {
   return { id: field.id, kind: field.type, name: field.name, highlight: field.highlight, value }
 }
 
+/** A ghost as the events-api answers it (PROJ-207): no Highlight, in the item nor in its Fields. */
+function ghostToApi({ highlight: _, ...item }: { highlight: boolean; fields: MockField[] }) {
+  const fields = item.fields.map((field) => {
+    const { highlight: __, ...rest } = fieldToApi(field)
+    return rest
+  })
+  return { ...item, fields }
+}
+
 /** An Event item as the events-api answers it, its Fields in the API's shape. */
 function itemToApi<T extends object>(item: T): T {
   const fields = (item as { fields?: MockField[] }).fields
@@ -215,7 +224,7 @@ export function createFakeApi({
           data: {
             generalInfo: generalInfo.map(itemToApi),
             timeline: timeline.map((day) => ({ ...day, items: day.items.map(itemToApi) })),
-            ...(removed ? { removed: removed.map(itemToApi) } : {}),
+            removed: (removed as unknown as Parameters<typeof ghostToApi>[0][]).map(ghostToApi),
             ...rest,
           },
         })
@@ -223,8 +232,8 @@ export function createFakeApi({
       const lastSeenRoute = route.match(/^POST \/events\/(\d+)\/last-seen$/)
       if (lastSeenRoute) {
         const seenBody = JSON.parse(String(init?.body ?? '{}')) as { seenUpTo?: unknown }
-        await backend.markSeen(identity, Number(lastSeenRoute[1]), seenBody)
-        return noContent()
+        const marked = await backend.markSeen(identity, Number(lastSeenRoute[1]), seenBody)
+        return json(200, { data: marked })
       }
       const participants = route.match(/^GET \/events\/(\d+)\/participants$/)
       if (participants) {

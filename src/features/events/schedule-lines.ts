@@ -8,7 +8,7 @@ import {
 import { timezoneCity } from '@/shared/domain/timezones'
 
 import type { EventItem, Schedule } from './schemas'
-import { itemSince, type ItemSince } from './since-last-seen'
+import { itemSince, type ItemSince, type MarkedText } from './since-last-seen'
 
 /** One Event item as the Draft Event and the Timeline show it. */
 export type ItemLine = {
@@ -18,8 +18,8 @@ export type ItemLine = {
   time: LocalTime | null
   /** "horário de São Paulo": only for a time in a zone other than the Event's, by the zone's city. */
   timezoneLabel: string | null
-  /** Under the name: the place and the zone's label, "Vitória · horário de São Paulo". */
-  detail: string | null
+  /** Under the name: the place and the zone's label, each with the old one since the Last seen. */
+  where: MarkedText[]
   /** Draft ("RASCUNHO", only Owners see it), published, or Cancelled ("CANCELADO", struck). */
   state: EventItem['state']
   /** Since the person's Last seen: new, changed (what is struck) or removed; `null` unmarked. */
@@ -103,14 +103,17 @@ function lineOf(item: EventItem, eventTimezone: string, removed: boolean): ItemL
       ? `horário de ${timezoneCity(item.when.timezone)}`
       : null
   const where = item.place?.name ?? null
-  const detail = [where, timezoneLabel].filter(Boolean).join(' · ') || null
-  const since: ItemSince | null = removed ? { kind: 'removed' } : itemSince(item)
+  const since: ItemSince | null = removed ? { kind: 'removed' } : itemSince(item, eventTimezone)
+  const changed = since?.kind === 'changed' ? since : null
   return {
     id: item.id,
     name: item.name,
     time,
     timezoneLabel,
-    detail,
+    where: [
+      { name: null, value: where, was: changed?.place ?? null },
+      { name: null, value: timezoneLabel, was: (time !== null && changed?.zone) || null },
+    ].filter(({ value, was }) => value !== null || !!was),
     state: item.state,
     since,
     item,

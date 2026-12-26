@@ -13,5 +13,6 @@ Para consultar a programação sem conexão (PROJ-231), o app guarda a última l
 - Só ficam as leituras de `['events', id, ...]`, `['groups', id, 'events']` e `['groups']`, e só as que deram certo; o `gcTime` de 7 dias vale só para essas raízes, o resto do cache segue como antes.
 - "Sair" ou a expiração da Session esvaziam o cache e o arquivo na mesma hora, para que a leitura de uma pessoa nunca apareça para outra no mesmo aparelho.
 - O app só abre as telas depois de restaurar o arquivo; um arquivo ilegível é ignorado, nunca trava o app.
+- O arquivo sobrevive à atualização do app, então pode ter sido escrito no formato de uma versão anterior. Ao restaurar, cada programação passa pelo schema atual (`upgradeSavedRead`): uma sem as marcas da PROJ-202 abre sem nada riscado, e uma que o app não sabe mais ler é descartada, sozinha.
 - A web (só preview de desenvolvimento) usa o `localStorage`.
 - A lista de Groups (`['groups']`: id e nome) entra porque o Início só mostra os Events salvos de um Group que ele conhece: sem ela, "Abrir sem conexão" (PROJ-308) abria numa mensagem de erro. O botão só aparece com a lista de Groups e a de Events do Group que o Início vai mostrar salvas. Quem saiu de um Group ainda o vê sem conexão, até a próxima leitura.

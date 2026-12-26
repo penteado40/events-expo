@@ -464,6 +464,9 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
   const reads = new Map<string, Snapshot>()
   const lastSeen = new Map<string, { seenUpTo: string; snapshot: Snapshot }>()
   let lastStamp = 0
+  // Never given again after a delete, as a database's: a mark tells an item or a Field by its id.
+  let lastItemId = Math.max(0, ...data.items.map((i) => i.id))
+  let lastFieldId = Math.max(0, ...data.items.flatMap((i) => i.fields.map((f) => f.id)))
   /** A `seenUpTo` that only goes forward, so two reads never share one. */
   const stamp = () => {
     lastStamp = Math.max(Date.now(), lastStamp + 1)
@@ -1173,7 +1176,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
       if (time !== null && date === null) throw eventItemTimeWithoutDate()
       const at = new Date().toISOString()
       const row: EventItemRow = {
-        id: Math.max(0, ...data.items.map((i) => i.id)) + 1,
+        id: ++lastItemId,
         eventId,
         name: checked.name!,
         date,
@@ -1259,7 +1262,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
       const asker = requester(identity)
       const checked = checkFieldBody(body, { partial: false })
       const { event, row } = reachItem(asker, eventId, itemId)
-      const id = Math.max(0, ...data.items.flatMap((i) => i.fields.map((f) => f.id))) + 1
+      const id = ++lastFieldId
       const name = checked.name!
       const highlight = checked.highlight ?? false
       let field: ItemFieldRow
@@ -1352,7 +1355,8 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
      * Viewer only the published and Cancelled ones of a published Event they go to, so an empty
      * schedule otherwise: where and when are the Event's own. The General info in creation order;
      * the Timeline only the days with items, in date order, outside the period too, each untimed
-     * first and then by time.
+     * first and then by time. Each item and the Event marked since the person's Last seen
+     * (PROJ-202), with the new items and the ghosts (PROJ-207).
      */
     async schedule(identity: VerifiedIdentity | null, eventId: number) {
       await delay()
@@ -1380,7 +1384,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
       const since = marked && sinceLastSeen(marked.snapshot, shownNow)
       const json = (i: EventItemRow) => ({
         ...scheduleItemJson(i, event, reader),
-        ...since?.marks.get(i.id),
+        ...(since?.items.get(i.id) ?? { marks: [], isNew: false }),
       })
       return {
         generalInfo: items.filter((i) => i.date === null).map(json),
@@ -1391,16 +1395,16 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
             .sort(byTimeUntimedFirst)
             .map(json),
         })),
+        marks: since?.marks ?? [],
+        removed: since?.removed ?? [],
         seenUpTo,
-        ...(since?.removed.length ? { removed: since.removed } : {}),
-        ...(since?.eventSeen ? { eventSeen: since.eventSeen } : {}),
       }
     },
 
     /**
      * `POST /events/:id/last-seen` (PROJ-202): marks the Last seen up to a read's `seenUpTo`,
-     * never back. Whoever reads the Event marks it; a `seenUpTo` that is not text is
-     * `VALIDATION_ERROR`, one of no read of theirs changes nothing.
+     * never back, and answers where it stands. Whoever reads the Event marks it; a `seenUpTo` that
+     * is not text is `VALIDATION_ERROR`, one of no read of theirs changes nothing.
      */
     async markSeen(
       identity: VerifiedIdentity | null,
@@ -1417,8 +1421,11 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
       const key = `${asker.id}:${eventId}`
       const snapshot = reads.get(`${key}:${seenUpTo}`)
       const current = lastSeen.get(key)
-      if (!snapshot || (current && current.seenUpTo >= seenUpTo)) return
+      if (!snapshot || (current && current.seenUpTo >= seenUpTo)) {
+        return { seenUpTo: current?.seenUpTo ?? seenUpTo }
+      }
       lastSeen.set(key, { seenUpTo, snapshot })
+      return { seenUpTo }
     },
 
     /** A sample User as `GET /me` would return it, for Demo mode. */

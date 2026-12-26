@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
 import { internalError, networkError } from '@/shared/lib/api-error'
 
 import { eventsRepository, scheduleRepository } from '../api'
+import { EventScreen } from '../components/event-screen'
 import { TimelineScreen } from '../components/timeline-screen'
 import { NowScreen } from '../components/now-screen'
 import { renderAs } from './render-as'
@@ -45,6 +46,25 @@ describe('"Agora"', () => {
     expect(screen.getByText('HOJE')).toBeOnTheScreen()
     expect(screen.queryByRole('button', { name: 'Voltar' })).toBeNull()
     expect(screen.queryByRole('tablist')).toBeNull()
+  })
+
+  it('ends the visit when another tab is chosen: opening the Event again marks it again', async () => {
+    setToday('2026-11-21T12:00:00-04:00')
+    const markSeen = jest.spyOn(scheduleRepository, 'markSeen')
+    const ui = (selected: boolean, opened: boolean) => (
+      <>
+        <NowScreen groupId={VOCAL_LIVRE} selected={selected} />
+        {opened && <EventScreen eventId={MANAUS} />}
+      </>
+    )
+    const { rerender } = await renderAs(LU, ui(true, false))
+    await waitFor(() => expect(markSeen).toHaveBeenCalledTimes(1))
+
+    await rerender(ui(false, false))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    await rerender(ui(false, true))
+
+    await waitFor(() => expect(markSeen).toHaveBeenCalledTimes(2))
   })
 
   it('lists the Events happening today as cards, each opening its Timeline', async () => {

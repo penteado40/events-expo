@@ -3,12 +3,14 @@ import { contractImplementations } from '@/shared/mock-backend/__tests__/contrac
 
 import {
   createHttpEventItemsRepository,
+  createHttpEventsRepository,
   createHttpParticipantsRepository,
   createHttpScheduleRepository,
 } from '../api'
 import type { EventItemInput } from '../api'
 import {
   createMockEventItemsRepository,
+  createMockEventsRepository,
   createMockParticipantsRepository,
   createMockScheduleRepository,
 } from '../mock'
@@ -18,11 +20,13 @@ type Options = Parameters<typeof createMockEventItemsRepository>[0]
 /** Items and schedule over the same backend, so a write shows in the next read. */
 const implementations = contractImplementations(
   (options: NonNullable<Options>) => ({
+    events: createMockEventsRepository(options),
     items: createMockEventItemsRepository(options),
     schedule: createMockScheduleRepository(options),
     participants: createMockParticipantsRepository(options),
   }),
   (http: HttpClient) => ({
+    events: createHttpEventsRepository(http),
     items: createHttpEventItemsRepository(http),
     schedule: createHttpScheduleRepository(http),
     participants: createHttpParticipantsRepository(http),
@@ -44,6 +48,8 @@ const FESTIVAL = 5
 /** "Todos que vão", every item's unless chosen. */
 const ALL = { kind: 'ALL' } as const
 /** Who wrote the Manaus scenario's items last, and when (ADR-0013; shape assumed). */
+/** Nothing to mark: nobody has a Last seen yet. */
+const UNMARKED = { marks: [], isNew: false }
 const SEEDED = { updatedAt: '2026-10-20T12:00:00.000Z', updatedBy: { id: 2, name: 'Bruno Reis' } }
 
 describe.each(implementations)('ScheduleRepository contract (%s)', (_, createRepository) => {
@@ -63,6 +69,7 @@ describe.each(implementations)('ScheduleRepository contract (%s)', (_, createRep
         fields: [],
         audience: ALL,
         ...SEEDED,
+        ...UNMARKED,
       },
       {
         id: 12,
@@ -82,6 +89,7 @@ describe.each(implementations)('ScheduleRepository contract (%s)', (_, createRep
         ],
         audience: ALL,
         ...SEEDED,
+        ...UNMARKED,
       },
     ])
   })
@@ -126,6 +134,7 @@ describe.each(implementations)('ScheduleRepository contract (%s)', (_, createRep
       fields: [],
       audience: ALL,
       ...SEEDED,
+      ...UNMARKED,
     })
     expect(named('Show')?.when).toEqual({ date: '2026-11-21', time: '19:00', timezone: MANAUS_TZ })
     expect(named('Almoço')?.when).toEqual({ date: '2026-11-21', time: null, timezone: MANAUS_TZ })
@@ -233,6 +242,7 @@ describe.each(implementations)('EventItemsRepository contract (%s)', (_, createR
       audience: ALL,
       updatedAt: expect.any(String),
       updatedBy: { id: 2, name: 'Bruno Reis' },
+      marks: [],
     })
   })
 
@@ -397,6 +407,7 @@ describe.each(implementations)('EventItemsRepository contract (%s)', (_, createR
       audience: ALL,
       updatedAt: expect.any(String),
       updatedBy: { id: 2, name: 'Bruno Reis' },
+      marks: [],
     })
   })
 
@@ -1027,17 +1038,14 @@ describe.each(implementations)(
     const CARRO_1 = 3
     const ALMOCO = 7
     const LU_ID = 5
-    const items = (schedule: {
-      generalInfo: { id: number }[]
-      timeline: { items: { id: number }[] }[]
-    }) => [...schedule.generalInfo, ...schedule.timeline.flatMap((d) => d.items)]
+    const items = <T>(schedule: { generalInfo: T[]; timeline: { items: T[] }[] }) => [
+      ...schedule.generalInfo,
+      ...schedule.timeline.flatMap((d) => d.items),
+    ]
     const itemOf = <T extends { id: number }>(
       schedule: { generalInfo: T[]; timeline: { items: T[] }[] },
       id: number,
-    ) =>
-      [...schedule.generalInfo, ...schedule.timeline.flatMap((d) => d.items)].find(
-        (i) => i.id === id,
-      )
+    ) => items(schedule).find((i) => i.id === id)
 
     /** One backend, Bruno (Owner) and Lu (Participant) taking turns. */
     let signedIn = LU
@@ -1066,7 +1074,8 @@ describe.each(implementations)(
       const read = await asLu().schedule.get(MANAUS)
 
       expect(read.seenUpTo).toEqual(expect.any(String))
-      expect(items(read).filter((i) => 'seen' in i || 'isNew' in i)).toEqual([])
+      expect(items(read).filter((i) => i.marks.length > 0 || i.isNew)).toEqual([])
+      expect(read.marks).toEqual([])
       expect(read.removed ?? []).toEqual([])
     })
 
@@ -1074,15 +1083,14 @@ describe.each(implementations)(
       await luOpens()
       await asBruno().items.update(MANAUS, PASSAGEM, { time: '17:00' })
 
-      const next = await asLu().schedule.get(MANAUS)
-      await asLu().schedule.markSeen(MANAUS, next.seenUpTo!)
+      const next = await luOpens()
       const after = await asLu().schedule.get(MANAUS)
 
       expect(itemOf(next, PASSAGEM)).toMatchObject({
         when: { time: '17:00' },
-        seen: { when: { date: '2026-11-21', time: '16:00', timezone: MANAUS_TZ } },
+        marks: [{ attribute: 'time', before: '16:00', after: '17:00' }],
       })
-      expect(itemOf(after, PASSAGEM)?.seen).toBeUndefined()
+      expect(itemOf(after, PASSAGEM)?.marks).toEqual([])
     })
 
     it('marks nothing for a change undone: only the net difference', async () => {
@@ -1093,10 +1101,10 @@ describe.each(implementations)(
 
       const next = await asLu().schedule.get(MANAUS)
 
-      expect(itemOf(next, PASSAGEM)?.seen).toBeUndefined()
+      expect(itemOf(next, PASSAGEM)?.marks).toEqual([])
     })
 
-    it('gives the people of a Field of people as they were seen: Lu out of Carro 1, Jacque in', async () => {
+    it('gives the people of a Field of people before and after: Lu out of Carro 1, Jacque in', async () => {
       await luOpens()
       await asBruno().items.updateField(MANAUS, TRANSLADO, CARRO_1, {
         people: [{ userId: 3 }, { userId: 4 }, { name: 'Seu Raimundo' }],
@@ -1104,18 +1112,98 @@ describe.each(implementations)(
 
       const next = await asLu().schedule.get(MANAUS)
 
-      expect(itemOf(next, TRANSLADO)?.seen).toEqual({
-        fields: [
-          {
-            id: CARRO_1,
-            people: [
-              { userId: 3, name: 'Matias Costa' },
-              { userId: LU_ID, name: 'Lu Andrade' },
-              { userId: null, name: 'Seu Raimundo' },
-            ],
-          },
+      const car = (second: { userId: number; name: string }) => ({
+        kind: 'PEOPLE',
+        name: 'Carro 1 - EC',
+        value: [
+          { userId: 3, name: 'Matias Costa' },
+          second,
+          { userId: null, name: 'Seu Raimundo' },
         ],
       })
+      expect(itemOf(next, TRANSLADO)?.marks).toEqual([
+        {
+          attribute: 'field',
+          fieldId: CARRO_1,
+          before: car({ userId: LU_ID, name: 'Lu Andrade' }),
+          after: car({ userId: 4, name: 'Jacque Moreira' }),
+        },
+      ])
+    })
+
+    it('marks a Field created since with no before, and one removed since with no after', async () => {
+      const { items: writes } = asBruno()
+      const old = await writes.addField(MANAUS, PASSAGEM, {
+        type: 'TEXT',
+        name: 'Obs',
+        value: 'Levar cabos',
+      })
+      await luOpens()
+      await asBruno().items.removeField(MANAUS, PASSAGEM, old.id)
+      const created = await asBruno().items.addField(MANAUS, PASSAGEM, {
+        type: 'TEXT',
+        name: 'Figurino',
+        value: 'azul',
+      })
+
+      const next = await asLu().schedule.get(MANAUS)
+
+      const marks = itemOf(next, PASSAGEM)?.marks
+      expect(marks).toHaveLength(2)
+      expect(marks).toEqual(
+        expect.arrayContaining([
+          {
+            attribute: 'field',
+            fieldId: old.id,
+            before: { kind: 'TEXT', name: 'Obs', value: 'Levar cabos' },
+            after: null,
+          },
+          {
+            attribute: 'field',
+            fieldId: created.id,
+            before: null,
+            after: { kind: 'TEXT', name: 'Figurino', value: 'azul' },
+          },
+        ]),
+      )
+    })
+
+    it('marks where and when of the Event for who does not go, a Draft Event too', async () => {
+      const read = await asLu().schedule.get(MINAS)
+      await asLu().schedule.markSeen(MINAS, read.seenUpTo!)
+      const { place, period } = await asBruno().events.get(MINAS)
+      const later = { ...period, endDate: '2027-12-31' }
+      await asBruno().events.update(MINAS, { place: 'Ouro Preto, MG', period: later })
+
+      const next = await asLu().schedule.get(MINAS)
+
+      expect(items(next)).toEqual([])
+      expect(next.marks).toEqual([
+        { attribute: 'place', before: place, after: 'Ouro Preto, MG' },
+        { attribute: 'period', before: period, after: later },
+      ])
+    })
+
+    it('marks for the Owner their own change, in a Draft item too, and its publishing', async () => {
+      const draft = await asBruno().items.create(MANAUS, {
+        name: 'Ensaio',
+        date: '2026-11-21',
+        time: '11:00',
+      })
+      const read = await asBruno().schedule.get(MANAUS)
+      await asBruno().schedule.markSeen(MANAUS, read.seenUpTo!)
+      await asBruno().items.update(MANAUS, draft.id, { time: '12:00' })
+      const edited = await asBruno().schedule.get(MANAUS)
+      await asBruno().items.publish(MANAUS, draft.id)
+      const published = await asBruno().schedule.get(MANAUS)
+
+      const time = { attribute: 'time', before: '11:00', after: '12:00' }
+      expect(itemOf(edited, draft.id)?.marks).toEqual([time])
+      expect(itemOf(published, draft.id)?.marks).toEqual([
+        time,
+        { attribute: 'state', before: 'DRAFT', after: 'PUBLISHED' },
+      ])
+      expect(itemOf(published, draft.id)?.isNew ?? false).toBe(false)
     })
 
     it('gives an item made in Draft, edited and published since only as new, never struck', async () => {
@@ -1133,16 +1221,32 @@ describe.each(implementations)(
       const next = await asLu().schedule.get(MANAUS)
 
       expect(itemOf(hidden, draft.id)).toBeUndefined()
-      expect(itemOf(next, draft.id)).toMatchObject({ isNew: true, when: { time: '12:00' } })
-      expect(itemOf(next, draft.id)?.seen).toBeUndefined()
+      expect(itemOf(next, draft.id)).toMatchObject({
+        isNew: true,
+        when: { time: '12:00' },
+        marks: [],
+      })
+    })
+
+    it('gives the Owner a Draft created since as new, and one deleted since as a ghost (PROJ-207)', async () => {
+      const input = { name: 'Ensaio', date: '2026-11-21', time: '11:00' }
+      const old = await asBruno().items.create(MANAUS, input)
+      const read = await asBruno().schedule.get(MANAUS)
+      await asBruno().schedule.markSeen(MANAUS, read.seenUpTo!)
+      const created = await asBruno().items.create(MANAUS, input)
+      await asBruno().items.remove(MANAUS, old.id)
+
+      const next = await asBruno().schedule.get(MANAUS)
+
+      expect(itemOf(next, created.id)).toMatchObject({ isNew: true, state: 'DRAFT' })
+      expect(next.removed).toEqual([expect.objectContaining({ id: old.id, state: 'DRAFT' })])
     })
 
     it('gives an item gone since as a ghost, as it was seen, until the next Last seen', async () => {
       await luOpens()
       await asBruno().items.remove(MANAUS, ALMOCO)
 
-      const next = await asLu().schedule.get(MANAUS)
-      await asLu().schedule.markSeen(MANAUS, next.seenUpTo!)
+      const next = await luOpens()
       const after = await asLu().schedule.get(MANAUS)
 
       expect(next.removed).toEqual([
@@ -1150,6 +1254,7 @@ describe.each(implementations)(
           id: ALMOCO,
           name: 'Almoço',
           when: expect.objectContaining({ time: null }),
+          marks: [],
         }),
       ])
       expect(after.removed ?? []).toEqual([])
@@ -1163,7 +1268,7 @@ describe.each(implementations)(
 
       const next = await asLu().schedule.get(MANAUS)
 
-      expect(itemOf(next, PASSAGEM)?.seen).toBeUndefined()
+      expect(itemOf(next, PASSAGEM)?.marks).toEqual([])
     })
 
     it('refuses marking an Event the person cannot read', async () => {

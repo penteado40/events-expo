@@ -1,6 +1,7 @@
 import type { Period } from '@/shared/domain/local-dates'
 
 import type { EventItem, ItemPlace, Schedule } from '../schemas'
+import { spokenLine } from '../since-last-seen'
 import { assembleSchedule } from '../schedule-lines'
 
 const MANAUS_TZ = 'America/Manaus'
@@ -29,6 +30,7 @@ function item(
     audience: { kind: 'ALL' },
     updatedAt: null,
     updatedBy: null,
+    marks: [],
   }
 }
 
@@ -47,6 +49,7 @@ const tecnica = item('Técnica viaja antes', ['2026-11-19', null])
 
 /** The Manaus scenario as the API sends it: the days and their order already right. */
 const manausSchedule: Schedule = {
+  marks: [],
   generalInfo: [oQueLevar],
   timeline: [
     { date: '2026-11-19', items: [tecnica] },
@@ -84,6 +87,7 @@ describe('assembleSchedule', () => {
 
   it('puts the untimed ("a definir") before the timed, then by time, whatever order it gets', () => {
     const shuffled: Schedule = {
+      marks: [],
       generalInfo: [],
       timeline: [{ date: '2026-11-21', items: [show, passagem, almoco] }],
     }
@@ -99,6 +103,7 @@ describe('assembleSchedule', () => {
     const soundA = item('Som A', ['2026-11-21', '16:00'])
     const soundB = item('Som B', ['2026-11-21', '16:00'])
     const tied: Schedule = {
+      marks: [],
       generalInfo: [],
       timeline: [{ date: '2026-11-21', items: [soundB, almoco, soundA, lunch] }],
     }
@@ -110,6 +115,7 @@ describe('assembleSchedule', () => {
 
   it('orders the days by date and places each item on its own date', () => {
     const misplaced: Schedule = {
+      marks: [],
       generalInfo: [],
       timeline: [
         { date: '2026-11-22', items: [translado] },
@@ -129,7 +135,10 @@ describe('assembleSchedule', () => {
     expect(departure).toMatchObject({
       time: '05:30',
       timezoneLabel: 'horário de São Paulo',
-      detail: 'Vitória · horário de São Paulo',
+      where: [
+        { name: null, value: 'Vitória', was: null },
+        { name: null, value: 'horário de São Paulo', was: null },
+      ],
     })
     expect(hotel.timezoneLabel).toBeNull()
   })
@@ -138,13 +147,13 @@ describe('assembleSchedule', () => {
     const bh = item('Ensaio', ['2026-11-21', '10:00'], { name: null, timezone: SAO_PAULO_TZ })
 
     const [day] = assembleSchedule(
-      { generalInfo: [], timeline: [{ date: '2026-11-21', items: [bh] }] },
+      { marks: [], generalInfo: [], timeline: [{ date: '2026-11-21', items: [bh] }] },
       saidaManaus,
     ).days
 
     expect(day.items[0]).toMatchObject({
       timezoneLabel: 'horário de São Paulo',
-      detail: 'horário de São Paulo',
+      where: [{ name: null, value: 'horário de São Paulo', was: null }],
     })
   })
 
@@ -152,13 +161,16 @@ describe('assembleSchedule', () => {
     const lines = assembleSchedule(manausSchedule, saidaManaus)
     const away = item('Folga', ['2026-11-21', null], vitoria)
     const [day] = assembleSchedule(
-      { generalInfo: [], timeline: [{ date: '2026-11-21', items: [away] }] },
+      { marks: [], generalInfo: [], timeline: [{ date: '2026-11-21', items: [away] }] },
       saidaManaus,
     ).days
 
-    expect(lines.days[2].items[1].detail).toBe('Teatro Amazonas')
-    expect(lines.days[2].items[0].detail).toBeNull()
-    expect(day.items[0]).toMatchObject({ timezoneLabel: null, detail: 'Vitória' })
+    expect(lines.days[2].items[1].where.map((w) => w.value)).toEqual(['Teatro Amazonas'])
+    expect(lines.days[2].items[0].where).toEqual([])
+    expect(day.items[0]).toMatchObject({
+      timezoneLabel: null,
+      where: [{ name: null, value: 'Vitória', was: null }],
+    })
   })
 
   it('keeps the item itself on each line, for editing', () => {
@@ -174,6 +186,7 @@ describe('assembleSchedule', () => {
       state: 'CANCELLED' as const,
     }
     const schedule = {
+      marks: [],
       generalInfo: [],
       timeline: [{ date: '2026-11-21', items: [cancelled, draft, show] }],
     }
@@ -188,7 +201,7 @@ describe('assembleSchedule', () => {
   })
 
   it('is empty when there is no item', () => {
-    expect(assembleSchedule({ generalInfo: [], timeline: [] }, saidaManaus)).toEqual({
+    expect(assembleSchedule({ marks: [], generalInfo: [], timeline: [] }, saidaManaus)).toEqual({
       generalInfo: [],
       days: [],
       isEmpty: true,
@@ -198,13 +211,42 @@ describe('assembleSchedule', () => {
 })
 
 describe('assembleSchedule since the Last seen', () => {
+  it('marks a place given to an item that had none, with nothing struck', () => {
+    const given = {
+      ...item('Lanche', ['2026-11-21', '17:00'], teatro),
+      marks: [{ attribute: 'place' as const, before: null, after: teatro }],
+    }
+    const day = { date: '2026-11-21', items: [given] }
+
+    const [line] = assembleSchedule({ marks: [], generalInfo: [], timeline: [day] }, saidaManaus)
+      .days[0].items
+
+    expect(line.where).toEqual([{ name: null, value: 'Teatro Amazonas', was: '' }])
+    expect(spokenLine(line.where)).toBe('Teatro Amazonas')
+  })
+
+  it('does not mark a zone changed in an item with no time: it shows none', () => {
+    const untimed = {
+      ...item('Almoço', ['2026-11-21', null], vitoria),
+      marks: [
+        { attribute: 'place' as const, before: { ...vitoria, timezone: null }, after: vitoria },
+      ],
+    }
+    const day = { date: '2026-11-21', items: [untimed] }
+
+    const lines = assembleSchedule({ marks: [], generalInfo: [], timeline: [day] }, saidaManaus)
+
+    expect(lines.days[0].items[0].since).toBeNull()
+  })
+
   const changed = {
     ...item('Passagem de som', ['2026-11-21', '16:00'], teatro),
-    seen: { when: { date: '2026-11-21', time: '15:00', timezone: MANAUS_TZ } },
+    marks: [{ attribute: 'time' as const, before: '15:00', after: '16:00' }],
   }
   const novo = { ...item('Translado de volta', ['2026-11-22', '00:40']), isNew: true }
   const desmontagem = item('Desmontagem', ['2026-11-21', '21:30'], teatro)
   const schedule: Schedule = {
+    marks: [],
     generalInfo: [],
     timeline: [
       { date: '2026-11-21', items: [show, changed] },
@@ -238,7 +280,7 @@ describe('assembleSchedule since the Last seen', () => {
   })
 
   it('gives a ghost a day of its own, and is not empty with only a ghost', () => {
-    const onlyGhost = { generalInfo: [], timeline: [], removed: [tecnica] }
+    const onlyGhost = { marks: [], generalInfo: [], timeline: [], removed: [tecnica] }
 
     const lines = assembleSchedule(onlyGhost, saidaManaus, { withRemoved: true })
 

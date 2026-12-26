@@ -125,10 +125,11 @@ describe('a published Event with no items for the Participant', () => {
       audience: { kind: 'ALL' },
       updatedAt: '2026-10-20T12:00:00.000Z',
       updatedBy: null,
+      marks: [],
     }
     jest
       .spyOn(scheduleRepository, 'get')
-      .mockResolvedValue({ generalInfo: [], timeline: [], removed: [left] })
+      .mockResolvedValue({ marks: [], generalInfo: [], timeline: [], removed: [left] })
     await renderAs(LU, <EventScreen eventId={ENSAIO_GERAL} />)
 
     expect(await screen.findByText(/A programação inteira está na Timeline/)).toBeOnTheScreen()

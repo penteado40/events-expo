@@ -4,7 +4,13 @@ import type { Period } from '@/shared/domain/local-dates'
 type PersonJson = { userId: number | null; name: string }
 
 /** A Field as the schedule sends it: a value, or people. */
-type FieldJson = { id: number; type: string; value?: string; people?: PersonJson[] }
+type FieldJson = {
+  id: number
+  type: string
+  name: string
+  value?: string
+  people?: PersonJson[]
+}
 
 /** An Event item as the schedule sends it, what the net difference compares. */
 export type SeenItem = {
@@ -22,71 +28,77 @@ export type Snapshot<T extends SeenItem = SeenItem> = {
   event: { place: string; period: Period }
 }
 
-/** The marks of an item since the Last seen (shape assumed, PROJ-202, PROJ-207, PROJ-209). */
-export type ItemMarks = { isNew?: true; seen?: Record<string, unknown> }
+/** A mark as the events-api sends it (PROJ-202): the value seen last and the current one. */
+type MarkJson = { attribute: string; fieldId?: number; before: unknown; after: unknown }
+
+/** What an item gains in the schedule: its marks and whether it is new to the person (PROJ-207). */
+export type ItemMarks = { marks: MarkJson[]; isNew: boolean }
 
 /**
  * The net difference between what a person saw at their Last seen and what reaches them now
- * (events-api glossary, Last seen): per item, the values seen where they differ (a change undone
- * marks nothing); an item that started reaching them, or was a Draft then, only new; one that
- * stopped reaching them, a ghost as they saw it; where and when of the Event as they saw them.
- * What only the production sees (order, Highlight, Audience) is never compared. An item in Draft
- * now is never marked.
+ * (events-api glossary, Last seen): per item, a mark for each attribute and Field that differs (a
+ * change undone marks nothing); an item that started reaching them, only new; one that stopped
+ * reaching them, a ghost as they saw it; and where and when of the Event. The production's reads
+ * have the Drafts, so one created since is new to it and one deleted a ghost. What only the
+ * production sees (order, Highlight, Audience) is never compared.
  */
 export function sinceLastSeen<T extends SeenItem>(
   seen: Snapshot<T>,
   now: Snapshot<T>,
-): {
-  marks: Map<number, ItemMarks>
-  removed: T[]
-  eventSeen: { place?: string; period?: Period } | null
-} {
-  const marks = new Map<number, ItemMarks>()
+): { items: Map<number, ItemMarks>; removed: T[]; marks: MarkJson[] } {
   const seenById = new Map(seen.items.map((item) => [item.id, item]))
   const nowIds = new Set(now.items.map((item) => item.id))
-  for (const item of now.items) {
-    if (item.state === 'DRAFT') continue
-    const was = seenById.get(item.id)
-    if (!was || was.state === 'DRAFT') {
-      marks.set(item.id, { isNew: true })
-      continue
-    }
-    const differences = itemDifferences(was, item)
-    if (differences) marks.set(item.id, { seen: differences })
+  const items = new Map(
+    now.items.map((item): [number, ItemMarks] => {
+      const was = seenById.get(item.id)
+      return [item.id, { marks: was ? itemMarks(was, item) : [], isNew: !was }]
+    }),
+  )
+  return {
+    items,
+    removed: seen.items.filter((item) => !nowIds.has(item.id)),
+    marks: [
+      ...mark('place', seen.event.place, now.event.place),
+      ...mark('period', seen.event.period, now.event.period),
+    ],
   }
-  const removed = seen.items.filter((item) => !nowIds.has(item.id) && item.state !== 'DRAFT')
-  const eventSeen: { place?: string; period?: Period } = {}
-  if (seen.event.place !== now.event.place) eventSeen.place = seen.event.place
-  if (JSON.stringify(seen.event.period) !== JSON.stringify(now.event.period)) {
-    eventSeen.period = seen.event.period
-  }
-  return { marks, removed, eventSeen: Object.keys(eventSeen).length ? eventSeen : null }
 }
 
-function itemDifferences(was: SeenItem, now: SeenItem): Record<string, unknown> | null {
-  const seen: Record<string, unknown> = {}
-  if (was.name !== now.name) seen.name = was.name
-  if (JSON.stringify(was.when) !== JSON.stringify(now.when)) seen.when = was.when
-  const placeWas = was.place?.name ?? null
-  if (placeWas !== (now.place?.name ?? null)) seen.place = placeWas
-  type FieldSeenJson = { id: number; value?: string | null; people?: PersonJson[] }
-  const fields = now.fields.flatMap((field): FieldSeenJson[] => {
-    const before = was.fields.find((f) => f.id === field.id)
-    if (field.type === 'PEOPLE') {
-      const people = (before?.people ?? []).map(({ userId, name }) => ({ userId, name }))
-      return before && samePeople(people, field.people ?? []) ? [] : [{ id: field.id, people }]
-    }
-    if (!before) return [{ id: field.id, value: null }]
-    return before.value === field.value ? [] : [{ id: field.id, value: before.value ?? null }]
-  })
-  if (fields.length) seen.fields = fields
-  return Object.keys(seen).length ? seen : null
+/** The mark on an attribute, or none when both sides are the same. */
+function mark(attribute: string, before: unknown, after: unknown): MarkJson[] {
+  return same(before, after) ? [] : [{ attribute, before, after }]
 }
 
-const key = (p: PersonJson) => (p.userId === null ? `name:${p.name}` : `user:${p.userId}`)
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-/** The same people, the order aside: moving someone up is not a change for the reader. */
-function samePeople(a: PersonJson[], b: PersonJson[]): boolean {
-  const keys = new Set(b.map(key))
-  return a.length === b.length && a.every((p) => keys.has(key(p)))
+function itemMarks(was: SeenItem, now: SeenItem): MarkJson[] {
+  const fieldIds = new Set([...was.fields, ...now.fields].map((field) => field.id))
+  return [
+    ...mark('name', was.name, now.name),
+    ...mark('date', was.when?.date ?? null, now.when?.date ?? null),
+    ...mark('time', was.when?.time ?? null, now.when?.time ?? null),
+    ...mark('place', was.place, now.place),
+    ...mark('state', was.state, now.state),
+    ...[...fieldIds].flatMap((fieldId) =>
+      mark('field', markedField(was, fieldId), markedField(now, fieldId)).map((m) => ({
+        ...m,
+        fieldId,
+      })),
+    ),
+  ]
+}
+
+/** A Field of the item as a mark shows it: `kind`, name and value, the people by name. */
+function markedField(item: SeenItem, fieldId: number) {
+  const field = item.fields.find((f) => f.id === fieldId)
+  if (!field) return null
+  const { type: kind, name, value, people } = field
+  if (kind !== 'PEOPLE') return { kind, name, value }
+  return {
+    kind,
+    name,
+    value: (people ?? []).map((person) =>
+      person.userId === null ? { name: person.name } : { userId: person.userId, name: person.name },
+    ),
+  }
 }

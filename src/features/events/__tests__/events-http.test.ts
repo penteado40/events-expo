@@ -138,29 +138,148 @@ describe('HTTP items and schedule over the events-api as it is', () => {
               audience: { kind: 'ALL' },
               updatedAt: null,
               updatedBy: null,
+              marks: [],
             },
           ],
         },
       ],
+      marks: [],
     })
     expect(fetch.mock.calls[0][0]).toBe('https://api.test/events/7/schedule')
   })
 
-  it('marks the Last seen with the seenUpTo of the read, answered with no content (PROJ-202)', async () => {
-    const fetch = jest.fn(async () => new Response(null, { status: 204 }))
-    const http = createHttpClient({
-      baseUrl: 'https://api.test',
-      getToken: async () => 'token',
-      fetch: fetch as unknown as typeof globalThis.fetch,
+  it('reads the marks of each item and of the Event, as the events-api sends them (PROJ-202)', async () => {
+    const { eventId: _, createdAt: __, updatedAt: ___, ...scheduled } = API_ITEM
+    const place = { name: 'Teatro Amazonas', address: null, timezone: null }
+    const marks = [
+      { attribute: 'name', before: 'Passagem', after: 'Passagem de som' },
+      { attribute: 'date', before: null, after: '2026-11-14' },
+      { attribute: 'time', before: '14:00', after: '15:00' },
+      { attribute: 'place', before: null, after: place },
+      { attribute: 'state', before: 'DRAFT', after: 'PUBLISHED' },
+      {
+        attribute: 'field',
+        fieldId: 1,
+        before: { kind: 'TEXT', name: 'Obs', value: 'antes' },
+        after: null,
+      },
+      {
+        attribute: 'field',
+        fieldId: 2,
+        before: null,
+        after: {
+          kind: 'PEOPLE',
+          name: 'Carro',
+          value: [{ userId: 5, name: 'Lu' }, { name: 'Zé' }],
+        },
+      },
+    ]
+    const period = { startDate: '2026-11-13', endDate: '2026-11-16', timezone: 'America/Manaus' }
+    const eventMarks = [
+      { attribute: 'place', before: 'Manaus - AM', after: 'Belém - PA' },
+      { attribute: 'period', before: period, after: { ...period, endDate: '2026-11-17' } },
+    ]
+    const { http } = clientAnswering({
+      data: {
+        generalInfo: [],
+        timeline: [{ date: '2026-11-14', items: [{ ...scheduled, marks }] }],
+        summary: [],
+        marks: eventMarks,
+        seenUpTo: '2026-11-10T14:03:12.345Z',
+      },
     })
+
+    const read = await createHttpScheduleRepository(http).get(7)
+
+    expect(read.seenUpTo).toBe('2026-11-10T14:03:12.345Z')
+    expect(read.marks).toEqual(eventMarks)
+    expect(read.timeline[0].items[0].marks).toEqual([
+      ...marks.slice(0, 3),
+      { attribute: 'place', before: null, after: { name: 'Teatro Amazonas', timezone: null } },
+      ...marks.slice(4, 6),
+      {
+        attribute: 'field',
+        fieldId: 2,
+        before: null,
+        after: {
+          kind: 'PEOPLE',
+          name: 'Carro',
+          value: [
+            { userId: 5, name: 'Lu' },
+            { userId: null, name: 'Zé' },
+          ],
+        },
+      },
+    ])
+  })
+
+  it('leaves out what the app does not know yet, without failing the reading', async () => {
+    const { eventId: _, createdAt: __, updatedAt: ___, ...scheduled } = API_ITEM
+    const time = { attribute: 'time', before: '14:00', after: '15:00' }
+    const { http } = clientAnswering({
+      data: {
+        generalInfo: [{ ...scheduled, when: null, marks: [] }],
+        timeline: [
+          {
+            date: '2026-11-14',
+            items: [{ ...scheduled, novelty: 1, marks: [{ attribute: 'mood', before: 1 }, time] }],
+          },
+        ],
+        summary: [],
+        weather: [{ id: 3 }],
+        marks: [{ attribute: 'weather', before: 'sol', after: 'chuva' }],
+        seenUpTo: '2026-11-10T14:03:12.345Z',
+      },
+    })
+
+    const read = await createHttpScheduleRepository(http).get(7)
+
+    expect(read.generalInfo).toHaveLength(1)
+    expect(read.timeline[0].items[0].marks).toEqual([time])
+    expect(read.marks).toEqual([])
+  })
+
+  it('reads the new items and the ghosts, sent with no marks nor Highlights (PROJ-207)', async () => {
+    const { eventId: _, createdAt: __, updatedAt: ___, ...scheduled } = API_ITEM
+    const ghost = {
+      ...scheduled,
+      id: 10,
+      fields: [{ id: 4, kind: 'TEXT', name: 'Obs', value: 'azul' }],
+    }
+    const { http } = clientAnswering({
+      data: {
+        generalInfo: [],
+        timeline: [{ date: '2026-11-14', items: [{ ...scheduled, marks: [], isNew: true }] }],
+        summary: [],
+        marks: [],
+        removed: [ghost],
+        seenUpTo: '2026-11-10T14:03:12.345Z',
+      },
+    })
+
+    const read = await createHttpScheduleRepository(http).get(7)
+
+    expect(read.timeline[0].items[0].isNew).toBe(true)
+    expect(read.removed).toEqual([
+      expect.objectContaining({
+        id: 10,
+        highlight: false,
+        marks: [],
+        fields: [{ id: 4, type: 'TEXT', name: 'Obs', value: 'azul', highlight: false }],
+      }),
+    ])
+  })
+
+  it('marks the Last seen with the seenUpTo of the read, whatever newer one it answers (PROJ-202)', async () => {
+    const { http, fetch } = clientAnswering({ data: { seenUpTo: '2026-11-21T12:00:00.000Z' } })
 
     await expect(
       createHttpScheduleRepository(http).markSeen(7, '2026-11-20T12:00:00.000Z'),
     ).resolves.toBeUndefined()
-    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
+    const [url, init] = fetch.mock.calls[0]
     expect(url).toBe('https://api.test/events/7/last-seen')
-    expect(init.method).toBe('POST')
-    expect(JSON.parse(String(init.body))).toEqual({ seenUpTo: '2026-11-20T12:00:00.000Z' })
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(String(init?.body))).toEqual({ seenUpTo: '2026-11-20T12:00:00.000Z' })
   })
 
   it('creates an item with the body the API takes, dropping what the app does not use', async () => {
@@ -181,6 +300,7 @@ describe('HTTP items and schedule over the events-api as it is', () => {
       // A write says when, not yet by whom (ADR-0013).
       updatedAt: '2026-11-12T22:00:00.000Z',
       updatedBy: null,
+      marks: [],
     })
     expect(fetch.mock.calls[0][0]).toBe('https://api.test/events/7/items')
     expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual(input)

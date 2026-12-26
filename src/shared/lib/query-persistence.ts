@@ -37,11 +37,28 @@ export const KEPT_READS_GC_MS = 7 * 24 * 60 * 60 * 1000
 
 const WRITE_DELAY_MS = 1000
 
+/**
+ * Brings a saved read to the shape this version of the app reads, by its key; `undefined` drops
+ * it. The file outlives an update of the app, so a read may have been saved by an older one.
+ */
+type UpgradeRead = (key: readonly unknown[], data: unknown) => unknown
+type RestoreOptions = { upgrade?: UpgradeRead }
+
 /** Puts the reads kept on the device back into the cache, as they were read (`dataUpdatedAt` too). */
-export async function restoreReads(client: QueryClient, storage: CacheStorage) {
+export async function restoreReads(
+  client: QueryClient,
+  storage: CacheStorage,
+  { upgrade = (_key, data) => data }: RestoreOptions = {},
+) {
   try {
     const text = await storage.read()
-    if (text) hydrate(client, JSON.parse(text) as DehydratedState)
+    if (!text) return
+    const saved = JSON.parse(text) as DehydratedState
+    const queries = saved.queries.flatMap((query) => {
+      const data = upgrade(query.queryKey, query.state.data)
+      return data === undefined ? [] : [{ ...query, state: { ...query.state, data } }]
+    })
+    hydrate(client, { ...saved, queries })
   } catch {
     // Unreadable or from another version: start from an empty cache, never block the app.
   }
@@ -83,10 +100,14 @@ export function persistReads(
  * Restores the last reads, then starts keeping them: they come back before they start being kept,
  * so an empty cache never wipes them. `stop` holds even if they are still being restored.
  */
-export function keepLastReads(client: QueryClient, storage: CacheStorage) {
+export function keepLastReads(
+  client: QueryClient,
+  storage: CacheStorage,
+  options: RestoreOptions = {},
+) {
   let stopped = false
   let stopPersisting = () => {}
-  const restored = restoreReads(client, storage).then(() => {
+  const restored = restoreReads(client, storage, options).then(() => {
     if (!stopped) stopPersisting = persistReads(client, storage)
   })
   const stop = () => {

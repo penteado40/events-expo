@@ -23,9 +23,12 @@ import { useEvent } from '../hooks/use-event'
 import { participantsAvailable, useParticipants } from '../hooks/use-participants'
 import { useSchedule } from '../hooks/use-schedule'
 import { illustrationOf } from '../illustration'
-import { lastChangeText } from '../item-state'
+import { lastChangeText, oldStateMark } from '../item-state'
 import {
   personalItem,
+  removedFieldSpoken,
+  type RemovedField,
+  type ShownField,
   type ShownPeopleField,
   type ShownPerson,
   type PersonalItem,
@@ -44,8 +47,8 @@ import { OpenOnMap } from './open-on-map'
  * note the viewer may see ("Sua nota · só você e a produção"), a loose name marked "SEM LOGIN",
  * someone who left marked "fora do Event", and a tap on a Participant's phone opening WhatsApp.
  * Under it, who changed it last. Since the Last seen (stories 32, 33, 41): "NOVO PARA VOCÊ", the
- * old time and value struck beside the new, who joined a Field of people marked and who left it
- * struck.
+ * old time, place and value struck beside the new, who joined a Field of people marked and who left
+ * it struck, a new Field "NOVO" and one removed struck; uncancelled, "CANCELADO" struck.
  */
 export function ItemScreen({ eventId, itemId }: { eventId: number; itemId: number }) {
   const { colors } = useTheme()
@@ -103,9 +106,10 @@ function Item({
   const illustration = illustrationOf(item.name, ...peopleFieldNames)
   const yoursTint = theme.badge(tone)
   const cancelled = item.state === 'CANCELLED'
-  const since = itemSince(item)
+  const since = itemSince(item, event.period.timezone)
   const changed = since?.kind === 'changed' ? since : null
   const coral = theme.badge('coral')
+  const stateWas = oldStateMark({ state: item.state, since })
   const lastChange = lastChangeText(item, new Date())
   const phoneOf = (userId: number | null) =>
     participants.find((p) => p.userId === userId)?.phone ?? null
@@ -133,6 +137,7 @@ function Item({
           >
             {cancelled && <Badge label="CANCELADO" tone="red" />}
             {since?.kind === 'new' && <Badge label="NOVO PARA VOCÊ" tone="coral" />}
+            {stateWas && <Badge label={stateWas.badge} tone="gray" struck />}
             {changed?.name !== undefined && <WasText value={changed.name} />}
             <Text
               accessibilityRole="header"
@@ -140,6 +145,7 @@ function Item({
             >
               {item.name}
             </Text>
+            {!item.when && changed?.time !== undefined && <WasText value={changed.time} />}
             {item.when && (
               <View style={[styles.when, { borderColor: colors.divider }]}>
                 <View style={[styles.whenCell, { borderColor: colors.divider }, styles.whenFirst]}>
@@ -160,7 +166,13 @@ function Item({
                   >
                     {item.when.time ?? 'a definir'}
                   </Text>
-                  <Text style={[textStyles.caption, { color: colors.textMuted }]}>
+                  {changed?.zone !== undefined && <WasText value={changed.zone} />}
+                  <Text
+                    style={[
+                      textStyles.caption,
+                      { color: changed?.zone !== undefined ? coral.text : colors.textMuted },
+                    ]}
+                  >
                     {`horário de ${timezoneCity(item.when.timezone)}`}
                   </Text>
                 </View>
@@ -204,9 +216,7 @@ function Item({
             ) : (
               <View key={field.id} style={[styles.box, { backgroundColor: colors.surface }]}>
                 <View style={styles.peopleTop}>
-                  <Text style={[textStyles.caption, { color: colors.textMuted }]}>
-                    {field.name}
-                  </Text>
+                  <FieldName field={field} />
                   {field.added && <Badge label="NOVO" tone="coral" />}
                 </View>
                 {field.was !== null && <WasText value={field.was} />}
@@ -220,11 +230,24 @@ function Item({
             ),
           )}
 
-          {where !== '' && (
+          {shown.removed.map((field) => (
+            <RemovedFieldBox key={field.id} field={field} />
+          ))}
+
+          {(where !== '' || !!changed?.place) && (
             <View style={[styles.box, { backgroundColor: colors.surface }]}>
               <Text style={[textStyles.caption, { color: colors.textMuted }]}>Local</Text>
               {changed?.place ? <WasText value={changed.place} /> : null}
-              <Text style={[styles.strong, { color: colors.text }]}>{where}</Text>
+              {where !== '' && (
+                <Text
+                  style={[
+                    styles.strong,
+                    { color: changed?.place !== undefined ? coral.text : colors.text },
+                  ]}
+                >
+                  {where}
+                </Text>
+              )}
             </View>
           )}
 
@@ -241,6 +264,38 @@ function Item({
           ))}
           <Button label="Fechar" variant="link" onPress={() => setAllOpen(false)} />
         </Sheet>
+      )}
+    </View>
+  )
+}
+
+/** A text Field's name, after its old one, struck, when it was renamed since the Last seen. */
+function FieldName({ field }: { field: ShownField }) {
+  const { colors } = useTheme()
+  return (
+    <View>
+      {field.nameWas !== null && <WasText value={field.nameWas} />}
+      <Text style={[textStyles.caption, { color: colors.textMuted }]}>{field.name}</Text>
+    </View>
+  )
+}
+
+/** A Field removed since the Last seen, gone on the next visit: its name and what it had, struck. */
+function RemovedFieldBox({ field }: { field: RemovedField }) {
+  const { colors } = useTheme()
+  return (
+    <View
+      accessible
+      accessibilityLabel={removedFieldSpoken(field)}
+      style={[styles.box, styles.faded, { backgroundColor: colors.surface }]}
+    >
+      <Text style={[textStyles.caption, styles.struck, { color: colors.textMuted }]}>
+        {field.name}
+      </Text>
+      {field.value !== '' && (
+        <Text style={[styles.strong, styles.struck, { color: colors.textMuted }]}>
+          {field.value}
+        </Text>
       )}
     </View>
   )
@@ -265,9 +320,13 @@ function PeopleBox({
       ]}
     >
       <View style={styles.peopleTop}>
-        <Text accessibilityRole="header" style={[styles.fieldName, { color: colors.textMuted }]}>
-          {field.name.toUpperCase()}
-        </Text>
+        <View>
+          {field.nameWas !== null && <WasText value={field.nameWas} />}
+          <Text accessibilityRole="header" style={[styles.fieldName, { color: colors.textMuted }]}>
+            {field.name.toUpperCase()}
+          </Text>
+        </View>
+        {field.added && <Badge label="NOVO" tone="coral" />}
         {field.isYours && <Badge label="VOCÊ ESTÁ AQUI" tone="blue" />}
       </View>
       {field.people.map((person, i) => (
