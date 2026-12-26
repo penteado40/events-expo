@@ -7,7 +7,6 @@ import { ApiError } from '@/shared/lib/api-error'
 import { DEMO_OWNER_ID, DEMO_VIEWER_ID, mockBackend } from '@/shared/mock-backend'
 import { useSession, userSchema } from '@/shared/session'
 
-import { groupsRepository } from '../api'
 import { AddPersonScreen } from '../components/add-person-screen'
 import { GroupPeople } from '../components/group-people'
 import { PersonScreen } from '../components/person-screen'
@@ -111,6 +110,27 @@ describe('AddPersonScreen', () => {
     expect(mockRouter.back).toHaveBeenCalled()
   })
 
+  it('names only the Teams that failed: the person is in the Group and in the others', async () => {
+    signInDemo(DEMO_OWNER_ID)
+    const addTeamMember = mockBackend.addTeamMember
+    const failing = new Set([5]) // Banda
+    jest.spyOn(mockBackend, 'addTeamMember').mockImplementation(async (...args) => {
+      if (failing.has(args[2])) throw new ApiError('NOT_FOUND', 'Recurso não encontrado.')
+      return addTeamMember(...args)
+    })
+    await renderWithQuery(<AddPersonScreen groupId={VOCAL_LIVRE} />)
+
+    await fill('Nina Alves', 'nina.alves@example.com')
+    for (const name of ['Banda', 'Cantores']) {
+      await fireEvent.press(await screen.findByRole('checkbox', { name }))
+    }
+    await submit()
+
+    expect(
+      await screen.findByText('Não foi possível pôr a pessoa em Banda. Ela já está no Group.'),
+    ).toBeOnTheScreen()
+  })
+
   it('shows the link folded, with a way to unfold it, so the buttons stay in sight', async () => {
     signInDemo(DEMO_OWNER_ID)
     await renderWithQuery(<AddPersonScreen groupId={VOCAL_LIVRE} />)
@@ -127,22 +147,6 @@ describe('AddPersonScreen', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Mostrar menos' }))
     expect(screen.getByLabelText('Link de ativação').props.numberOfLines).toBe(2)
-  })
-
-  it('offers no Teams where the repository cannot put someone in one (the events-api)', async () => {
-    signInDemo(DEMO_OWNER_ID)
-    jest.spyOn(groupsRepository, 'editsTeamMembers').mockReturnValue(false)
-    const listTeams = jest.spyOn(groupsRepository, 'listTeams')
-    await renderWithQuery(<AddPersonScreen groupId={VOCAL_LIVRE} />)
-
-    // The Teams are loaded (Vocal Livre has "Banda"), and still none is offered.
-    await waitFor(() => expect(listTeams).toHaveBeenCalled())
-    await expect(listTeams.mock.results[0].value).resolves.toContainEqual(
-      expect.objectContaining({ name: 'Banda' }),
-    )
-    expect(await screen.findByLabelText('Nome')).toBeOnTheScreen()
-    expect(screen.queryByRole('checkbox', { name: 'Banda' })).toBeNull()
-    expect(screen.queryByText(/opcional/)).toBeNull()
   })
 
   it('only confirms when the email already has an account: no link to pass on', async () => {

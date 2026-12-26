@@ -36,18 +36,13 @@ export interface GroupsRepository {
   /** Deletes a Team (PROJ-181); its people stay in the Group. `FORBIDDEN` for a Viewer. */
   deleteTeam(groupId: number, teamId: number): Promise<void>
   /**
-   * Whether `addTeamMember` and `removeTeamMember` work here. False over HTTP until the events-api
-   * has Team members (PROJ-183): screens then offer no way to change who is in a Team.
-   */
-  editsTeamMembers(): boolean
-  /**
-   * Puts a Group member in a Team. PROJ-183 is not built in the events-api yet: this follows its
-   * planned route, `PUT /groups/:id/teams/:teamId/members/:userId`, with no body either way.
+   * Puts a Group member in a Team (PROJ-183); already there, nothing changes. `NOT_FOUND` for
+   * someone who is not a Group member; `FORBIDDEN` for a Viewer.
    */
   addTeamMember(groupId: number, teamId: number, userId: number): Promise<void>
   /**
-   * Takes a person out of a Team; they stay in the Group. PROJ-183's planned route,
-   * `DELETE /groups/:id/teams/:teamId/members/:userId`. `NOT_FOUND` for someone not in it.
+   * Takes a person out of a Team (PROJ-183); they stay in the Group. `NOT_FOUND` for someone not
+   * in it; `FORBIDDEN` for a Viewer.
    */
   removeTeamMember(groupId: number, teamId: number, userId: number): Promise<void>
 }

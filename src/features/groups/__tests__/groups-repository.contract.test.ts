@@ -365,10 +365,12 @@ describe.each(implementations)('GroupsRepository contract (%s)', (_, createRepos
     })
   })
 
-  describe('Team members (PROJ-183, planned)', () => {
+  describe('Team members (PROJ-183)', () => {
     it('puts a Group member in a Team', async () => {
       const repo = createRepository('bruno.reis@example.com')
 
+      await repo.addTeamMember(1, 5, 4)
+      // Already there: nothing changes.
       await repo.addTeamMember(1, 5, 4)
 
       const teams = await repo.listTeams(1)
@@ -409,12 +411,5 @@ describe.each(implementations)('GroupsRepository contract (%s)', (_, createRepos
 
       await expect(repo.removeTeamMember(1, 5, 3)).rejects.toMatchObject({ code: 'FORBIDDEN' })
     })
-  })
-})
-
-describe('Team members where the repository can change them (PROJ-183)', () => {
-  it('only the mock changes them: the events-api has no Team members yet', () => {
-    expect(createMockGroupsRepository().editsTeamMembers()).toBe(true)
-    expect(createHttpGroupsRepository({} as never).editsTeamMembers()).toBe(false)
   })
 })

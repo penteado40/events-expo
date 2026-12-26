@@ -23,12 +23,7 @@ import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 import type { GroupMember, Team } from '../api'
 import { useGroupById } from '../hooks/use-current-group'
 import { useGroupMembers, useGroupTeams } from '../hooks/use-group-people'
-import {
-  canEditTeamMembers,
-  useDeleteTeam,
-  useRenameTeam,
-  useTeamMembership,
-} from '../hooks/use-team-writes'
+import { useDeleteTeam, useRenameTeam, useTeamMembership } from '../hooks/use-team-writes'
 import { teamPeople } from '../people-and-teams'
 import { TeamNameSheet } from './team-name-sheet'
 
@@ -37,7 +32,7 @@ type Props = { groupId: number; teamId: number }
 /**
  * A Team of the Group (D-Team, PROJ-219): its header in the Team's automatic color, how many are
  * in it and who. To who manages Teams: "Renomear", adding people of the Group and taking them out
- * (where the repository can, PROJ-183), and "Apagar Team" after a confirmation. A Viewer sees the
+ * (PROJ-183), and "Apagar Team" after a confirmation. A Viewer sees the
  * same Team without those actions.
  */
 export function TeamScreen({ groupId, teamId }: Props) {
@@ -91,7 +86,6 @@ function Details({ groupId, team, back }: { groupId: number; team: Team; back: R
   const [sheet, setSheet] = useState<'rename' | 'add' | 'delete' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const managesTeams = group ? groupPermissions(group.role).managesTeams : false
-  const editsMembers = managesTeams && canEditTeamMembers()
   const { inTeam, outside } = teamPeople(members.data ?? [], team)
   const tone = autoTone(team.id)
   const [from, to] = cover(tone)
@@ -160,7 +154,7 @@ function Details({ groupId, team, back }: { groupId: number; team: Team; back: R
         ]}
       >
         {error && <Notice message={error} />}
-        {editsMembers && (
+        {managesTeams && (
           <Pressable
             onPress={() => setSheet('add')}
             accessibilityRole="button"
@@ -198,7 +192,7 @@ function Details({ groupId, team, back }: { groupId: number; team: Team; back: R
               >
                 <TeamAvatar tone={tone} name={member.name} />
                 <Text style={[styles.name, { color: colors.text }]}>{member.name}</Text>
-                {editsMembers && (
+                {managesTeams && (
                   <Pressable
                     onPress={() => changeMembership('remove', member.userId)}
                     disabled={membership.remove.isPending}

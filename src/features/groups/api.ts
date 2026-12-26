@@ -35,8 +35,6 @@ export function createHttpGroupsRepository(http: HttpClient): GroupsRepository {
     renameTeam: (groupId, teamId, name) =>
       http.patch(`/groups/${groupId}/teams/${teamId}`, { body: { name }, schema: teamSchema }),
     deleteTeam: (groupId, teamId) => http.send('DELETE', `/groups/${groupId}/teams/${teamId}`),
-    // PROJ-183 is not built in the events-api yet: the two routes below answer 404 there.
-    editsTeamMembers: () => false,
     addTeamMember: (groupId, teamId, userId) =>
       http.send('PUT', `/groups/${groupId}/teams/${teamId}/members/${userId}`),
     removeTeamMember: (groupId, teamId, userId) =>
