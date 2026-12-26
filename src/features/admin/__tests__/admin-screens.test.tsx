@@ -56,7 +56,8 @@ describe('AdminGroupsScreen', () => {
 })
 
 describe('AdminGroupScreen', () => {
-  it('says the rule when the last Owner is demoted, and keeps them', async () => {
+  it('says the rule when the last Owner is demoted, asking and sending nothing', async () => {
+    const demote = jest.spyOn(adminRepository, 'demoteOwner')
     await renderWithQuery(<AdminGroupScreen groupId={VOCAL_LIVRE} />)
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Rebaixar Bruno Reis' }))
@@ -65,13 +66,22 @@ describe('AdminGroupScreen', () => {
       await screen.findByText('O Group não pode ficar sem Owner: defina outro Owner antes.'),
     ).toBeOnTheScreen()
     expect(screen.getByRole('button', { name: 'Rebaixar Bruno Reis' })).toBeOnTheScreen()
+    expect(screen.queryByText(/^Rebaixar Bruno\?/)).toBeNull()
+    expect(demote).not.toHaveBeenCalled()
   })
 
-  it('demotes an Owner while another one stays, and takes them off the list', async () => {
+  it('demotes an Owner only once confirmed, and takes them off the list', async () => {
+    const demote = jest.spyOn(adminRepository, 'demoteOwner')
     await adminRepository.promoteToOwner(VOCAL_LIVRE, MATIAS)
     await renderWithQuery(<AdminGroupScreen groupId={VOCAL_LIVRE} />)
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Rebaixar Matias Costa' }))
+    expect(screen.getByText(/^Rebaixar Matias\?/)).toBeOnTheScreen()
+    await press('Cancelar')
+    expect(demote).not.toHaveBeenCalled()
+
+    await press('Rebaixar Matias Costa')
+    await press('Rebaixar')
 
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Rebaixar Matias Costa' })).toBeNull(),

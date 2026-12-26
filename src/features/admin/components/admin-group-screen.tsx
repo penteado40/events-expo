@@ -16,12 +16,14 @@ import {
   Avatar,
   BackButton,
   Badge,
+  ConfirmSheet,
   ErrorState,
   ListSkeleton,
   Notice,
   QueryNotice,
 } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
+import { firstName } from '@/shared/domain/initials'
 import { plural } from '@/shared/domain/plural'
 import { errorMessage, loadErrorMessage } from '@/shared/lib/api-error'
 import { fonts, palette, textStyles, useTheme } from '@/shared/theme'
@@ -44,6 +46,7 @@ type Props = {
 
 const WITHOUT_OWNER =
   'Este Group está sem Owner. Ninguém consegue montar Events nem cuidar das pessoas até alguém virar Owner.'
+const LAST_OWNER = 'O Group não pode ficar sem Owner: defina outro Owner antes.'
 const CREATED = 'O Group foi criado, mas o Owner não foi definido.'
 const CREATED_WITHOUT_OWNER =
   'O Group foi criado, mas ainda está sem Owner. Confira os dados abaixo e tente de novo.'
@@ -66,6 +69,24 @@ export function AdminGroupScreen({ groupId, failedOwner }: Props) {
   const name = groups.data?.find((g) => g.id === groupId)?.name ?? 'Group'
   const owners = members.data?.filter((m) => m.role === 'OWNER') ?? []
   const gold = badge('gold')
+  // The Owner being asked about stays while the sheet closes, so its text does not change.
+  const [asked, setAsked] = useState<GroupMember | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [refusedLast, setRefusedLast] = useState(false)
+
+  const askToDemote = (owner: GroupMember) => {
+    demote.reset()
+    // Nothing to confirm, and nothing sent: on an old list there may be another Owner by now, and
+    // the API would demote this one unasked. The reload tells.
+    const isLast = owners.length === 1
+    setRefusedLast(isLast)
+    if (isLast) {
+      void members.refetch()
+      return
+    }
+    setAsked(owner)
+    setConfirming(true)
+  }
 
   if (added) {
     return <AddedPersonScreen {...added} groupName={name} onDone={() => setAdded(null)} />
@@ -111,7 +132,7 @@ export function AdminGroupScreen({ groupId, failedOwner }: Props) {
                     last={index === owners.length - 1}
                     disabled={demote.isPending}
                     onOpen={() => router.push(`/groups/${groupId}/people/${owner.userId}`)}
-                    onDemote={() => demote.mutate(owner.userId)}
+                    onDemote={() => askToDemote(owner)}
                   />
                 ))}
               </View>
@@ -121,12 +142,16 @@ export function AdminGroupScreen({ groupId, failedOwner }: Props) {
                 message={failed ? CREATED_WITHOUT_OWNER : WITHOUT_OWNER}
               />
             )}
+            {refusedLast && owners.length === 1 ? <Notice message={LAST_OWNER} /> : null}
             {demote.error ? <Notice message={errorMessage(demote.error)} /> : null}
             <DefineOwner
               groupId={groupId}
               members={members.data}
               failed={failed}
-              onDefine={demote.reset}
+              onDefine={() => {
+                demote.reset()
+                setRefusedLast(false)
+              }}
               onAdded={(person, phone) => {
                 setFailed(undefined)
                 setAdded({ person, phone })
@@ -140,6 +165,18 @@ export function AdminGroupScreen({ groupId, failedOwner }: Props) {
           </>
         )}
       </ScrollView>
+      {asked && (
+        <ConfirmSheet
+          visible={confirming}
+          title={`Rebaixar ${firstName(asked.name)}?`}
+          message={`${firstName(asked.name)} deixa de cuidar dos Events e das pessoas do ${name} e continua no Group como Viewer.`}
+          confirmLabel="Rebaixar"
+          backLabel="Cancelar"
+          loading={demote.isPending}
+          onConfirm={() => demote.mutate(asked.userId, { onSettled: () => setConfirming(false) })}
+          onClose={() => setConfirming(false)}
+        />
+      )}
     </KeyboardAvoidingView>
   )
 }
