@@ -59,7 +59,6 @@ export function createMockEventItemsRepository({
   const identity = () => identityOf(getEmail)
   return {
     peopleFieldsAvailable: () => true,
-    audienceAvailable: () => true,
     highlightAvailable: () => true,
     itemHighlightAvailable: () => true,
     personalNotesAvailable: () => true,

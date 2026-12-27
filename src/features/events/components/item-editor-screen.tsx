@@ -19,9 +19,8 @@ import { TIMEZONE_CHOICES, timezoneCity, timezoneLabel } from '@/shared/domain/t
 import { networkError } from '@/shared/lib/api-error'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
-import type { Event, EventItem, EventItemChanges, EventItemInput } from '../api'
+import type { Event, EventItem, EventItemChanges, NewItemInput } from '../api'
 import {
-  audienceAvailable,
   highlightAvailable,
   itemHighlightAvailable,
   peopleFieldsAvailable,
@@ -44,6 +43,7 @@ import {
   addParticipant,
   addPeopleField,
   addTextField,
+  audienceChanged,
   draftTimezone,
   editField,
   editPersonalNote,
@@ -59,11 +59,12 @@ import {
   placeZoneDiffers,
   removeField,
   removePerson,
+  sameAudience,
   setAudienceKind,
   setNotesVisibility,
   toggleHighlight,
   toggleItemHighlight,
-  withPeopleReadAgain,
+  withItemReadAgain,
   type FieldTextChanges,
   type ItemDraft,
   type ItemDraftErrors,
@@ -71,7 +72,7 @@ import {
 import { itemsWithLooseName } from '../loose-names'
 import { scheduleItems } from '../schedule-lines'
 import { DRAFT_BADGE, lastChangeText } from '../item-state'
-import { AudienceChips } from './audience-chips'
+import { AudienceChips, AudienceUntold } from './audience-chips'
 import { AudienceSheet } from './audience-sheet'
 import { EditableEvent, Waiting } from './editable-event'
 import { DateField } from './date-field'
@@ -182,7 +183,7 @@ function joinNames(names: string[]): string {
  * published with what changed (PROJ-226). An item already written ends with who changed it last
  * and when, "Alterado por Bruno Reis há 2 h" (PROJ-234).
  */
-function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
+function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
   event,
   item,
   title,
@@ -202,13 +203,14 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
   const [picking, setPicking] = useState(false)
   const [choosingAudience, setChoosingAudience] = useState(false)
   const [action, setAction] = useState<SaveAction>('save')
-  // What the draft is compared with: the item as it opened, only its people read again since.
+  // What the draft is compared with: the item as it opened, only its people and who sees it read
+  // again since.
   const [base, setBase] = useState(item)
   const [read, setRead] = useState(item)
   if (item && item !== read) {
     setRead(item)
     if (base) {
-      const next = withPeopleReadAgain({ draft, base }, item)
+      const next = withItemReadAgain({ draft, base }, item)
       setDraft(next.draft)
       setBase(next.base)
     }
@@ -223,12 +225,18 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
   }, [draft, base])
   const schedule = useSchedule(event.id)
   const [readingAgain, setReadingAgain] = useState(false)
+  // A read saved on the device may not tell who sees the item: "Quem vê" waits for one that does.
+  const audienceUntold = !draft.audience
+  const { refetch: readSchedule } = schedule
+  useEffect(() => {
+    if (audienceUntold) void readSchedule({ cancelRefetch: false })
+  }, [audienceUntold, readSchedule])
   /** The loose name being linked, with the items to show while the sheet goes away. */
   const [linking, setLinking] = useState<{ name: string; items: EventItem[]; n: number }>()
   const [linkOpen, setLinkOpen] = useState(false)
   const canAddPeopleFields = peopleFieldsAvailable()
   const canChooseParticipants = canAddPeopleFields && participantsAvailable()
-  const canChooseAudience = audienceAvailable() && participantsAvailable()
+  const canChooseAudience = participantsAvailable()
   const participants = useParticipants(event.id, {
     enabled: canChooseParticipants || canChooseAudience,
   })
@@ -254,21 +262,22 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
    * The draft to save and what to compare it with; `null` once the editor is closed. The people of
    * a Field are written whole, so when they changed the item is read again first: a loose name
    * linked on another device meanwhile would come back in the person's place. With no answer, what
-   * was read before stands.
+   * was read before stands. Publishing always reads it first, and needs the answer (else `null`):
+   * who sees the item may have changed, and publishing opens it to them.
    */
-  const readToSave = async () => {
-    if (!base || !fieldWrites(draft, base).update.some(({ changes }) => 'people' in changes)) {
-      return { draft, base }
-    }
+  const readToSave = async (chosen: SaveAction) => {
+    const publishing = chosen === 'saveAndPublish'
+    const writesPeople = () =>
+      fieldWrites(draft, base).update.some(({ changes }) => 'people' in changes)
+    if (!base || !(publishing || writesPeople())) return { draft, base }
     setReadingAgain(true)
-    const { data } = await schedule.refetch()
+    const { data, isSuccess } = await schedule.refetch()
     const open = latest.current
     if (!open) return null
     setReadingAgain(false)
+    if (publishing && !isSuccess) return null
     const now = data && scheduleItems(data).find((i) => i.id === base.id)
-    return now && open.base
-      ? withPeopleReadAgain({ draft: open.draft, base: open.base }, now)
-      : open
+    return now && open.base ? withItemReadAgain({ draft: open.draft, base: open.base }, now) : open
   }
   /**
    * A save that failed halfway wrote some of it: the item read now, whole, is what the next try is
@@ -288,17 +297,18 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
     mustRead.current = false
     const now = scheduleItems(data).find((i) => i.id === base.id)
     if (!now || !open.base) return open
-    const { draft: merged } = withPeopleReadAgain({ draft: open.draft, base: open.base }, now)
-    setDraft(merged)
-    setBase(now)
-    return { draft: merged, base: now }
+    const merged = withItemReadAgain({ draft: open.draft, base: open.base }, now)
+    const next = { draft: merged.draft, base: { ...now, audience: merged.base.audience } }
+    setDraft(next.draft)
+    setBase(next.base)
+    return next
   }
   const submit = async (chosen: SaveAction) => {
     setAction(chosen)
     const { errors: found } = check(draft, base)
     setErrors(found)
     if (Object.keys(found).length > 0) return
-    const toSave = await (mustRead.current ? readAfterFailure() : readToSave())
+    const toSave = await (mustRead.current ? readAfterFailure() : readToSave(chosen))
     if (!toSave) {
       // Closed, nothing shows; still open, there was no answer to compare the draft with.
       if (latest.current) setErrors(errorsFromApi(networkError()))
@@ -308,6 +318,18 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
     const checked = check(toSave.draft, toSave.base)
     setErrors(checked.errors)
     if (Object.keys(checked.errors).length > 0) return
+    if (
+      base &&
+      chosen === 'saveAndPublish' &&
+      !sameAudience(toSave.draft.audience, draft.audience)
+    ) {
+      setDraft(toSave.draft)
+      setBase(toSave.base)
+      setErrors(audienceChanged(toSave.draft.audience, !!participantChoices))
+      // Who was chosen may have just come into the Event.
+      void participants.refetch()
+      return
+    }
     const fields = fieldWrites(toSave.draft, toSave.base)
     if (!checked.input && !hasFieldWrites(fields) && chosen === 'save') return onSaved()
     try {
@@ -433,7 +455,8 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
               )}
             </View>
           )}
-          {canChooseAudience && participantChoices && (
+          {canChooseAudience && !draft.audience && <AudienceUntold reading={schedule.isFetching} />}
+          {canChooseAudience && participantChoices && draft.audience && (
             <AudienceChips
               audience={draft.audience}
               fields={draft.fields}
@@ -558,7 +581,7 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
         onChoose={(zone) => edit('placeTimezone')(zone === eventTimezone ? null : zone)}
         onClose={() => setPicking(false)}
       />
-      {canChooseAudience && participantChoices && (
+      {canChooseAudience && participantChoices && draft.audience && (
         <AudienceSheet
           visible={choosingAudience}
           itemName={draft.name}

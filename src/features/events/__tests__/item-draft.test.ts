@@ -32,7 +32,7 @@ import {
   audienceGone,
   copyTeamChip,
   audienceReach,
-  withPeopleReadAgain,
+  withItemReadAgain,
   type AudienceDraft,
   type ItemDraft,
   type PeopleFieldDraft,
@@ -811,12 +811,54 @@ describe('the Audience ("Quem vê")', () => {
 
       expect(itemDraftInput(opened, chosen).input).toBeNull()
       expect(
-        itemDraftInput({ ...opened, audience: setAudienceKind(opened.audience, 'ALL') }, chosen)
+        itemDraftInput({ ...opened, audience: setAudienceKind(opened.audience!, 'ALL') }, chosen)
           .input,
       ).toEqual({ audience: { kind: 'ALL' } })
       expect(
-        itemDraftInput({ ...opened, audience: togglePerson(opened.audience, 4) }, chosen).input,
+        itemDraftInput({ ...opened, audience: togglePerson(opened.audience!, 4) }, chosen).input,
       ).toEqual({ audience: { kind: 'SELECTED', userIds: [3, 4, 5] } })
+    })
+  })
+
+  describe('not told, or changed elsewhere, with the editor open', () => {
+    const everyone: EventItem = { ...passagem, audience: { kind: 'ALL' } }
+    const chosen: EventItem = { ...passagem, audience: { kind: 'SELECTED', userIds: [3, 5] } }
+    const { audience: _, ...untold } = everyone
+
+    it('never sends an Audience it was not told', () => {
+      const opened = initialItemDraft(untold)
+
+      expect(opened.audience).toBeNull()
+      expect(itemDraftInput({ ...opened, name: 'Som' }, untold).input).toEqual({ name: 'Som' })
+    })
+
+    it('takes it from the read that tells it', () => {
+      const { draft, base } = withItemReadAgain(
+        { draft: initialItemDraft(untold), base: untold },
+        chosen,
+      )
+
+      expect(draft.audience).toEqual(selected([3, 5]))
+      expect(itemDraftInput(draft, base).input).toBeNull()
+    })
+
+    it('follows a list chosen elsewhere, never opening it back to "Todos"', () => {
+      const opened = initialItemDraft(everyone)
+
+      const { draft } = withItemReadAgain({ draft: opened, base: everyone }, chosen)
+
+      expect(draft.audience).toEqual(selected([3, 5]))
+      expect(itemDraftInput(draft, chosen).input).toBeNull()
+    })
+
+    it('keeps the one chosen here', () => {
+      const typed = { ...initialItemDraft(everyone), audience: selected([4]) }
+
+      const { draft, base } = withItemReadAgain({ draft: typed, base: everyone }, chosen)
+
+      expect(itemDraftInput(draft, base).input).toEqual({
+        audience: { kind: 'SELECTED', userIds: [4] },
+      })
     })
   })
 
@@ -861,11 +903,11 @@ describe('a loose name linked with the editor open (PROJ-232)', () => {
       'Dona Célia',
     )
 
-    const read = withPeopleReadAgain({ draft: typed, base: translado }, linked)
+    const read = withItemReadAgain({ draft: typed, base: translado }, linked)
 
     expect(names(read.draft)).toEqual(['Matias Costa', 'Lu Andrade', 'Dona Célia'])
     // Applied to the draft already swapped here, it changes nothing.
-    expect(withPeopleReadAgain({ draft: read.draft, base: translado }, linked)).toEqual(read)
+    expect(withItemReadAgain({ draft: read.draft, base: translado }, linked)).toEqual(read)
   })
 
   it('keeps out whoever took the place of a name the draft had taken out, others gone too', () => {
@@ -875,7 +917,7 @@ describe('a loose name linked with the editor open (PROJ-232)', () => {
       LU_IN,
     ])
 
-    const { draft } = withPeopleReadAgain({ draft: typed, base: translado }, withoutJacque)
+    const { draft } = withItemReadAgain({ draft: typed, base: translado }, withoutJacque)
 
     expect(names(draft)).toEqual(['Matias Costa'])
   })

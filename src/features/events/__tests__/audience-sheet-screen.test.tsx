@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native'
 
 import { mockBackend } from '@/shared/mock-backend'
 
+import { scheduleRepository } from '../api'
 import { EditItemScreen, NewItemScreen } from '../components/item-editor-screen'
 import { renderAs } from './render-as'
 
@@ -134,6 +135,105 @@ describe('"Quem vê" in the item editor', () => {
     await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
     const { generalInfo } = await mockBackend.schedule(BRUNO, MANAUS)
     expect(generalInfo.find((i) => i.name === 'Jantar')?.audience).toEqual({ kind: 'ALL' })
+  })
+
+  /** "Novo item" named, for the Cantores. */
+  const newForCantores = async (name: string) => {
+    await renderAs(OWNER, <NewItemScreen eventId={MANAUS} />)
+    await fireEvent.changeText(await screen.findByLabelText('Nome do item'), name)
+    await fireEvent.press(await screen.findByRole('switch', { name: 'Cantores' }))
+  }
+  const itemsNamed = async (name: string) =>
+    (await mockBackend.schedule(BRUNO, MANAUS)).generalInfo.filter((i) => i.name === name)
+
+  it('publishes a new item only after its chosen list is saved', async () => {
+    const update = jest.spyOn(mockBackend, 'updateItem')
+    const publish = jest.spyOn(mockBackend, 'publishItem')
+    await newForCantores('Aquecimento')
+    await press('Publicar')
+
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
+    expect(await itemsNamed('Aquecimento')).toMatchObject([
+      { state: 'PUBLISHED', audience: { kind: 'SELECTED', userIds: [4, 5] } },
+    ])
+    expect(update.mock.invocationCallOrder[0]).toBeLessThan(publish.mock.invocationCallOrder[0])
+    update.mockRestore()
+    publish.mockRestore()
+  })
+
+  it('says the new item may be for "Todos" when its list fails to save, publishing nothing', async () => {
+    const update = jest.spyOn(mockBackend, 'updateItem').mockRejectedValueOnce(new Error('offline'))
+    await newForCantores('Vocalize')
+    await press('Publicar')
+
+    expect(
+      await screen.findByText(
+        'O item foi criado, mas Quem vê não foi salvo e pode estar em Todos. Por enquanto só os Owners veem o item. Tente de novo.',
+      ),
+    ).toBeOnTheScreen()
+    expect(mockRouter.back).not.toHaveBeenCalled()
+    expect(await itemsNamed('Vocalize')).toMatchObject([
+      { state: 'DRAFT', audience: { kind: 'ALL' } },
+    ])
+
+    // Failing again on the way, it still says so.
+    update.mockRejectedValueOnce(new Error('offline'))
+    await press('Publicar')
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText(/não foi salvo e pode estar em Todos/)).toBeOnTheScreen()
+
+    await press('Publicar')
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
+    expect(await itemsNamed('Vocalize')).toMatchObject([
+      { state: 'PUBLISHED', audience: { kind: 'SELECTED', userIds: [4, 5] } },
+    ])
+    update.mockRestore()
+  })
+
+  it('shows who sees the item before publishing when another Owner changed it meanwhile', async () => {
+    const { id } = await mockBackend.createItem(BRUNO, MANAUS, { name: 'Coletiva' })
+    await mockBackend.updateItem(BRUNO, MANAUS, id, {
+      audience: { kind: 'SELECTED', userIds: [3] },
+    })
+    await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={id} />)
+    expect(await screen.findByText('1 de 4 vão')).toBeOnTheScreen()
+
+    await mockBackend.updateItem(BRUNO, MANAUS, id, { audience: { kind: 'ALL' } })
+    await press('Publicar')
+
+    expect(await screen.findByText(/^Quem vê mudou enquanto você editava/)).toBeOnTheScreen()
+    expect(screen.getByText('4 de 4 vão')).toBeOnTheScreen()
+    expect(await itemsNamed('Coletiva')).toMatchObject([{ state: 'DRAFT' }])
+
+    await press('Publicar')
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
+    expect(await itemsNamed('Coletiva')).toMatchObject([{ state: 'PUBLISHED' }])
+  })
+
+  it('offers "Quem vê" only once told who sees the item, and a save meanwhile leaves it as it was', async () => {
+    const audience = { kind: 'SELECTED' as const, userIds: [3] }
+    await mockBackend.updateItem(BRUNO, MANAUS, PASSAGEM, { audience })
+    const told = await scheduleRepository.get(MANAUS)
+    const untold = {
+      ...told,
+      timeline: told.timeline.map((d) => ({
+        ...d,
+        items: d.items.map(({ audience: _, ...item }) => item),
+      })),
+    }
+    const get = jest.spyOn(scheduleRepository, 'get').mockResolvedValue(untold)
+    await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={PASSAGEM} />)
+
+    await fireEvent.changeText(await screen.findByLabelText('Nome do item'), 'Som')
+    expect(
+      await screen.findByText('Quem vê aparece quando o app ler o item de novo.'),
+    ).toBeOnTheScreen()
+    expect(screen.queryByRole('switch', { name: /^Todos que vão/ })).toBeNull()
+    await press('Salvar')
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
+    get.mockRestore()
+
+    expect(await audienceOf(PASSAGEM)).toEqual(audience)
   })
 
   // Last: it takes Matias out of Saída Manaus.

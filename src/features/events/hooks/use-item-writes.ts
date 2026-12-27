@@ -8,11 +8,11 @@ import {
   type Event,
   type EventItem,
   type EventItemChanges,
-  type EventItemInput,
   type ItemField,
   type LooseNameLink,
+  type NewItemInput,
 } from '../api'
-import { fieldKey, FieldWriteError, type FieldWrites } from '../item-draft'
+import { fieldKey, FieldWriteError, NewItemAudienceError, type FieldWrites } from '../item-draft'
 import { onEventWriteRefused } from './use-event'
 import { groupEventsQueryKey } from './use-group-events'
 import { participantsQueryKey } from './use-participants'
@@ -29,9 +29,6 @@ export type ItemSave<Input> = { input: Input; fields: FieldWrites; action: SaveA
 
 /** Whether the editor offers Fields of people (PROJ-201). */
 export const peopleFieldsAvailable = () => itemsRepository.peopleFieldsAvailable()
-
-/** Whether the editor offers "Quem vê": not over the events-api yet (its schedule omits it). */
-export const audienceAvailable = () => itemsRepository.audienceAvailable()
 
 /** Whether the editor offers "no Resumo" (PROJ-200). */
 export const highlightAvailable = () => itemsRepository.highlightAvailable()
@@ -86,21 +83,54 @@ async function writeFields(
 }
 
 /**
- * "Criar item": born published in a Draft Event and in Draft in a published one, then its Fields,
- * then, from "Publicar", its publishing. When a write fails after the item was created, saving
- * again edits that item and the Fields already added, never creating them twice; the schedule is
- * read again either way.
+ * The item a save already created: the new Fields added, by key, and whether a chosen list was
+ * sent for it (`pending` until one is saved; `none` again once "Todos" is saved over it).
+ */
+type CreatedItem = {
+  item: EventItem
+  added: Map<string, number>
+  list: 'none' | 'pending' | 'saved'
+}
+
+/**
+ * "Criar item": born published in a Draft Event and in Draft in a published one, always for "Todos"
+ * (the API takes no Audience there), then its Audience, its Fields and, from "Publicar", its
+ * publishing. No Participant sees it before that: a chosen list that fails to save throws a
+ * `NewItemAudienceError` and publishes nothing. When a write fails after the item was created,
+ * saving again edits that item and the Fields already added, never creating them twice; the
+ * schedule is read again either way.
  */
 export function useCreateItem(eventId: number) {
   const client = useQueryClient()
   const invalidateSchedule = useInvalidateSchedule(eventId)
-  const created = useRef<{ item: EventItem; added: Map<string, number> } | null>(null)
-  return useMutation<EventItem, unknown, ItemSave<EventItemInput>>({
-    mutationFn: async ({ input, fields, action }) => {
-      const item = created.current
-        ? await itemsRepository.update(eventId, created.current.item.id, input)
-        : await itemsRepository.create(eventId, input)
-      created.current ??= { item, added: new Map() }
+  const created = useRef<CreatedItem | null>(null)
+  /** Edits the item created; while its chosen list is not known to be saved, a failure says so. */
+  const write = async (item: CreatedItem, changes: EventItemChanges) => {
+    if (changes.audience?.kind === 'SELECTED' && item.list === 'none') item.list = 'pending'
+    try {
+      await itemsRepository.update(eventId, item.item.id, changes)
+      if (changes.audience) item.list = changes.audience.kind === 'ALL' ? 'none' : 'saved'
+    } catch (error) {
+      if (item.list !== 'pending' || changes.audience?.kind !== 'SELECTED') throw error
+      onEventWriteRefused(client, eventId, error, { keepForm: true })
+      throw new NewItemAudienceError(error, { created: 'yes' })
+    }
+  }
+  return useMutation<EventItem, unknown, ItemSave<NewItemInput>>({
+    mutationFn: async ({ input: { audience, ...input }, fields, action }) => {
+      if (!created.current) {
+        const item = await itemsRepository.create(eventId, input).catch((error: unknown) => {
+          const lost = error instanceof ApiError && error.code === 'NETWORK'
+          throw audience && lost ? new NewItemAudienceError(error, { created: 'maybe' }) : error
+        })
+        created.current = { item, added: new Map(), list: 'none' }
+        if (audience) await write(created.current, { audience })
+      } else {
+        // "Todos" goes only over a list sent before: another Owner may have chosen one meanwhile.
+        const everyone = created.current.list !== 'none' && { audience: { kind: 'ALL' as const } }
+        await write(created.current, { ...input, ...everyone, ...(audience && { audience }) })
+      }
+      const { item } = created.current
       await writeFields(eventId, item.id, fields, created.current.added)
       return action === 'saveAndPublish' ? itemsRepository.publish(eventId, item.id) : item
     },

@@ -157,6 +157,19 @@ export function AudienceChips({
   )
 }
 
+/** "Quem vê" while the app was not told who sees the item (a read saved on the device). */
+export function AudienceUntold({ reading }: { reading: boolean }) {
+  const { colors } = useTheme()
+  return (
+    <View style={[styles.card, styles.untold, { backgroundColor: colors.surface }]}>
+      <Text style={[styles.title, { color: colors.text }]}>Quem vê</Text>
+      <Text accessibilityLiveRegion="polite" style={[styles.reach, { color: colors.textMuted }]}>
+        {reading ? 'Lendo quem vê…' : 'Quem vê aparece quando o app ler o item de novo.'}
+      </Text>
+    </View>
+  )
+}
+
 function Chip({
   label,
   accessibilityLabel,
@@ -176,7 +189,7 @@ function Chip({
   circle: string
   ink: string
   captionInk?: string
-  /** A Team's chip shows a check instead of its initials while pressed. */
+  /** A Team's chip: a check instead of its initials while pressed. */
   checkWhenPressed?: boolean
   /** A Team copied whole is done: pressing it again takes no one out. */
   disabled?: boolean
@@ -196,7 +209,9 @@ function Chip({
         {pressed && checkWhenPressed ? (
           <Icon name="check" color={ink} size={22} strokeWidth={2.4} />
         ) : (
-          <Text style={[styles.circleLabel, { color: ink }]}>{label}</Text>
+          <Text style={[styles.circleLabel, checkWhenPressed && styles.initials, { color: ink }]}>
+            {label}
+          </Text>
         )}
       </View>
       <Text
@@ -216,6 +231,8 @@ function Chip({
 
 const styles = StyleSheet.create({
   card: { borderRadius: 20, padding: 14, gap: 12, marginTop: 4 },
+  // As tall as with one row of chips, so nothing below jumps when they come.
+  untold: { minHeight: 178 },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   title: { fontFamily: fonts.sans700, fontSize: 17 },
   reach: { fontFamily: fonts.sans400, fontSize: 13 },
@@ -229,6 +246,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   circleLabel: { fontFamily: fonts.sans700, fontSize: 13 },
+  initials: { fontSize: 14 },
   caption: { fontFamily: fonts.sans400, fontSize: 12, maxWidth: '100%' },
   people: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   person: {

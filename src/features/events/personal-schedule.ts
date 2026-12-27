@@ -262,7 +262,7 @@ export function summaryCards(schedule: Schedule, period: Period, viewerId: numbe
  * How many items reach the person in their schedule (story 18, "9 itens para você"): published
  * ones (a Draft is the production's, a Cancelled one is gone) whose Audience takes them in (everyone
  * who goes, or chosen by name) or that have them in a Field of people. A Viewer's schedule comes
- * already cut to theirs; an Owner's is whole, so the rule is applied here too.
+ * already cut to theirs, with no Audience told; an Owner's is whole, so the rule is applied here too.
  */
 export function itemsForYou(schedule: Schedule, viewerId: number): number {
   return scheduleItems(schedule).filter((item) => reachesYou(item, viewerId)).length
@@ -271,7 +271,8 @@ export function itemsForYou(schedule: Schedule, viewerId: number): number {
 function reachesYou(item: EventItem, viewerId: number): boolean {
   return (
     item.state === 'PUBLISHED' &&
-    (item.audience.kind === 'ALL' ||
+    (!item.audience ||
+      item.audience.kind === 'ALL' ||
       item.audience.userIds.includes(viewerId) ||
       item.fields.some((f) => f.type === 'PEOPLE' && f.people.some((p) => p.userId === viewerId)))
   )
