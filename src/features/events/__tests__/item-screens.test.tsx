@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react-nativ
 import { networkError } from '@/shared/lib/api-error'
 import { mockBackend } from '@/shared/mock-backend'
 
+import { itemsRepository } from '../api'
 import { EventScreen } from '../components/event-screen'
 import { EditItemScreen, NewItemScreen } from '../components/item-editor-screen'
 import { TimelineScreen } from '../components/timeline-screen'
@@ -820,6 +821,144 @@ describe('EditItemScreen', () => {
     await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
     expect(await item()).toMatchObject({ state: 'PUBLISHED', fields: [{ name: 'Carro' }] })
     await mockBackend.deleteItem(BRUNO, MANAUS, id)
+  })
+
+  describe('saving again after a save that failed', () => {
+    let id = 0
+    let obs = 0
+    let contato = 0
+    const text = (name: string, value = '') =>
+      mockBackend.addField(BRUNO, MANAUS, id, { type: 'TEXT', name, value })
+    const item = async () => (await allItems(MANAUS)).find((i) => i.id === id)!
+    const names = async () => (await item()).fields.map((f) => f.name)
+    const saved = () => waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
+    const saveFailing = async () => {
+      await press('Salvar')
+      expect(await screen.findByText(networkError().message)).toBeOnTheScreen()
+      expect(mockRouter.back).not.toHaveBeenCalled()
+    }
+
+    beforeEach(async () => {
+      id = (await mockBackend.createItem(BRUNO, MANAUS, { name: 'Coletiva' })).id
+      obs = (await text('Obs', 'Figurino azul')).id
+      contato = (await text('Contato', 'Produção')).id
+      await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={id} />)
+      await screen.findByDisplayValue('Figurino azul')
+    })
+    afterEach(async () => {
+      jest.restoreAllMocks()
+      await mockBackend.deleteItem(BRUNO, MANAUS, id)
+    })
+
+    it('keeps a Field another Owner added meanwhile', async () => {
+      await fireEvent.changeText(field('Nome do item'), 'Coletiva de imprensa')
+      await text('Voltagem', '220 V')
+      jest.spyOn(itemsRepository, 'update').mockRejectedValueOnce(networkError())
+      await saveFailing()
+
+      await press('Salvar')
+      await saved()
+      expect(await item()).toMatchObject({ name: 'Coletiva de imprensa' })
+      expect(await names()).toEqual(['Obs', 'Contato', 'Voltagem'])
+    })
+
+    it('deletes only the Field taken out here, before or after the failure', async () => {
+      await press('Apagar Obs')
+      await text('Voltagem', '220 V')
+      jest.spyOn(itemsRepository, 'removeField').mockRejectedValueOnce(networkError())
+      await saveFailing()
+      await press('Apagar Contato')
+
+      await press('Salvar')
+      await saved()
+      expect(await names()).toEqual(['Voltagem'])
+    })
+
+    it('adds a new Field once, and deletes it when taken out after the failure', async () => {
+      for (const name of ['Um', 'Dois']) {
+        await press('+ Field de texto')
+        await fireEvent.changeText(screen.getAllByLabelText('Nome do Field').at(-1)!, name)
+      }
+      const add = itemsRepository.addField
+      // "Dois" is added, but its answer is lost.
+      jest
+        .spyOn(itemsRepository, 'addField')
+        .mockImplementationOnce(add)
+        .mockImplementationOnce(async (...args) => {
+          await text('Voltagem', '220 V')
+          await add(...args)
+          throw networkError()
+        })
+      await saveFailing()
+      await press('Apagar Um')
+
+      await press('Salvar')
+      await saved()
+      expect(await names()).toEqual(['Obs', 'Contato', 'Voltagem', 'Dois'])
+    })
+
+    it('orders the Fields with the one added meanwhile, last', async () => {
+      await press('Subir Contato')
+      await text('Voltagem', '220 V')
+      jest.spyOn(itemsRepository, 'orderFields').mockRejectedValueOnce(networkError())
+      await saveFailing()
+
+      await press('Salvar')
+      await saved()
+      expect(await names()).toEqual(['Contato', 'Obs', 'Voltagem'])
+    })
+
+    it('adds again a Field changed here that another Owner deleted, in its place', async () => {
+      await fireEvent.changeText(screen.getByDisplayValue('Figurino azul'), 'Figurino preto')
+      await mockBackend.deleteField(BRUNO, MANAUS, id, obs)
+      await press('Salvar')
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
+      expect(mockRouter.back).not.toHaveBeenCalled()
+
+      await press('Salvar')
+      await saved()
+      expect((await item()).fields).toMatchObject([
+        { name: 'Obs', value: 'Figurino preto' },
+        { id: contato, name: 'Contato' },
+      ])
+    })
+
+    it('publishes only after saying who the Field added meanwhile lets see it', async () => {
+      await press('+ pessoa')
+      await fireEvent.press(screen.getByRole('checkbox', { name: 'Matias Costa' }))
+      await press('Aplicar')
+      await mockBackend.addField(BRUNO, MANAUS, id, {
+        type: 'PEOPLE',
+        name: 'Carro',
+        people: [{ userId: 5 }],
+      })
+      jest.spyOn(itemsRepository, 'update').mockRejectedValueOnce(networkError())
+      await saveFailing()
+
+      await press('Publicar')
+      expect(await screen.findByText(/agora só Matias Costa e Lu Andrade veem/)).toBeOnTheScreen()
+      expect((await item()).state).toBe('DRAFT')
+      await press('Publicar')
+      await saved()
+      expect(await item()).toMatchObject({ state: 'PUBLISHED' })
+      expect(await names()).toEqual(['Obs', 'Contato', 'Carro'])
+    })
+
+    it('leaves alone what another Owner changed or deleted, not touched here', async () => {
+      await fireEvent.changeText(screen.getByDisplayValue('Produção'), 'Bruno')
+      await mockBackend.updateItem(BRUNO, MANAUS, id, { name: 'Entrevista' })
+      await mockBackend.deleteField(BRUNO, MANAUS, id, obs)
+      await mockBackend.updateField(BRUNO, MANAUS, id, contato, { name: 'Telefone' })
+      jest.spyOn(itemsRepository, 'updateField').mockRejectedValueOnce(networkError())
+      await saveFailing()
+
+      await press('Salvar')
+      await saved()
+      expect(await item()).toMatchObject({ name: 'Entrevista' })
+      expect((await item()).fields).toMatchObject([
+        { id: contato, name: 'Telefone', value: 'Bruno' },
+      ])
+    })
   })
 
   it('is not open for a Cancelled item', async () => {

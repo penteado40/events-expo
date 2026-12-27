@@ -32,6 +32,7 @@ import {
   audienceGone,
   copyTeamChip,
   audienceReach,
+  withItemAfterFailure,
   withItemReadAgain,
   type AudienceDraft,
   type ItemDraft,
@@ -469,6 +470,42 @@ describe('fieldWrites', () => {
     expect(fieldWrites(swapped, passagem).order).toEqual([2, 1])
     expect(fieldWrites(named(newFirst), passagem).order).toEqual(['new-1', 1, 2])
     expect(fieldWrites(named(newLast), passagem).order).toBeNull()
+  })
+})
+
+describe('withItemAfterFailure', () => {
+  const opened = initialItemDraft(passagem)
+  const save = { draft: opened, added: new Map<string, number>() }
+  /** What the next try writes of the item itself. */
+  const input = (draft: ItemDraft, sent: ItemDraft, now: EventItem) => {
+    const next = withItemAfterFailure({ draft, base: passagem }, now, { ...save, draft: sent })
+    return itemDraftInput(next.draft, next.base).input
+  }
+
+  it('does not bring back a day another Owner took out', () => {
+    expect(input(opened, opened, { ...passagem, when: null })).toBeNull()
+  })
+
+  it('sends the day with a time typed here when another Owner took the day out', () => {
+    const typed = { ...opened, time: '16:00' }
+
+    expect(input(typed, typed, { ...passagem, when: null })).toEqual({
+      date: '2026-11-21',
+      time: '16:00',
+    })
+  })
+
+  it('sends only the time typed here when another Owner changed the day', () => {
+    const typed = { ...opened, time: '16:00' }
+    const moved = { ...passagem, when: { ...passagem.when!, date: '2026-11-22' } }
+
+    expect(input(typed, typed, moved)).toEqual({ time: '16:00' })
+  })
+
+  it('undoes what the failed save wrote when it was typed back', () => {
+    expect(input(opened, { ...opened, name: 'Som' }, { ...passagem, name: 'Som' })).toEqual({
+      name: 'Passagem de som',
+    })
   })
 })
 

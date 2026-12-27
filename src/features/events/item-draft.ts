@@ -382,6 +382,104 @@ export function withItemReadAgain({ draft, base }: OpenDraft, now: EventItem): O
 }
 
 /**
+ * A save that failed halfway: the draft it sent, the new Fields it added (their ids, by key) and
+ * the one whose write failed, which may have been added too, its answer lost.
+ */
+export type FailedSave = { draft: ItemDraft; added: ReadonlyMap<string, number>; failed?: string }
+
+/**
+ * The item read again after a save that failed halfway, for the next try to write only what is
+ * still missing. What was changed here, by that save or since, is compared with the item as it is
+ * now; what was not stays as it opened, in the draft and in the base, so that what another Owner
+ * did meanwhile is neither undone nor taken for a change made here. Their new Fields stay out of
+ * both, while those this save added get their ids. A Field deleted elsewhere is a new one again if
+ * it was changed here.
+ */
+export function withItemAfterFailure(open: OpenDraft, now: EventItem, save: FailedSave): OpenDraft {
+  const { base } = open
+  const was = initialItemDraft(base)
+  const drafts = [open.draft, save.draft]
+  const touched = (part: (draft: ItemDraft) => unknown) => drafts.some((d) => part(d) !== part(was))
+  const reordered = drafts.some((d) => fieldWrites(d, base).order !== null)
+
+  const added = addedFields(base, now, save)
+  const addedIds = new Set(added.values())
+  const withIds = open.draft.fields.map((field) => {
+    const id = added.get(field.key)
+    return id === undefined ? field : { ...field, id, key: fieldKey(id) }
+  })
+  const read = withItemReadAgain({ draft: { ...open.draft, fields: withIds }, base }, now)
+  let { draft } = read
+
+  const position = (id: number) => {
+    const at = now.fields.findIndex((f) => f.id === id)
+    return at < 0 ? now.fields.length : at
+  }
+  const fields = read.base.fields.flatMap((field): ItemField[] => {
+    const is = now.fields.find((f) => f.id === field.id)
+    const before = base.fields.find((f) => f.id === field.id)!
+    const changed = drafts.flatMap((d) => {
+      const typed = d.fields.find((f) => f.id === field.id)
+      return typed ? Object.keys(fieldChanges(fieldInput(typed), before)) : []
+    })
+    if (is) {
+      // The people were already merged with those read.
+      const parts = Object.entries(is).filter(([part]) => changed.includes(part))
+      return [{ ...field, ...Object.fromEntries(parts) } as ItemField]
+    }
+    if (changed.length === 0) return [field]
+    const key = newFieldKey(draft)
+    draft = {
+      ...draft,
+      fields: draft.fields.map((f) => (f.id === field.id ? { ...f, id: null, key } : f)),
+    }
+    return []
+  })
+  fields.push(...now.fields.filter((f) => addedIds.has(f.id)))
+  if (reordered) fields.sort((a, b) => position(a.id) - position(b.id))
+
+  const dateTouched = touched((d) => d.date)
+  const timeTouched = touched((d) => d.time)
+  // A time needs its day: changed here with no day on either side, both are compared with the item
+  // now.
+  const wholeWhen = (dateTouched || timeTouched) && (!now.when || !draft.date.trim())
+  const date = wholeWhen || dateTouched ? now.when?.date : base.when?.date
+  const time = wholeWhen || timeTouched ? now.when?.time : base.when?.time
+  const timezone = (now.when ?? base.when)?.timezone
+  const placeTouched = touched((d) => d.placeName) || touched((d) => d.placeTimezone)
+  return {
+    draft,
+    base: {
+      ...now,
+      name: touched((d) => d.name) ? now.name : base.name,
+      when: date && timezone ? { date, time: time ?? null, timezone } : null,
+      place: placeTouched ? now.place : base.place,
+      highlight: touched((d) => d.highlight) ? now.highlight : base.highlight,
+      audience: read.base.audience,
+      fields,
+    },
+  }
+}
+
+/**
+ * The new Fields a failed save added that the item still has, their ids by key. The one whose
+ * answer was lost is told by its content, among the Fields not known here.
+ */
+function addedFields(base: EventItem, now: EventItem, save: FailedSave): Map<string, number> {
+  const added = new Map([...save.added].filter(([, id]) => now.fields.some((f) => f.id === id)))
+  const sent = save.draft.fields.find((f) => f.key === save.failed && f.id === null)
+  if (!sent || save.added.has(sent.key)) return added
+  const known = new Set([...base.fields.map((f) => f.id), ...added.values()])
+  const input = fieldInput(sent)
+  const lost = now.fields.findLast(
+    (f) =>
+      !known.has(f.id) && f.type === input.type && Object.keys(fieldChanges(input, f)).length === 0,
+  )
+  if (lost) added.set(sent.key, lost.id)
+  return added
+}
+
+/**
  * The people typed, with who came in and who left between two reads of the Field, and who is out of
  * the Event as read now: whoever is back in it sees the item again.
  */
@@ -608,9 +706,11 @@ export type FieldWrites = {
 /**
  * What a save writes of the Fields: delete those gone, edit what changed of the others, add the
  * new ones at the end in the editor's order, and then, only when that would not already leave
- * them in the editor's order, order them all. Assumes a draft `itemDraftInput` accepted.
+ * them in the editor's order, order them all. The API orders only all the Fields it has: with the
+ * item as read `now`, those another Owner added go last and those they deleted are left out.
+ * Assumes a draft `itemDraftInput` accepted.
  */
-export function fieldWrites(draft: ItemDraft, item?: EventItem): FieldWrites {
+export function fieldWrites(draft: ItemDraft, item?: EventItem, now?: EventItem): FieldWrites {
   const before = item?.fields ?? []
   const kept = new Set(draft.fields.flatMap((f) => (f.id === null ? [] : [f.id])))
   const update: FieldWrites['update'] = []
@@ -625,15 +725,22 @@ export function fieldWrites(draft: ItemDraft, item?: EventItem): FieldWrites {
     const changes = fieldChanges(input, was)
     if (Object.keys(changes).length > 0) update.push({ id: was.id, changes })
   }
-  const remove = before.filter((f) => !kept.has(f.id)).map((f) => f.id)
+  const stillThere = (id: number) => !now || now.fields.some((f) => f.id === id)
+  const remove = before.filter((f) => !kept.has(f.id) && stillThere(f.id)).map((f) => f.id)
   const saved = [
-    ...before.filter((f) => kept.has(f.id)).map((f) => fieldKey(f.id)),
+    ...before.filter((f) => kept.has(f.id) && stillThere(f.id)).map((f) => fieldKey(f.id)),
     ...add.map((a) => a.key),
   ]
-  const wanted = draft.fields.map((f) => f.key)
-  const inOrder = saved.every((key, i) => key === wanted[i])
-  const order = inOrder ? null : draft.fields.map((f) => f.id ?? f.key)
+  const wanted = draft.fields.filter((f) => f.id === null || stillThere(f.id))
+  const inOrder = saved.every((key, i) => key === wanted[i].key)
+  const others = item && now ? fieldsNotIn(item, now).map((f) => f.id) : []
+  const order = inOrder ? null : [...wanted.map((f) => f.id ?? f.key), ...others]
   return { remove, update, add, order }
+}
+
+/** The Fields of the item `now` that `item` does not know: another Owner added them meanwhile. */
+export function fieldsNotIn(item: EventItem, now: EventItem): ItemField[] {
+  return now.fields.filter((field) => !item.fields.some((f) => f.id === field.id))
 }
 
 /** A Field as the API takes it, trimmed. */
