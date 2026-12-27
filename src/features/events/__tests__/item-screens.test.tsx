@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react-nativ
 import { networkError } from '@/shared/lib/api-error'
 import { mockBackend } from '@/shared/mock-backend'
 
-import { itemsRepository } from '../api'
+import { itemsRepository, scheduleRepository } from '../api'
 import { EventScreen } from '../components/event-screen'
 import { EditItemScreen, NewItemScreen } from '../components/item-editor-screen'
 import { TimelineScreen } from '../components/timeline-screen'
@@ -872,6 +872,72 @@ describe('EditItemScreen', () => {
       await press('Salvar')
       await saved()
       expect(await names()).toEqual(['Voltagem'])
+    })
+
+    it('does not delete again a Field the failed save already deleted', async () => {
+      await press('Apagar Obs')
+      await fireEvent.changeText(screen.getByDisplayValue('Produção'), 'Bruno')
+      jest.spyOn(itemsRepository, 'updateField').mockRejectedValueOnce(networkError())
+      const removing = jest.spyOn(itemsRepository, 'removeField')
+      await saveFailing()
+
+      await press('Salvar')
+      await saved()
+      expect(removing).toHaveBeenCalledTimes(1)
+      expect((await item()).fields).toMatchObject([{ id: contato, value: 'Bruno' }])
+    })
+
+    it('saves after a Field taken out here was deleted by another Owner too', async () => {
+      await press('Apagar Obs')
+      await fireEvent.changeText(screen.getByDisplayValue('Produção'), 'Bruno')
+      await mockBackend.deleteField(BRUNO, MANAUS, id, obs)
+      await press('Salvar')
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
+      expect(mockRouter.back).not.toHaveBeenCalled()
+
+      await press('Salvar')
+      await saved()
+      expect((await item()).fields).toMatchObject([{ id: contato, value: 'Bruno' }])
+    })
+
+    it('does not mix a new Field with one already added and then taken out', async () => {
+      for (const name of ['Um', 'Dois']) {
+        await press('+ Field de texto')
+        await fireEvent.changeText(screen.getAllByLabelText('Nome do Field').at(-1)!, name)
+      }
+      const add = itemsRepository.addField
+      jest
+        .spyOn(itemsRepository, 'addField')
+        .mockImplementationOnce(add)
+        .mockRejectedValueOnce(networkError())
+      const reading = jest.spyOn(scheduleRepository, 'get').mockRejectedValue(networkError())
+      await saveFailing()
+      await press('Apagar Dois')
+      await press('Apagar Um')
+      await press('+ Field de pessoas')
+      await fireEvent.changeText(screen.getAllByLabelText('Nome do Field').at(-1)!, 'Carro')
+      reading.mockRestore()
+
+      await press('Salvar')
+      await saved()
+      expect((await item()).fields).toMatchObject([
+        { name: 'Obs' },
+        { name: 'Contato' },
+        { type: 'PEOPLE', name: 'Carro' },
+      ])
+    })
+
+    it('sends the place whole with the zone another Owner chose', async () => {
+      await fireEvent.changeText(field('Nome do lugar'), 'Arena')
+      await mockBackend.updateItem(BRUNO, MANAUS, id, {
+        place: { name: null, timezone: 'America/Belem' },
+      })
+      jest.spyOn(itemsRepository, 'update').mockRejectedValueOnce(networkError())
+      await saveFailing()
+
+      await press('Salvar')
+      await saved()
+      expect((await item()).place).toEqual({ name: 'Arena', timezone: 'America/Belem' })
     })
 
     it('adds a new Field once, and deletes it when taken out after the failure', async () => {

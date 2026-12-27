@@ -155,7 +155,7 @@ function EditItem({ event, item }: { event: Event; item: EventItem }) {
       saveLabel="Salvar"
       inDraft={item.state === 'DRAFT'}
       saving={update.isPending}
-      check={(draft, base = item) => itemDraftInput(draft, base)}
+      check={(draft, base = item, now) => itemDraftInput(draft, base, now)}
       send={update.mutateAsync}
       onSaved={() => router.back()}
     />
@@ -174,8 +174,12 @@ type ItemEditorViewProps<Input> = {
   /** An item in Draft (or born in Draft): "RASCUNHO" on the cover, and "Publicar" by "Salvar". */
   inDraft: boolean
   saving: boolean
-  /** `base` is the item as the draft knows it, to send only what changed. */
-  check: (draft: ItemDraft, base?: EventItem) => { errors: ItemDraftErrors; input: Input | null }
+  /** `base` is the item as the draft knows it, to send only what changed; `now`, as just read. */
+  check: (
+    draft: ItemDraft,
+    base?: EventItem,
+    now?: EventItem,
+  ) => { errors: ItemDraftErrors; input: Input | null }
   /** The item's payload (`null`: nothing of it changed), its Fields' writes, and the action. */
   send: (save: ItemSave<Input | null>) => Promise<unknown> | null
   onSaved: () => void
@@ -266,17 +270,19 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
       setErrors((current) => ({ ...current, [fieldErrorKey(key)]: undefined, form: undefined }))
   }
   /**
-   * The draft to save and what to compare it with; `null` once the editor is closed. The people of
-   * a Field are written whole, so when they changed the item is read again first: a loose name
-   * linked on another device meanwhile would come back in the person's place. So it is to order the
-   * Fields, which takes all the item has. With no answer, what was read before stands. Publishing always reads it first, and needs the answer (else `null`):
-   * who sees the item may have changed, and publishing opens it to them.
+   * The draft to save and what to compare it with; `null` once the editor is closed. What is
+   * written whole needs the item read again first, or it would undo what was done elsewhere: the
+   * people of a Field (a loose name linked on another device meanwhile would come back in the
+   * person's place), the place, and the order of the Fields, which takes all the item has. With no
+   * answer, what was read before stands. Publishing always reads it first, and needs the answer
+   * (else `null`): who sees the item may have changed, and publishing opens it to them.
    */
   const readToSave = async (chosen: SaveAction): Promise<ToSave | null> => {
     const publishing = chosen === 'saveAndPublish'
     const writesWhole = () => {
       const { update, order } = fieldWrites(draft, base)
-      return order !== null || update.some(({ changes }) => 'people' in changes)
+      const place = 'place' in (check(draft, base).input ?? {})
+      return place || order !== null || update.some(({ changes }) => 'people' in changes)
     }
     if (!base || !(publishing || writesWhole())) return { draft, base }
     setReadingAgain(true)
@@ -331,15 +337,19 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
       return
     }
     // Checked again: it may have been typed in while the item was read.
-    const checked = check(toSave.draft, toSave.base)
+    const checked = check(toSave.draft, toSave.base, toSave.now)
     setErrors(checked.errors)
     if (Object.keys(checked.errors).length > 0) return
     // Whom publishing would reach, others' new Fields included, against what is on screen.
     const { base: known, now } = toSave
     const others = known && now ? fieldsNotIn(known, now) : []
+    // One another Owner deleted lets nobody see the item.
+    const inEditor = toSave.draft.fields.filter(
+      ({ id }) => id === null || !now || now.fields.some((f) => f.id === id),
+    )
     const reach = reachOf({
       audience: toSave.draft.audience,
-      fields: [...toSave.draft.fields, ...others],
+      fields: [...inEditor, ...others],
     })
     const shown = reachOf(draft)
     const confirmed =

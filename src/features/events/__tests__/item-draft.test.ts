@@ -38,7 +38,7 @@ import {
   type ItemDraft,
   type PeopleFieldDraft,
 } from '../item-draft'
-import type { EventItem } from '../schemas'
+import type { EventItem, ItemField } from '../schemas'
 import type { Team } from '@/shared/domain/team'
 
 const MANAUS_TZ = 'America/Manaus'
@@ -452,6 +452,12 @@ describe('fieldWrites', () => {
     ])
   })
 
+  it('never gives a new Field the key of another taken out', () => {
+    const draft = addPeopleField(removeField(addTextField(opened), 'new-1'))
+
+    expect(draft.fields.at(-1)?.key).toBe('new-2')
+  })
+
   it('deletes the Fields gone from the editor', () => {
     expect(fieldWrites(removeField(opened, 'field-1'), passagem)).toEqual({
       remove: [1],
@@ -500,6 +506,66 @@ describe('withItemAfterFailure', () => {
     const moved = { ...passagem, when: { ...passagem.when!, date: '2026-11-22' } }
 
     expect(input(typed, typed, moved)).toEqual({ time: '16:00' })
+  })
+
+  it('does not bring back the day another Owner took out when only the time is cleared here', () => {
+    const cleared = { ...opened, time: '' }
+
+    expect(input(cleared, cleared, { ...passagem, when: null })).toBeNull()
+  })
+
+  it('clears the time another Owner added to the day cleared here', () => {
+    const untimed = { ...passagem, when: { ...passagem.when!, time: null } }
+    const cleared = { ...initialItemDraft(untimed), date: '' }
+    const next = withItemAfterFailure({ draft: cleared, base: untimed }, passagem, {
+      ...save,
+      draft: cleared,
+    })
+
+    expect(itemDraftInput(next.draft, next.base).input).toEqual({ date: null, time: null })
+  })
+
+  it('sends the place whole with the part another Owner changed', () => {
+    const typed = { ...opened, placeName: 'Arena' }
+    const now = { ...passagem, place: { name: 'Teatro Amazonas', timezone: 'America/Belem' } }
+    const next = withItemAfterFailure({ draft: typed, base: passagem }, now, {
+      ...save,
+      draft: typed,
+    })
+
+    expect(itemDraftInput(next.draft, next.base, now).input).toEqual({
+      place: { name: 'Arena', timezone: 'America/Belem' },
+    })
+  })
+
+  it('goes back to "Todos" over the list the failed save wrote', () => {
+    const chosen = { kind: 'SELECTED' as const, userIds: [5] }
+
+    expect(
+      input(opened, { ...opened, audience: chosen }, { ...passagem, audience: chosen }),
+    ).toEqual({ audience: { kind: 'ALL' } })
+  })
+
+  it('keeps who was taken out or put back after the failed save wrote the people', () => {
+    const before = initialItemDraft(translado)
+    const swapped = addLooseName(removePerson(before, 'field-3', 'user-3'), 'field-3', 'Ana')
+    const carro = translado.fields[0] as Extract<ItemField, { type: 'PEOPLE' }>
+    const ana = { userId: null, name: 'Ana', personalNote: null, outOfEvent: false }
+    const now = {
+      ...translado,
+      fields: [{ ...carro, people: [...carro.people.slice(1), ana] }],
+    }
+
+    const next = withItemAfterFailure({ draft: before, base: translado }, now, {
+      ...save,
+      draft: swapped,
+    })
+    expect(people(next.draft, 'field-3').map((p) => p.name)).toEqual([
+      'Matias Costa',
+      'Jacque Moreira',
+      'Seu Raimundo',
+    ])
+    expect(fieldWrites(next.draft, next.base, now).update).toHaveLength(1)
   })
 
   it('undoes what the failed save wrote when it was typed back', () => {
@@ -904,6 +970,28 @@ describe('the Audience ("Quem vê")', () => {
       audience:
         'Alguém escolhido em Quem vê não vai mais ao Event. Tire a pessoa marcada e salve de novo.',
     })
+  })
+})
+
+describe('a Personal note changed elsewhere with the editor open', () => {
+  const carro = translado.fields[0] as Extract<ItemField, { type: 'PEOPLE' }>
+  const now = {
+    ...translado,
+    fields: [
+      { ...carro, people: carro.people.map((p) => ({ ...p, personalNote: 'no banco de trás' })) },
+    ],
+  }
+
+  it('follows the one read, unless typed here', () => {
+    const typed = editPersonalNote(initialItemDraft(translado), 'field-3', 'user-3', 'na frente')
+    const { draft, base } = withItemReadAgain({ draft: typed, base: translado }, now)
+
+    expect(people(draft, 'field-3').map((p) => p.note)).toEqual([
+      'na frente',
+      'no banco de trás',
+      'no banco de trás',
+    ])
+    expect(base.fields).toEqual(now.fields)
   })
 })
 
