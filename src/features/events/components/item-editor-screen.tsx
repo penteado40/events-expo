@@ -218,10 +218,12 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
   // again since.
   const [base, setBase] = useState(item)
   const [read, setRead] = useState(item)
+  // The draft last sent, until the item is read after it: what it wrote is not someone else's.
+  const [sent, setSent] = useState<ItemDraft | null>(null)
   if (item && item !== read) {
     setRead(item)
     if (base) {
-      const next = withItemReadAgain({ draft, base }, item)
+      const next = withItemReadAgain({ draft, base }, item, sent)
       setDraft(next.draft)
       setBase(next.base)
     }
@@ -311,6 +313,7 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
     setReadingAgain(false)
     if (!isSuccess) return null
     failedSave.current = null
+    setSent(null)
     const now = scheduleItems(data).find((i) => i.id === base.id)
     if (!now || !open.base) return open
     const next = withItemAfterFailure({ draft: open.draft, base: open.base }, now, failed)
@@ -368,6 +371,7 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
     const fields = fieldWrites(toSave.draft, known, now)
     if (!checked.input && !hasFieldWrites(fields) && chosen === 'save') return onSaved()
     const added = new Map<string, number>()
+    setSent(toSave.draft)
     try {
       await send({ input: checked.input, fields, action: chosen, added })
       onSaved()

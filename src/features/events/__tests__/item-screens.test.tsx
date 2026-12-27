@@ -1010,6 +1010,111 @@ describe('EditItemScreen', () => {
       expect(await names()).toEqual(['Obs', 'Contato', 'Carro'])
     })
 
+    describe('undone here before the item is read again', () => {
+      const audience = async () => (await item()).audience
+      const everyone = () => fireEvent.press(screen.getByRole('switch', { name: /^Todos que vão/ }))
+      const chooseMatias = async () => {
+        await press('+ pessoa')
+        const matias = screen.getByRole('checkbox', { name: 'Matias Costa' })
+        if (!matias.props.accessibilityState?.checked) await fireEvent.press(matias)
+        await press('Aplicar')
+      }
+      const openAgain = async () => {
+        await screen.unmount()
+        await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={id} />)
+        await screen.findByDisplayValue('Figurino azul')
+      }
+      const enabled = () =>
+        waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
+      /** The item's own part is written, the Field's fails, and so does reading the item again. */
+      const saveFailingOffline = async () => {
+        await fireEvent.changeText(screen.getByDisplayValue('Produção'), 'Bruno')
+        jest.spyOn(itemsRepository, 'updateField').mockRejectedValueOnce(networkError())
+        const reading = jest.spyOn(scheduleRepository, 'get').mockRejectedValue(networkError())
+        await saveFailing()
+        await enabled()
+        return () => reading.mockRestore()
+      }
+
+      it('closes to the chosen list an item the failed save opened to "Todos"', async () => {
+        await mockBackend.updateItem(BRUNO, MANAUS, id, {
+          audience: { kind: 'SELECTED', userIds: [3] },
+        })
+        await openAgain()
+        await everyone()
+        const online = await saveFailingOffline()
+        expect(await audience()).toEqual({ kind: 'ALL' })
+        await chooseMatias()
+        online()
+
+        await press('Salvar')
+        await saved()
+        expect(await audience()).toEqual({ kind: 'SELECTED', userIds: [3] })
+      })
+
+      it('goes back to "Todos" over the list the failed save wrote', async () => {
+        await chooseMatias()
+        const online = await saveFailingOffline()
+        expect(await audience()).toEqual({ kind: 'SELECTED', userIds: [3] })
+        await everyone()
+        online()
+
+        await press('Salvar')
+        await saved()
+        expect(await audience()).toEqual({ kind: 'ALL' })
+      })
+
+      it('goes back to "Todos" when undone while the save was on its way', async () => {
+        await chooseMatias()
+        await fireEvent.changeText(screen.getByDisplayValue('Produção'), 'Bruno')
+        jest.spyOn(itemsRepository, 'updateField').mockImplementationOnce(async () => {
+          await everyone()
+          throw networkError()
+        })
+        await saveFailing()
+        await enabled()
+
+        await press('Salvar')
+        await saved()
+        expect(await audience()).toEqual({ kind: 'ALL' })
+      })
+
+      it('takes out of a Field the person the failed save added', async () => {
+        await mockBackend.addField(BRUNO, MANAUS, id, {
+          type: 'PEOPLE',
+          name: 'Carro',
+          people: [{ name: 'Raimundo' }],
+        })
+        await openAgain()
+        const people = async () =>
+          (await item()).fields.flatMap((f) =>
+            f.type === 'PEOPLE' ? f.people.map((p) => p.name) : [],
+          )
+        await press('Adicionar nome solto a Carro')
+        await fireEvent.changeText(field('Nome solto'), 'Ana')
+        await press('Adicionar nome solto')
+        // Read before saving, then offline; "Ana" is added, but the answer is lost.
+        const update = itemsRepository.updateField
+        let offline = () => {}
+        jest.spyOn(itemsRepository, 'updateField').mockImplementationOnce(async (...args) => {
+          await update(...args)
+          offline()
+          throw networkError()
+        })
+        const reading = jest.spyOn(scheduleRepository, 'get')
+        offline = () => reading.mockRejectedValue(networkError())
+        await saveFailing()
+        await enabled()
+        expect(await people()).toEqual(['Raimundo', 'Ana'])
+        await press('Tirar Ana')
+        reading.mockRestore()
+
+        await press('Salvar')
+        await saved()
+        expect(await people()).toEqual(['Raimundo'])
+      })
+    })
+
     it('leaves alone what another Owner changed or deleted, not touched here', async () => {
       await fireEvent.changeText(screen.getByDisplayValue('Produção'), 'Bruno')
       await mockBackend.updateItem(BRUNO, MANAUS, id, { name: 'Entrevista' })

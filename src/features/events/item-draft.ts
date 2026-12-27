@@ -353,9 +353,15 @@ export type OpenDraft = { draft: ItemDraft; base: EventItem }
  * already took that name out. An Audience not touched here follows the one read, or a list chosen
  * elsewhere meanwhile could be opened to "Todos" by a save that never meant to. The base takes the
  * people and the Audience and nothing else: any other change made elsewhere (a name, a new Field)
- * stays unknown here, or it would look undone in the draft.
+ * stays unknown here, or it would look undone in the draft. With the draft a save `sent`, not known
+ * to have been written, what it did write is not taken for someone else's.
  */
-export function withItemReadAgain({ draft, base }: OpenDraft, now: EventItem): OpenDraft {
+export function withItemReadAgain(
+  { draft, base: opened }: OpenDraft,
+  now: EventItem,
+  sent?: ItemDraft | null,
+): OpenDraft {
+  const base = sent ? withWhatLanded(opened, now, sent) : opened
   const read = initialItemDraft(now).fields
   const before = initialItemDraft(base).fields
   const fields = draft.fields.map((field) => {
@@ -409,8 +415,9 @@ export function withItemAfterFailure(open: OpenDraft, now: EventItem, save: Fail
     return id === undefined ? field : { ...field, id, key: fieldKey(id) }
   })
   const read = withItemReadAgain(
-    { draft: { ...open.draft, fields: withIds }, base: withWhatLanded(base, now, save.draft) },
+    { draft: { ...open.draft, fields: withIds }, base },
     now,
+    save.draft,
   )
   const place = {
     name: (touched((d) => d.placeName) ? now : base).place?.name ?? null,
@@ -431,7 +438,7 @@ export function withItemAfterFailure(open: OpenDraft, now: EventItem, save: Fail
 }
 
 /**
- * The base with the people and the Audience the failed save did write, so that they are not taken
+ * The base with the people and the Audience the save `sent` did write, so that they are not taken
  * for another Owner's: whoever it added or took out may have been put back as before since.
  */
 function withWhatLanded(base: EventItem, now: EventItem, sent: ItemDraft): EventItem {
