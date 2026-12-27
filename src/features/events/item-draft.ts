@@ -381,11 +381,17 @@ export function withItemReadAgain({ draft, base }: OpenDraft, now: EventItem): O
   }
 }
 
-/** The people typed, with who came in and who left between two reads of the Field. */
+/**
+ * The people typed, with who came in and who left between two reads of the Field, and who is out of
+ * the Event as read now: whoever is back in it sees the item again.
+ */
 function mergePeople(typed: PersonDraft[], was: PersonDraft[], is: PersonDraft[]): PersonDraft[] {
   const left = was.filter((p) => !is.some(samePerson(p)))
   const replaced = linkedPlaces(was, is)
-  let people = typed
+  let people = typed.map((p) => {
+    const now = is.find(samePerson(p))
+    return now && now.outOfEvent !== p.outOfEvent ? { ...p, outOfEvent: now.outOfEvent } : p
+  })
   for (const person of is) {
     if (was.some(samePerson(person)) || people.some(samePerson(person))) continue
     const name = replaced.get(person)
@@ -583,22 +589,8 @@ function audienceInput({ kind, userIds }: AudienceDraft): Audience {
 const sameIds = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((id, i) => id === b[i])
 
-/**
- * Someone else changed who sees the item just before it was published: said, to press again. In
- * "Quem vê" where it shows (`shown`); else on the save, with whom it is for now.
- */
-export function audienceChanged(audience: AudienceDraft | null, shown: boolean): ItemDraftErrors {
-  if (shown) {
-    return { audience: 'Quem vê mudou enquanto você editava. Confira e toque em Publicar de novo.' }
-  }
-  const now = audience?.kind === 'SELECTED' ? 'só pessoas escolhidas' : 'Todos'
-  return {
-    form: `Quem vê mudou enquanto você editava: agora é ${now}. Toque em Publicar de novo para confirmar.`,
-  }
-}
-
 /** Whether two Audiences reach the same: both "Todos", the same list, or both not told. */
-export function sameAudience(a: AudienceDraft | null, b: AudienceDraft | null): boolean {
+function sameAudience(a: AudienceDraft | null, b: AudienceDraft | null): boolean {
   if (!a || !b) return a === b
   if (a.kind !== b.kind) return false
   return a.kind === 'ALL' || sameIds(a.userIds, b.userIds)

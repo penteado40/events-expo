@@ -15,11 +15,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Badge, Button, Notice, TextField } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { dateFromTyping, typingTime } from '@/shared/domain/local-dates'
+import { joinNames } from '@/shared/domain/plural'
 import { TIMEZONE_CHOICES, timezoneCity, timezoneLabel } from '@/shared/domain/timezones'
 import { networkError } from '@/shared/lib/api-error'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
-import type { Event, EventItem, EventItemChanges, NewItemInput } from '../api'
+import type { Event, EventItem, EventItemChanges, ItemField, NewItemInput } from '../api'
 import {
   highlightAvailable,
   itemHighlightAvailable,
@@ -43,7 +44,6 @@ import {
   addParticipant,
   addPeopleField,
   addTextField,
-  audienceChanged,
   draftTimezone,
   editField,
   editPersonalNote,
@@ -59,7 +59,6 @@ import {
   placeZoneDiffers,
   removeField,
   removePerson,
-  sameAudience,
   setAudienceKind,
   setNotesVisibility,
   toggleHighlight,
@@ -71,7 +70,14 @@ import {
 } from '../item-draft'
 import { itemsWithLooseName } from '../loose-names'
 import { scheduleItems } from '../schedule-lines'
-import { DRAFT_BADGE, lastChangeText } from '../item-state'
+import {
+  audienceChangedText,
+  DRAFT_BADGE,
+  lastChangeText,
+  reachOf,
+  sameReach,
+  type Reach,
+} from '../item-state'
 import { AudienceChips, AudienceUntold } from './audience-chips'
 import { AudienceSheet } from './audience-sheet'
 import { EditableEvent, Waiting } from './editable-event'
@@ -152,6 +158,9 @@ function EditItem({ event, item }: { event: Event; item: EventItem }) {
   )
 }
 
+/** What a save writes, and the Fields someone else added meanwhile, not in the editor. */
+type ToSave = { draft: ItemDraft; base?: EventItem; unknown?: ItemField[] }
+
 type ItemEditorViewProps<Input> = {
   event: Event
   item?: EventItem
@@ -166,12 +175,6 @@ type ItemEditorViewProps<Input> = {
   /** The item's payload (`null`: nothing of it changed), its Fields' writes, and the action. */
   send: (save: ItemSave<Input | null>) => Promise<unknown> | null
   onSaved: () => void
-}
-
-/** "A, B e C": names in a sentence. */
-function joinNames(names: string[]): string {
-  if (names.length <= 1) return names.join('')
-  return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`
 }
 
 /**
@@ -265,7 +268,7 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
    * was read before stands. Publishing always reads it first, and needs the answer (else `null`):
    * who sees the item may have changed, and publishing opens it to them.
    */
-  const readToSave = async (chosen: SaveAction) => {
+  const readToSave = async (chosen: SaveAction): Promise<ToSave | null> => {
     const publishing = chosen === 'saveAndPublish'
     const writesPeople = () =>
       fieldWrites(draft, base).update.some(({ changes }) => 'people' in changes)
@@ -277,7 +280,12 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
     setReadingAgain(false)
     if (publishing && !isSuccess) return null
     const now = data && scheduleItems(data).find((i) => i.id === base.id)
-    return now && open.base ? withItemReadAgain({ draft: open.draft, base: open.base }, now) : open
+    if (!now || !open.base) return open
+    const known = open.base.fields
+    return {
+      ...withItemReadAgain({ draft: open.draft, base: open.base }, now),
+      unknown: now.fields.filter((field) => !known.some((f) => f.id === field.id)),
+    }
   }
   /**
    * A save that failed halfway wrote some of it: the item read now, whole, is what the next try is
@@ -303,12 +311,17 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
     setBase(next.base)
     return next
   }
+  /**
+   * Whom the last "Quem vê mudou" said, and whom the screen showed with it: pressed again with the
+   * same on screen, it is confirmed.
+   */
+  const told = useRef<{ reach: Reach; shown: Reach | null } | null>(null)
   const submit = async (chosen: SaveAction) => {
     setAction(chosen)
     const { errors: found } = check(draft, base)
     setErrors(found)
     if (Object.keys(found).length > 0) return
-    const toSave = await (mustRead.current ? readAfterFailure() : readToSave(chosen))
+    const toSave: ToSave | null = await (mustRead.current ? readAfterFailure() : readToSave(chosen))
     if (!toSave) {
       // Closed, nothing shows; still open, there was no answer to compare the draft with.
       if (latest.current) setErrors(errorsFromApi(networkError()))
@@ -318,14 +331,21 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
     const checked = check(toSave.draft, toSave.base)
     setErrors(checked.errors)
     if (Object.keys(checked.errors).length > 0) return
-    if (
-      base &&
-      chosen === 'saveAndPublish' &&
-      !sameAudience(toSave.draft.audience, draft.audience)
-    ) {
+    // Whom publishing would reach, others' new Fields included, against what is on screen.
+    const reach = reachOf({
+      audience: toSave.draft.audience,
+      fields: [...toSave.draft.fields, ...(toSave.unknown ?? [])],
+    })
+    const shown = reachOf(draft)
+    const confirmed =
+      !!told.current && sameReach(reach, told.current.reach) && sameReach(shown, told.current.shown)
+    const seen = sameReach(reach, shown) || confirmed
+    if (toSave.base && chosen === 'saveAndPublish' && reach && !seen) {
+      told.current = { reach, shown: reachOf(toSave.draft) }
       setDraft(toSave.draft)
       setBase(toSave.base)
-      setErrors(audienceChanged(toSave.draft.audience, !!participantChoices))
+      const text = audienceChangedText(reach, participantChoices)
+      setErrors(participantChoices ? { audience: text } : { form: text })
       // Who was chosen may have just come into the Event.
       void participants.refetch()
       return

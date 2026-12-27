@@ -1,6 +1,7 @@
 import { canEditEvent, type GroupRole } from '@/shared/domain/group-role'
-import { plural } from '@/shared/domain/plural'
+import { joinNames, plural } from '@/shared/domain/plural'
 import { timeAgo } from '@/shared/domain/relative-time'
+import { uniqueAscending } from '@/shared/domain/user-ids'
 import type { Tone } from '@/shared/theme'
 
 import type { Event, EventItem } from './schemas'
@@ -104,19 +105,63 @@ export function audienceMark({
   audience,
   fields,
 }: Pick<EventItem, 'audience' | 'fields'>): { badge: string; tone: Tone; spoken: string } | null {
-  if (!audience || audience.kind === 'ALL') return null
-  const inFields = fields.flatMap((f) =>
-    f.type === 'PEOPLE'
-      ? f.people.flatMap((p) => (p.userId !== null && !p.outOfEvent ? [p.userId] : []))
-      : [],
-  )
-  const n = new Set([...audience.userIds, ...inFields]).size
+  const reach = reachOf({ audience, fields })
+  if (!reach || reach === 'ALL') return null
+  const n = reach.length
   // Neutral, like the Event items: it says who, not a state.
   return {
     badge: `SÓ ${plural(n, 'pessoa', 'pessoas').toUpperCase()}`,
     tone: 'gray',
     spoken: `só ${peopleSeeing(n)}`,
   }
+}
+
+/**
+ * Whom an item reaches: every Participant (`ALL`), or these Users, ascending: the chosen and, each
+ * once, whoever going is in a Field of people of it. `null` where the Audience is not told.
+ */
+export type Reach = 'ALL' | number[]
+
+export function reachOf({
+  audience,
+  fields,
+}: {
+  audience?: { kind: 'ALL' } | { kind: 'SELECTED' | 'ALL'; userIds: number[] } | null
+  fields: readonly {
+    type: string
+    people?: readonly { userId: number | null; outOfEvent: boolean }[]
+  }[]
+}): Reach | null {
+  if (!audience) return null
+  if (audience.kind === 'ALL' || !('userIds' in audience)) return 'ALL'
+  const inFields = fields.flatMap((f) =>
+    (f.people ?? []).flatMap((p) => (p.userId !== null && !p.outOfEvent ? [p.userId] : [])),
+  )
+  return uniqueAscending([...audience.userIds, ...inFields])
+}
+
+export const sameReach = (a: Reach | null, b: Reach | null) =>
+  JSON.stringify(a) === JSON.stringify(b)
+
+/** Up to how many people are named when who sees the item changed; more are only counted. */
+const NAMED_MAX = 3
+
+/**
+ * Before publishing an item that someone else made reach others: who sees it now, by name when few
+ * and known (`people`), to press again.
+ */
+export function audienceChangedText(
+  reach: Reach,
+  people: readonly { userId: number; name: string }[] = [],
+): string {
+  const again = 'Toque em Publicar de novo para confirmar.'
+  if (reach === 'ALL') return `Quem vê mudou: agora todos que vão veem. ${again}`
+  const names = reach.flatMap((id) => people.find((p) => p.userId === id)?.name ?? [])
+  const named = names.length === reach.length && names.length > 0 && names.length <= NAMED_MAX
+  const who = named
+    ? `${joinNames(names)} ${names.length === 1 ? 'vê' : 'veem'}`
+    : peopleSeeing(reach.length)
+  return `Quem vê mudou: agora só ${who}. ${again}`
 }
 
 /**
