@@ -967,17 +967,20 @@ describe.each(implementations)('Audience contract (%s)', (_, createRepository) =
     expect(await audienceOf(schedule, PASSAGEM)).toEqual({ kind: 'ALL' })
   })
 
-  it('creates an item with a chosen list, and with "Todos" when left out', async () => {
+  it('creates every item for "Todos", refusing an Audience in the creation', async () => {
     const { items } = createRepository(BRUNO)
 
-    const chosen = await items.create(MANAUS, {
-      name: 'Ensaio no hotel',
-      audience: { kind: 'SELECTED', userIds: [LU_ID] },
-    })
-    const everyone = await items.create(MANAUS, { name: 'Jantar' })
+    const created = await items.create(MANAUS, { name: 'Jantar' })
+    const input = { name: 'Ensaio', audience: { kind: 'SELECTED', userIds: [LU_ID] } }
 
-    expect(chosen.audience).toEqual({ kind: 'SELECTED', userIds: [LU_ID] })
-    expect(everyone.audience).toEqual({ kind: 'ALL' })
+    expect(created.audience).toEqual({ kind: 'ALL' })
+    await expect(items.create(MANAUS, input)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' })
+  })
+
+  it('tells no Audience to a Viewer', async () => {
+    const { schedule } = createRepository(LU)
+
+    expect(await audienceOf(schedule, PASSAGEM)).toBeUndefined()
   })
 
   it('refuses choosing someone not going with NOT_A_PARTICIPANT', async () => {
@@ -1027,6 +1030,10 @@ describe.each(implementations)('Audience contract (%s)', (_, createRepository) =
     await participants.remove(MANAUS, LU_ID)
 
     expect(await audienceOf(schedule, PASSAGEM)).toEqual({ kind: 'SELECTED', userIds: [MATIAS] })
+
+    // The last one chosen leaves it for "Todos" again (events-api glossary, Audience).
+    await participants.remove(MANAUS, MATIAS)
+    expect(await audienceOf(schedule, PASSAGEM)).toEqual({ kind: 'ALL' })
   })
 })
 

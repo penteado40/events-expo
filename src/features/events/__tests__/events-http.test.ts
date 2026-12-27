@@ -135,7 +135,6 @@ describe('HTTP items and schedule over the events-api as it is', () => {
               ...scheduled,
               highlight: false,
               fields: [],
-              audience: { kind: 'ALL' },
               updatedAt: null,
               updatedBy: null,
               marks: [],
@@ -296,7 +295,6 @@ describe('HTTP items and schedule over the events-api as it is', () => {
       state: 'PUBLISHED',
       highlight: false,
       fields: [],
-      audience: { kind: 'ALL' },
       // A write says when, not yet by whom (ADR-0013).
       updatedAt: '2026-11-12T22:00:00.000Z',
       updatedBy: null,
@@ -551,17 +549,6 @@ describe('HTTP items and schedule over the events-api as it is', () => {
     expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ audience })
   })
 
-  it('creates an item with a chosen Audience in the body', async () => {
-    const audience: Audience = { kind: 'SELECTED', userIds: [5] }
-    const { http, fetch } = clientAnswering({ data: { ...API_ITEM, audience } }, 201)
-    const input = { name: 'Ensaio no hotel', audience }
-
-    const created = await createHttpEventItemsRepository(http).create(7, input)
-
-    expect(created.audience).toEqual(audience)
-    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual(input)
-  })
-
   it("throws the API's 409 for someone chosen who is not going", async () => {
     const { http } = clientAnswering(
       { error: { code: 'NOT_A_PARTICIPANT', message: 'Só Participants do Event.' } },
@@ -575,10 +562,16 @@ describe('HTTP items and schedule over the events-api as it is', () => {
     ).rejects.toMatchObject({ code: 'NOT_A_PARTICIPANT' })
   })
 
-  it('offers no choice of Audience until the events-api has it', () => {
-    const { http } = clientAnswering({ data: null })
+  it('reads the Audience the schedule tells the production, and none where it is not told', async () => {
+    const audience: Audience = { kind: 'SELECTED', userIds: [3, 5] }
+    const untold = { ...API_ITEM, id: 10 }
+    const { http } = clientAnswering({
+      data: { generalInfo: [{ ...API_ITEM, audience }, untold], timeline: [] },
+    })
 
-    expect(createHttpEventItemsRepository(http).audienceAvailable()).toBe(false)
+    const { generalInfo } = await createHttpScheduleRepository(http).get(7)
+
+    expect(generalInfo.map((item) => item.audience)).toEqual([audience, undefined])
   })
 
   it('publishes, cancels and uncancels an item on its own routes, with no body', async () => {

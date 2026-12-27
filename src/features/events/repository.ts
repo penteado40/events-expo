@@ -117,15 +117,19 @@ export type EventItemInput = {
   place?: ItemPlaceInput | null
   /** The item's own Highlight (ADR-0021): off when creating unless asked, as it was when editing. */
   highlight?: boolean
+}
+
+/** An edit: what is left out stays, `null` clears it; the place goes whole. */
+export type EventItemChanges = Partial<EventItemInput> & {
   /**
-   * Who sees it (PROJ-197): left out, "Todos que vão" when
-   * creating and as it was when editing. A chosen list goes whole, only with Participants.
+   * Who sees it (PROJ-197), only in an edit: an item is always born for "Todos que vão". A chosen
+   * list goes whole, only with Participants.
    */
   audience?: Audience
 }
 
-/** An edit: what is left out stays, `null` clears it; the place goes whole. */
-export type EventItemChanges = Partial<EventItemInput>
+/** A new item as the editor sends it: created, then given its Audience (`useCreateItem`). */
+export type NewItemInput = EventItemInput & Pick<EventItemChanges, 'audience'>
 
 /** A text Field as the Owner writes it (events-api PROJ-198): the Highlight is off unless asked. */
 export type TextFieldInput = { type: 'TEXT'; name: string; value: string; highlight?: boolean }
@@ -168,12 +172,6 @@ export interface EventItemsRepository {
   /** Whether Fields of people can be written here (events-api PROJ-201): else only text Fields. */
   peopleFieldsAvailable(): boolean
   /**
-   * Whether the Audience can be chosen here. False over HTTP while the events-api's schedule does
-   * not send it back (it takes it only in the item's PATCH): the editor then shows no "Quem vê", so
-   * an edit never puts back "Todos que vão" over a chosen list it could not read.
-   */
-  audienceAvailable(): boolean
-  /**
    * Whether a Field can be put in the Summary ("no Resumo", PROJ-200): true over HTTP and in the
    * mock. Where false, the editor shows no "no Resumo".
    */
@@ -192,14 +190,15 @@ export interface EventItemsRepository {
   /**
    * `POST /events/:id/items`: an Owner (or the Super admin) creates the item, born published in a
    * Draft Event and in Draft in a published one (PROJ-194). `EVENT_ITEM_TIME_WITHOUT_DATE` for a
-   * time with no date; `VALIDATION_ERROR` for a blank name or an empty place;
-   * `NOT_A_PARTICIPANT` for someone chosen in the Audience who is not going; `EVENT_CANCELLED`
-   * while the Event is Cancelled; `FORBIDDEN` for a Viewer; `NOT_FOUND` outside the Group.
+   * time with no date; `VALIDATION_ERROR` for a blank name, an empty place or an Audience (it is
+   * born for "Todos que vão"); `EVENT_CANCELLED` while the Event is Cancelled; `FORBIDDEN` for a
+   * Viewer; `NOT_FOUND` outside the Group.
    */
   create(eventId: number, input: EventItemInput): Promise<EventItem>
   /**
-   * `PATCH /events/:id/items/:itemId`. Errors as `create`; an item of another Event is
-   * `NOT_FOUND`; a Cancelled item, frozen, `EVENT_ITEM_CANCELLED`.
+   * `PATCH /events/:id/items/:itemId`. Errors as `create`; `NOT_A_PARTICIPANT` for someone chosen
+   * in the Audience who is not going; an item of another Event is `NOT_FOUND`; a Cancelled item,
+   * frozen, `EVENT_ITEM_CANCELLED`.
    */
   update(eventId: number, itemId: number, changes: EventItemChanges): Promise<EventItem>
   /** `DELETE /events/:id/items/:itemId`, in Draft or published. Errors as `update`. */

@@ -134,9 +134,11 @@ describe('the last read of an Event on the device', () => {
 
     await restoreReads(second, storage, { upgrade: upgradeSavedRead })
 
-    expect(second.getQueryData(['events', 3, 'schedule'])).toEqual({
+    // Its "Todos" was the app's guess, not the API's word.
+    const { audience: _, ...untold } = old
+    expect(second.getQueryData(['events', 3, 'schedule'])).toStrictEqual({
       generalInfo: [],
-      timeline: [{ date: '2026-11-21', items: [{ ...old, marks: [] }] }],
+      timeline: [{ date: '2026-11-21', items: [{ ...untold, marks: [] }] }],
       marks: [],
     })
     expect(second.getQueryData(['events', 3])).toEqual({ id: 3 })
@@ -145,7 +147,12 @@ describe('the last read of an Event on the device', () => {
 
   it('gives back as it was a schedule saved with its marks', async () => {
     const storage = memoryStorage()
-    const read = await scheduleRepository.get(ENSAIO_DA_BANDA)
+    const { timeline, ...rest } = await scheduleRepository.get(ENSAIO_DA_BANDA)
+    const audience = { kind: 'SELECTED' as const, userIds: [3] }
+    const read = {
+      ...rest,
+      timeline: timeline.map((d) => ({ ...d, items: d.items.map((i) => ({ ...i, audience })) })),
+    }
     const first = newRun()
     const marks = [{ attribute: 'place' as const, before: 'Sede', after: 'Estúdio' }]
     first.setQueryData(['events', 4, 'schedule'], { ...read, marks })

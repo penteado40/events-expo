@@ -75,6 +75,10 @@ describe('audienceMark', () => {
     expect(audienceMark({ audience: { kind: 'ALL' }, fields: [] })).toBeNull()
   })
 
+  it('marks nothing where the Audience is not told', () => {
+    expect(audienceMark({ fields: [] })).toBeNull()
+  })
+
   it.each([
     [[5], { badge: 'SÓ 1 PESSOA', tone: 'gray', spoken: 'só 1 pessoa vê' }],
     [[3, 5, 7], { badge: 'SÓ 3 PESSOAS', tone: 'gray', spoken: 'só 3 pessoas veem' }],

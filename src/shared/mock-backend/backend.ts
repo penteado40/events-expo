@@ -209,7 +209,7 @@ export type EventItemBody = {
   place?: Partial<ItemPlaceRow> | null
   /** The item's own Highlight (events-api ADR-0021). */
   highlight?: boolean
-  /** Who sees it (PROJ-197, planned in the events-api): `ALL`, or `SELECTED` with `userIds`. */
+  /** Who sees it (PROJ-197), only in an edit: `ALL`, or `SELECTED` with `userIds`. */
   audience?: { kind?: string; userIds?: unknown }
 }
 
@@ -257,6 +257,10 @@ function checkItemBody(body: EventItemBody, { partial }: { partial: boolean }) {
       name: text(place.name, 'place.name', PLACE_NAME_MAX),
       timezone: placeTimezone,
     }
+  }
+  // An item is born for "Todos": the API's POST does not know the Audience.
+  if (audience !== undefined && !partial) {
+    details.push({ path: 'audience', message: 'Campo desconhecido.' })
   }
   const checkedAudience = audience === undefined ? undefined : checkAudience(audience, details)
   if (partial && Object.keys(body).length === 0) {
@@ -730,7 +734,8 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
 
   /**
    * An Event item as the schedule shows it: when it starts, in its place's zone or the Event's, and
-   * who wrote it last and when (ADR-0013; the API does not send them yet, shape assumed).
+   * who wrote it last and when (ADR-0013; the API does not send them yet, shape assumed). Only the
+   * production is told its Audience.
    */
   function scheduleItemJson(row: EventItemRow, event: EventRow, reader: Reader = PRODUCTION) {
     const {
@@ -760,7 +765,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
       state,
       highlight,
       fields: fieldsJson,
-      audience: audienceJson,
+      ...(reader.production && { audience: audienceJson }),
       updatedAt,
       updatedBy: authorJson(updatedById),
     }
@@ -1247,10 +1252,12 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
       const row = reachParticipants(requester(identity), eventId)
       if (!row.participantIds.includes(userId)) throw notFound()
       row.participantIds = row.participantIds.filter((id) => id !== userId)
-      // Leaving the Event takes them out of its chosen Audiences too (PROJ-197).
+      // Leaving the Event takes them out of its chosen Audiences too (PROJ-197); the last one
+      // chosen leaves it for "Todos" again.
       for (const item of data.items) {
         if (item.eventId === eventId && item.audience.kind === 'SELECTED') {
-          item.audience.userIds = item.audience.userIds.filter((id) => id !== userId)
+          const userIds = item.audience.userIds.filter((id) => id !== userId)
+          item.audience = userIds.length > 0 ? { kind: 'SELECTED', userIds } : { kind: 'ALL' }
         }
       }
     },
@@ -1266,7 +1273,6 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
       const checked = checkItemBody(body, { partial: false })
       const event = reachItemsOf(asker, eventId)
       assertPlaceNotEmpty(checked.place)
-      assertAudience(event, checked.audience)
       const date = checked.date ?? null
       const time = checked.time ?? null
       if (time !== null && date === null) throw eventItemTimeWithoutDate()
@@ -1281,7 +1287,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
         state: event.state === 'DRAFT' ? 'PUBLISHED' : 'DRAFT',
         highlight: checked.highlight ?? false,
         fields: [],
-        audience: checked.audience ?? { kind: 'ALL' },
+        audience: { kind: 'ALL' },
         createdAt: at,
         updatedAt: at,
         updatedById: asker.id,
@@ -1539,7 +1545,11 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
       )
       const dates = [...new Set(items.flatMap((i) => (i.date === null ? [] : [i.date])))].sort()
       const shownNow: Snapshot = {
-        items: items.map((i) => JSON.parse(JSON.stringify(scheduleItemJson(i, event, reader)))),
+        items: items.map((i) => {
+          // What stopped reaching someone comes with no Audience, even to the production.
+          const { audience: _, ...seen } = scheduleItemJson(i, event, reader)
+          return JSON.parse(JSON.stringify(seen))
+        }),
         event: {
           place: event.place,
           period: { startDate: event.startDate, endDate: event.endDate, timezone: event.timezone },

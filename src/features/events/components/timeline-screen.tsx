@@ -555,6 +555,8 @@ function ItemRow({
   const mark = removed ? null : ITEM_STATE_MARKS[line.state]
   const audience = production ? audienceMark(line.item) : null
   const inSummary = production ? highlightMark(line.item) : null
+  // One sits beside the name; more go below it, or they would squeeze it out of the card.
+  const badges = [mark, stateWas, audience, inSummary, since?.kind === 'new'].filter(Boolean).length
   const featured =
     !cancelled &&
     !removed &&
@@ -672,7 +674,7 @@ function ItemRow({
         {changed?.name !== undefined && (
           <WasText value={changed.name} style={[styles.detail, onCover]} />
         )}
-        <View style={styles.cardTop}>
+        <View style={[styles.cardTop, badges > 1 && styles.cardTopStacked]}>
           <Text
             style={[
               styles.itemName,
@@ -683,7 +685,7 @@ function ItemRow({
           >
             {line.name}
           </Text>
-          {(mark || stateWas || audience || inSummary || since?.kind === 'new') && (
+          {badges > 0 && (
             <View style={styles.badges}>
               {since?.kind === 'new' && <Badge label="NOVO" tone="coral" />}
               {mark && <Badge label={mark.badge} tone={mark.tone} />}
@@ -1051,9 +1053,10 @@ const styles = StyleSheet.create({
   dotFeatured: { width: 16, height: 16, borderRadius: 8, marginHorizontal: -2 },
   card: { flex: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, gap: 2 },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 },
+  cardTopStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   lastChange: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, overflow: 'hidden' },
-  featured: { height: 110, borderRadius: 18, paddingVertical: 12, justifyContent: 'flex-end' },
+  featured: { minHeight: 110, borderRadius: 18, paddingVertical: 12, justifyContent: 'flex-end' },
   featuredName: { fontSize: 20, fontFamily: fonts.sans700 },
   itemName: { flexShrink: 1, fontFamily: fonts.sans600, fontSize: 15 },
   struck: { textDecorationLine: 'line-through' },

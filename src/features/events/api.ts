@@ -47,6 +47,7 @@ export type {
   AddressFieldInput,
   ItemPlaceInput,
   LooseNameLink,
+  NewItemInput,
   ParticipantsFrom,
   ParticipantsRepository,
   ScheduleRepository,
@@ -118,8 +119,6 @@ export function createHttpEventItemsRepository(http: HttpClient): EventItemsRepo
     })
   return {
     peopleFieldsAvailable: () => true,
-    // The schedule does not send the Audience back yet: see `audienceAvailable` in the repository.
-    audienceAvailable: () => false,
     highlightAvailable: () => true,
     itemHighlightAvailable: () => true,
     // The events-api has no Personal notes (PROJ-204, PROJ-205) yet.

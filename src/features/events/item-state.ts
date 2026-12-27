@@ -98,13 +98,13 @@ export function lastChangeText(
  * The mark of who sees the item, for the production that sees every item (story 74): none for
  * "Todos que vão"; a chosen list, "SÓ 3 PESSOAS", by how many it reaches, as "Quem vê" counts
  * them: the chosen (all going: leaving the Event takes them out) and, each once, whoever going is
- * in a Field of people of the item (never a loose name).
+ * in a Field of people of the item (never a loose name). None either where the Audience is not told.
  */
 export function audienceMark({
   audience,
   fields,
 }: Pick<EventItem, 'audience' | 'fields'>): { badge: string; tone: Tone; spoken: string } | null {
-  if (audience.kind === 'ALL') return null
+  if (!audience || audience.kind === 'ALL') return null
   const inFields = fields.flatMap((f) =>
     f.type === 'PEOPLE'
       ? f.people.flatMap((p) => (p.userId !== null && !p.outOfEvent ? [p.userId] : []))

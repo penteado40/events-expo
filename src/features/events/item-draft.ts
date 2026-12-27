@@ -5,11 +5,11 @@ import { ApiError } from '@/shared/lib/api-error'
 
 import type {
   EventItemChanges,
-  EventItemInput,
   FieldPersonInput,
   ItemFieldChanges,
   ItemFieldInput,
   ItemPlaceInput,
+  NewItemInput,
 } from './repository'
 import type { Audience, EventItem, ItemField, PersonalNotesVisibility } from './schemas'
 
@@ -78,7 +78,8 @@ export type ItemDraft = {
   /** The item's own "No Resumo" (ADR-0021), apart from its Fields'. */
   highlight: boolean
   fields: FieldDraft[]
-  audience: AudienceDraft
+  /** `null` while the item's Audience is not told (a read saved by an older app): never sent. */
+  audience: AudienceDraft | null
 }
 
 /**
@@ -122,6 +123,12 @@ const MESSAGES = {
   audienceNobody: 'Escolha quem vê, ou marque Todos.',
   audienceNotAParticipant:
     'Alguém escolhido em Quem vê não vai mais ao Event. Tire a pessoa marcada e salve de novo.',
+  createdForEveryone:
+    'O item foi criado, mas Quem vê não foi salvo e pode estar em Todos. Por enquanto só os Owners veem o item. Tente de novo.',
+  maybeCreatedForEveryone:
+    'O item pode ter sido criado em Todos. Confira a programação antes de salvar de novo.',
+  createdNotAParticipant:
+    'O item foi criado, mas Quem vê não foi salvo e pode estar em Todos: alguém escolhido não vai mais ao Event. Tire a pessoa marcada e tente de novo.',
   saveFailed: 'Não foi possível salvar. Tente de novo.',
 }
 
@@ -141,11 +148,12 @@ export function initialItemDraft(item?: EventItem): ItemDraft {
     placeTimezone: item?.place?.timezone ?? null,
     highlight: item?.highlight ?? false,
     fields: (item?.fields ?? []).map(fieldDraft),
-    audience: audienceDraft(item?.audience),
+    audience: item ? audienceDraft(item.audience) : { kind: 'ALL', userIds: [] },
   }
 }
 
-function audienceDraft(audience: Audience = { kind: 'ALL' }): AudienceDraft {
+function audienceDraft(audience: Audience | undefined): AudienceDraft | null {
+  if (!audience) return null
   return audience.kind === 'ALL'
     ? { kind: 'ALL', userIds: [] }
     : { kind: 'SELECTED', userIds: uniqueAscending(audience.userIds) }
@@ -340,10 +348,12 @@ export type OpenDraft = { draft: ItemDraft; base: EventItem }
  * who left them, put into the draft too, what was typed kept. Without it, saving would undo what
  * someone else did, as a loose name linked on another device, for the people go whole. Whoever took
  * the place of a loose name (the person linked) takes it in the draft, or stays out if the draft
- * already took that name out. The base takes the people and nothing else: any other change made
- * elsewhere (a name, a new Field) stays unknown here, or it would look undone in the draft.
+ * already took that name out. An Audience not touched here follows the one read, or a list chosen
+ * elsewhere meanwhile could be opened to "Todos" by a save that never meant to. The base takes the
+ * people and the Audience and nothing else: any other change made elsewhere (a name, a new Field)
+ * stays unknown here, or it would look undone in the draft.
  */
-export function withPeopleReadAgain({ draft, base }: OpenDraft, now: EventItem): OpenDraft {
+export function withItemReadAgain({ draft, base }: OpenDraft, now: EventItem): OpenDraft {
   const read = initialItemDraft(now).fields
   const before = initialItemDraft(base).fields
   const fields = draft.fields.map((field) => {
@@ -352,10 +362,15 @@ export function withPeopleReadAgain({ draft, base }: OpenDraft, now: EventItem):
     if (field.type !== 'PEOPLE' || was?.type !== 'PEOPLE' || is?.type !== 'PEOPLE') return field
     return { ...field, people: mergePeople(field.people, was.people, is.people) }
   })
+  const audience = audienceDraft(now.audience)
+  const touched = !sameAudience(draft.audience, audienceDraft(base.audience))
+  // The same as read: kept as it is, with the list "Todos" remembers.
+  const keep = !audience || touched || sameAudience(draft.audience, audience)
   return {
-    draft: { ...draft, fields },
+    draft: { ...draft, fields, audience: keep ? draft.audience : audience },
     base: {
       ...base,
+      audience: now.audience ?? base.audience,
       fields: base.fields.map((field) => {
         const is = now.fields.find((f) => f.id === field.id)
         return field.type === 'PEOPLE' && is?.type === 'PEOPLE'
@@ -568,11 +583,25 @@ function audienceInput({ kind, userIds }: AudienceDraft): Audience {
 const sameIds = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((id, i) => id === b[i])
 
-/** Whether the Audience is the item's (`"Todos"` for a new item). */
-function sameAudience(draft: AudienceDraft, item?: EventItem): boolean {
-  const was = audienceDraft(item?.audience)
-  if (draft.kind !== was.kind) return false
-  return draft.kind === 'ALL' || sameIds(draft.userIds, was.userIds)
+/**
+ * Someone else changed who sees the item just before it was published: said, to press again. In
+ * "Quem vê" where it shows (`shown`); else on the save, with whom it is for now.
+ */
+export function audienceChanged(audience: AudienceDraft | null, shown: boolean): ItemDraftErrors {
+  if (shown) {
+    return { audience: 'Quem vê mudou enquanto você editava. Confira e toque em Publicar de novo.' }
+  }
+  const now = audience?.kind === 'SELECTED' ? 'só pessoas escolhidas' : 'Todos'
+  return {
+    form: `Quem vê mudou enquanto você editava: agora é ${now}. Toque em Publicar de novo para confirmar.`,
+  }
+}
+
+/** Whether two Audiences reach the same: both "Todos", the same list, or both not told. */
+export function sameAudience(a: AudienceDraft | null, b: AudienceDraft | null): boolean {
+  if (!a || !b) return a === b
+  if (a.kind !== b.kind) return false
+  return a.kind === 'ALL' || sameIds(a.userIds, b.userIds)
 }
 
 /** The Field writes of a save, one route each (PROJ-198), made after the item's own. */
@@ -674,6 +703,22 @@ export class FieldWriteError extends Error {
 }
 
 /**
+ * The chosen list of a new item was not saved: the item, created or (`maybe`) lost with the
+ * connection, may be for "Todos".
+ */
+export class NewItemAudienceError extends Error {
+  readonly created: 'yes' | 'maybe'
+  constructor(
+    readonly cause: unknown,
+    { created }: { created: 'yes' | 'maybe' },
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause))
+    this.name = 'NewItemAudienceError'
+    this.created = created
+  }
+}
+
+/**
  * Whether the item's place has a zone of its own that differs from the Event's: "Onde" then shows
  * the zone open; otherwise it stays hidden behind "Fuso do Event · … · trocar".
  */
@@ -693,7 +738,7 @@ export function draftTimezone(draft: ItemDraft, eventTimezone: string): string {
  */
 export function itemDraftInput(draft: ItemDraft): {
   errors: ItemDraftErrors
-  input: EventItemInput | null
+  input: NewItemInput | null
 }
 export function itemDraftInput(
   draft: ItemDraft,
@@ -702,7 +747,7 @@ export function itemDraftInput(
 export function itemDraftInput(
   draft: ItemDraft,
   item?: EventItem,
-): { errors: ItemDraftErrors; input: EventItemInput | EventItemChanges | null } {
+): { errors: ItemDraftErrors; input: NewItemInput | EventItemChanges | null } {
   const errors: ItemDraftErrors = {}
   const name = draft.name.trim()
   if (!name) errors.name = MESSAGES.nameMissing
@@ -720,16 +765,18 @@ export function itemDraftInput(
     const message = fieldError(field)
     if (message) errors[fieldErrorKey(field.key)] = message
   }
-  if (draft.audience.kind === 'SELECTED' && draft.audience.userIds.length === 0) {
+  if (draft.audience?.kind === 'SELECTED' && draft.audience.userIds.length === 0) {
     errors.audience = MESSAGES.audienceNobody
   }
 
   if (Object.keys(errors).length > 0) return { errors, input: null }
   const place: ItemPlaceInput | null =
     placeName || draft.placeTimezone ? { name: placeName, timezone: draft.placeTimezone } : null
-  const audience = sameAudience(draft.audience, item)
-    ? {}
-    : { audience: audienceInput(draft.audience) }
+  const audienceWas = initialItemDraft(item).audience
+  const audience =
+    !draft.audience || sameAudience(draft.audience, audienceWas)
+      ? {}
+      : { audience: audienceInput(draft.audience) }
   // The item's own Highlight goes only when it changes: on, for a new item, never "off".
   const highlight =
     draft.highlight === (item?.highlight ?? false) ? {} : { highlight: draft.highlight }
@@ -794,6 +841,17 @@ export function errorsFromApi(error: unknown): ItemDraftErrors {
       return { [fieldErrorKey(key)]: MESSAGES.notAParticipant }
     }
     return errorsFromApi(cause)
+  }
+  if (error instanceof NewItemAudienceError) {
+    const { cause, created } = error
+    const notGoing = cause instanceof ApiError && cause.code === 'NOT_A_PARTICIPANT'
+    const audience = notGoing
+      ? MESSAGES.createdNotAParticipant
+      : created === 'maybe'
+        ? MESSAGES.maybeCreatedForEveryone
+        : MESSAGES.createdForEveryone
+    // Why it failed too, on its own input or as the save's.
+    return { ...errorsFromApi(cause), audience }
   }
   if (!(error instanceof ApiError)) return { form: MESSAGES.saveFailed }
   if (error.code === 'EVENT_ITEM_TIME_WITHOUT_DATE') return { time: MESSAGES.timeWithoutDate }

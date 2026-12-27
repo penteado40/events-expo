@@ -172,7 +172,7 @@ export const itemFieldSchema = z.preprocess(
 export type ItemField = z.infer<typeof itemFieldSchema>
 
 /**
- * Who an Event item reaches (events-api PROJ-197, PROJ-199; its schedule does not send it yet):
+ * Who an Event item reaches (events-api PROJ-197, PROJ-199):
  * `ALL`, "Todos que vão", follows the Participants; `SELECTED` is a list of people that does not
  * change on its own (only leaving the Event takes someone out). Teams are copied into it, never
  * kept. Whoever is in a Field of people of the item is reached too, on top of it.
@@ -289,8 +289,11 @@ export const eventItemSchema = z.object({
   highlight: z.boolean().default(false),
   /** In the production's order; none while the API does not send them (PROJ-198). */
   fields: z.array(itemFieldSchema).default([]),
-  /** "Todos que vão" while the API does not send it (PROJ-197). */
-  audience: audienceSchema.default({ kind: 'ALL' }),
+  /**
+   * Only the production gets it. Absent means "not told" (a Viewer's schedule, `removed`, a read
+   * saved by an older app), never "Todos que vão".
+   */
+  audience: audienceSchema.optional(),
   /**
    * When the item was last written (ISO 8601): the events-api sends it on a write, not yet in the
    * schedule (the mock does, shape assumed); `null` while it does not.
