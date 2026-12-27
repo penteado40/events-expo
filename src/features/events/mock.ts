@@ -84,6 +84,8 @@ export function createMockEventItemsRepository({
       backend.deleteField(await identity(), eventId, itemId, fieldId),
     orderFields: async (eventId, itemId, fieldIds) =>
       backend.orderFields(await identity(), eventId, itemId, { fieldIds }),
+    orderItems: async (eventId, itemIds) =>
+      backend.orderItems(await identity(), eventId, { itemIds }),
   }
 }
 

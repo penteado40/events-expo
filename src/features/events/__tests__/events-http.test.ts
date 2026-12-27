@@ -459,6 +459,7 @@ describe('HTTP items and schedule over the events-api as it is', () => {
     await items.addField(7, 9, { type: 'TEXT', name: 'Obs', value: 'Despachar o som' })
     await items.updateField(7, 9, 4, { value: 'Às 13h', highlight: false })
     await items.orderFields(7, 9, [4, 3])
+    await items.orderItems(7, [12, 9])
 
     expect(
       fetch.mock.calls.map(([url, init]) => [init?.method, url, JSON.parse(String(init?.body))]),
@@ -479,6 +480,7 @@ describe('HTTP items and schedule over the events-api as it is', () => {
         { value: 'Às 13h', highlight: false },
       ],
       ['PUT', 'https://api.test/events/7/items/9/fields/order', { fieldIds: [4, 3] }],
+      ['PUT', 'https://api.test/events/7/items/order', { itemIds: [12, 9] }],
     ])
   })
 

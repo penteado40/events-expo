@@ -1278,3 +1278,56 @@ describe.each(implementations)(
     })
   },
 )
+
+describe.each(implementations)('EventItemsRepository.orderItems contract (%s)', (_, create) => {
+  const O_QUE_LEVAR = 1
+  const CONTATOS = 12
+  const SHOW = 5
+
+  it('puts the General info, the untimed and the ties of a day in the order given', async () => {
+    const { items, schedule } = create(BRUNO)
+    const add = async (name: string, time: string | null) =>
+      (await items.create(MANAUS, { name, date: '2026-11-21', time })).id
+    const figurino = await add('Figurino passado', null)
+    const live = await add('Live no Instagram', '19:00')
+
+    await items.orderItems(MANAUS, [CONTATOS, O_QUE_LEVAR])
+    await items.orderItems(MANAUS, [figurino, 7])
+    await items.orderItems(MANAUS, [live, SHOW])
+
+    const { generalInfo, timeline } = await schedule.get(MANAUS)
+    expect(generalInfo.map((i) => i.id)).toEqual([CONTATOS, O_QUE_LEVAR])
+    const saturday = timeline.find((day) => day.date === '2026-11-21')!
+    expect(saturday.items.map((i) => i.id)).toEqual([figurino, 7, 6, live, SHOW])
+  })
+
+  it('marks nothing for the Participants', async () => {
+    const { items, schedule } = create(BRUNO)
+    const read = await schedule.get(MANAUS)
+    await schedule.markSeen(MANAUS, read.seenUpTo!)
+
+    await items.orderItems(MANAUS, [CONTATOS, O_QUE_LEVAR])
+
+    const { generalInfo, marks } = await schedule.get(MANAUS)
+    expect([...marks, ...generalInfo.flatMap((i) => i.marks)]).toEqual([])
+    expect(generalInfo.some((i) => i.isNew)).toBe(false)
+  })
+
+  it.each([
+    ['one left out', [CONTATOS], 'EVENT_ITEM_ORDER_INCOMPLETE'],
+    ['two groups', [CONTATOS, SHOW], 'EVENT_ITEM_ORDER_MIXED'],
+    ['one twice', [CONTATOS, CONTATOS], 'VALIDATION_ERROR'],
+    ['an unknown one', [CONTATOS, 999], 'NOT_FOUND'],
+  ])('refuses %s', async (_case, ids, code) => {
+    await expect(create(BRUNO).items.orderItems(MANAUS, ids)).rejects.toMatchObject({ code })
+  })
+
+  it('is only for who writes the Event, and not while it is Cancelled', async () => {
+    await expect(create(LU).items.orderItems(MANAUS, [CONTATOS, 1])).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    })
+    await expect(create(BRUNO).items.orderItems(FESTIVAL, [1])).rejects.toMatchObject({
+      code: 'EVENT_CANCELLED',
+    })
+  })
+})

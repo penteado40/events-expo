@@ -12,17 +12,13 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { Badge, Button, ErrorState, ListSkeleton, Notice, TextField } from '@/shared/components/ui'
-import { loadErrorMessage } from '@/shared/lib/api-error'
+import { Badge, Button, Notice, TextField } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
-import { canEditEvent, roleIn, writesEvents } from '@/shared/domain/group-role'
 import { dateFromTyping, typingTime } from '@/shared/domain/local-dates'
 import { TIMEZONE_CHOICES, timezoneCity, timezoneLabel } from '@/shared/domain/timezones'
-import { useSession } from '@/shared/session'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import type { Event, EventItem, EventItemChanges, EventItemInput } from '../api'
-import { useEvent } from '../hooks/use-event'
 import {
   audienceAvailable,
   highlightAvailable,
@@ -73,6 +69,7 @@ import { scheduleItems } from '../schedule-lines'
 import { DRAFT_BADGE, lastChangeText } from '../item-state'
 import { AudienceChips } from './audience-chips'
 import { AudienceSheet } from './audience-sheet'
+import { EditableEvent, Waiting } from './editable-event'
 import { DateField } from './date-field'
 import { ItemFields } from './item-fields'
 import { PlaceZone } from './place-zone'
@@ -110,57 +107,6 @@ export function EditItemScreen({ eventId, itemId }: { eventId: number; itemId: n
         )
       }
     </EditableEvent>
-  )
-}
-
-/**
- * The editor only for someone who writes the Event's items; anyone else is told so, and so is the
- * Owner of a Cancelled Event, frozen.
- */
-function EditableEvent({
-  eventId,
-  children,
-}: {
-  eventId: number
-  children: (event: Event) => React.ReactNode
-}) {
-  const event = useEvent(eventId)
-  const user = useSession((state) => state.session?.user)
-  const role = event.data && user ? roleIn(user, event.data.groupId) : null
-  if (event.data && role && canEditEvent(role, event.data)) return children(event.data)
-  const refused = !event.data
-    ? null
-    : role && event.data.cancelled && writesEvents(role)
-      ? 'O Event está cancelado. Descancele para editar os itens.'
-      : 'Você não pode editar os itens deste Event.'
-  return <Waiting error={event.error} refused={refused} onRetry={() => event.refetch()} />
-}
-
-function Waiting({
-  error,
-  refused = null,
-  gone = false,
-  onRetry,
-}: {
-  error?: Error | null
-  /** Why the editor is not open, when it is not. */
-  refused?: string | null
-  gone?: boolean
-  onRetry: () => void
-}) {
-  const { colors } = useTheme()
-  return (
-    <View style={[styles.screen, styles.padded, { backgroundColor: colors.bg }]}>
-      {refused ? (
-        <Notice message={refused} alert={false} />
-      ) : gone ? (
-        <Notice message="Este item não existe mais." alert={false} />
-      ) : error ? (
-        <ErrorState message={loadErrorMessage(error)} onRetry={onRetry} />
-      ) : (
-        <ListSkeleton />
-      )}
-    </View>
   )
 }
 
@@ -514,7 +460,6 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  padded: { padding: 20, paddingTop: 80 },
   scroll: { paddingBottom: 24 },
   header: {
     paddingHorizontal: 20,
