@@ -20,7 +20,7 @@ import { TIMEZONE_CHOICES, timezoneCity, timezoneLabel } from '@/shared/domain/t
 import { networkError } from '@/shared/lib/api-error'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
-import type { Event, EventItem, EventItemChanges, ItemField, NewItemInput } from '../api'
+import type { Event, EventItem, EventItemChanges, NewItemInput } from '../api'
 import {
   highlightAvailable,
   itemHighlightAvailable,
@@ -49,6 +49,8 @@ import {
   editPersonalNote,
   errorsFromApi,
   fieldErrorKey,
+  fieldsNotIn,
+  FieldWriteError,
   fieldWrites,
   hasFieldWrites,
   highlightedBy,
@@ -63,7 +65,10 @@ import {
   setNotesVisibility,
   toggleHighlight,
   toggleItemHighlight,
+  withItemAfterFailure,
   withItemReadAgain,
+  type FailedSave,
+  type SentSave,
   type FieldTextChanges,
   type ItemDraft,
   type ItemDraftErrors,
@@ -151,15 +156,15 @@ function EditItem({ event, item }: { event: Event; item: EventItem }) {
       saveLabel="Salvar"
       inDraft={item.state === 'DRAFT'}
       saving={update.isPending}
-      check={(draft, base = item) => itemDraftInput(draft, base)}
+      check={(draft, base = item, now) => itemDraftInput(draft, base, now)}
       send={update.mutateAsync}
       onSaved={() => router.back()}
     />
   )
 }
 
-/** What a save writes, and the Fields someone else added meanwhile, not in the editor. */
-type ToSave = { draft: ItemDraft; base?: EventItem; unknown?: ItemField[] }
+/** What a save writes, and the item as just read, with what someone else did meanwhile. */
+type ToSave = { draft: ItemDraft; base?: EventItem; now?: EventItem }
 
 type ItemEditorViewProps<Input> = {
   event: Event
@@ -170,8 +175,12 @@ type ItemEditorViewProps<Input> = {
   /** An item in Draft (or born in Draft): "RASCUNHO" on the cover, and "Publicar" by "Salvar". */
   inDraft: boolean
   saving: boolean
-  /** `base` is the item as the draft knows it, to send only what changed. */
-  check: (draft: ItemDraft, base?: EventItem) => { errors: ItemDraftErrors; input: Input | null }
+  /** `base` is the item as the draft knows it, to send only what changed; `now`, as just read. */
+  check: (
+    draft: ItemDraft,
+    base?: EventItem,
+    now?: EventItem,
+  ) => { errors: ItemDraftErrors; input: Input | null }
   /** The item's payload (`null`: nothing of it changed), its Fields' writes, and the action. */
   send: (save: ItemSave<Input | null>) => Promise<unknown> | null
   onSaved: () => void
@@ -210,22 +219,25 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
   // again since.
   const [base, setBase] = useState(item)
   const [read, setRead] = useState(item)
+  // The last save, until the item is read after it: what it wrote is not someone else's.
+  const [sent, setSent] = useState<SentSave | null>(null)
   if (item && item !== read) {
     setRead(item)
     if (base) {
-      const next = withItemReadAgain({ draft, base }, item)
+      const next = withItemReadAgain({ draft, base, sent }, item)
       setDraft(next.draft)
       setBase(next.base)
+      setSent(next.sent ?? null)
     }
   }
   /** What is on screen, for a save that waited for a read; `null` once the editor is closed. */
-  const latest = useRef<{ draft: ItemDraft; base?: EventItem } | null>(null)
+  const latest = useRef<{ draft: ItemDraft; base?: EventItem; sent: SentSave | null } | null>(null)
   useEffect(() => {
-    latest.current = { draft, base }
+    latest.current = { draft, base, sent }
     return () => {
       latest.current = null
     }
-  }, [draft, base])
+  }, [draft, base, sent])
   const schedule = useSchedule(event.id)
   const [readingAgain, setReadingAgain] = useState(false)
   // A read saved on the device may not tell who sees the item: "Quem vê" waits for one that does.
@@ -262,17 +274,21 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
       setErrors((current) => ({ ...current, [fieldErrorKey(key)]: undefined, form: undefined }))
   }
   /**
-   * The draft to save and what to compare it with; `null` once the editor is closed. The people of
-   * a Field are written whole, so when they changed the item is read again first: a loose name
-   * linked on another device meanwhile would come back in the person's place. With no answer, what
-   * was read before stands. Publishing always reads it first, and needs the answer (else `null`):
-   * who sees the item may have changed, and publishing opens it to them.
+   * The draft to save and what to compare it with; `null` once the editor is closed. What is
+   * written whole needs the item read again first, or it would undo what was done elsewhere: the
+   * people of a Field (a loose name linked on another device meanwhile would come back in the
+   * person's place), the place, and the order of the Fields, which takes all the item has. With no
+   * answer, what was read before stands. Publishing always reads it first, and needs the answer
+   * (else `null`): who sees the item may have changed, and publishing opens it to them.
    */
   const readToSave = async (chosen: SaveAction): Promise<ToSave | null> => {
     const publishing = chosen === 'saveAndPublish'
-    const writesPeople = () =>
-      fieldWrites(draft, base).update.some(({ changes }) => 'people' in changes)
-    if (!base || !(publishing || writesPeople())) return { draft, base }
+    const writesWhole = () => {
+      const { update, order } = fieldWrites(draft, base)
+      const place = 'place' in (check(draft, base).input ?? {})
+      return place || order !== null || update.some(({ changes }) => 'people' in changes)
+    }
+    if (!base || !(publishing || writesWhole())) return { draft, base }
     setReadingAgain(true)
     const { data, isSuccess } = await schedule.refetch()
     const open = latest.current
@@ -281,35 +297,35 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
     if (publishing && !isSuccess) return null
     const now = data && scheduleItems(data).find((i) => i.id === base.id)
     if (!now || !open.base) return open
-    const known = open.base.fields
-    return {
-      ...withItemReadAgain({ draft: open.draft, base: open.base }, now),
-      unknown: now.fields.filter((field) => !known.some((f) => f.id === field.id)),
-    }
+    return { ...withItemReadAgain({ draft: open.draft, base: open.base }, now), now }
   }
   /**
-   * A save that failed halfway wrote some of it: the item read now, whole, is what the next try is
-   * compared with, or it would write that again. `null` with no answer (`mustRead` stays on, and
-   * the next try reads before writing) or once the editor is closed.
+   * A save that failed halfway wrote some of it: what it sent is compared with the item read now,
+   * or the next try would write that again. `null` with no answer (`failedSave` stays, and the next
+   * try reads before writing) or once the editor is closed.
    */
-  const mustRead = useRef(false)
-  const readAfterFailure = async () => {
+  const failedSave = useRef<FailedSave | null>(null)
+  const readAfterFailure = async (failed: FailedSave): Promise<ToSave | null> => {
     if (!base) return null
-    mustRead.current = true
+    failedSave.current = failed
     setReadingAgain(true)
     const { data, isSuccess } = await schedule.refetch()
     const open = latest.current
     if (!open) return null
     setReadingAgain(false)
     if (!isSuccess) return null
-    mustRead.current = false
+    failedSave.current = null
+    setSent(null)
     const now = scheduleItems(data).find((i) => i.id === base.id)
     if (!now || !open.base) return open
-    const merged = withItemReadAgain({ draft: open.draft, base: open.base }, now)
-    const next = { draft: merged.draft, base: { ...now, audience: merged.base.audience } }
+    const next = withItemAfterFailure(
+      { draft: open.draft, base: open.base, sent: open.sent },
+      now,
+      failed,
+    )
     setDraft(next.draft)
     setBase(next.base)
-    return next
+    return { ...next, now }
   }
   /**
    * Whom the last "Quem vê mudou" said, and whom the screen showed with it: pressed again with the
@@ -321,20 +337,28 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
     const { errors: found } = check(draft, base)
     setErrors(found)
     if (Object.keys(found).length > 0) return
-    const toSave: ToSave | null = await (mustRead.current ? readAfterFailure() : readToSave(chosen))
+    const toSave: ToSave | null = await (failedSave.current
+      ? readAfterFailure(failedSave.current)
+      : readToSave(chosen))
     if (!toSave) {
       // Closed, nothing shows; still open, there was no answer to compare the draft with.
       if (latest.current) setErrors(errorsFromApi(networkError()))
       return
     }
     // Checked again: it may have been typed in while the item was read.
-    const checked = check(toSave.draft, toSave.base)
+    const checked = check(toSave.draft, toSave.base, toSave.now)
     setErrors(checked.errors)
     if (Object.keys(checked.errors).length > 0) return
     // Whom publishing would reach, others' new Fields included, against what is on screen.
+    const { base: known, now } = toSave
+    const others = known && now ? fieldsNotIn(known, now) : []
+    // One another Owner deleted lets nobody see the item.
+    const inEditor = toSave.draft.fields.filter(
+      ({ id }) => id === null || !now || now.fields.some((f) => f.id === id),
+    )
     const reach = reachOf({
       audience: toSave.draft.audience,
-      fields: [...toSave.draft.fields, ...(toSave.unknown ?? [])],
+      fields: [...inEditor, ...others],
     })
     const shown = reachOf(draft)
     const confirmed =
@@ -350,17 +374,21 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
       void participants.refetch()
       return
     }
-    const fields = fieldWrites(toSave.draft, toSave.base)
+    const fields = fieldWrites(toSave.draft, known, now)
     if (!checked.input && !hasFieldWrites(fields) && chosen === 'save') return onSaved()
+    const added = new Map<string, number>()
+    const sending = known && { draft: toSave.draft, base: known }
+    if (sending) setSent(sending)
     try {
-      await send({ input: checked.input, fields, action: chosen })
+      await send({ input: checked.input, fields, action: chosen, added })
       onSaved()
     } catch (error) {
       const refused = errorsFromApi(error)
       setErrors(refused)
       // Someone chosen left the Event meanwhile: read who goes again, to mark them in "Quem vê".
       if (refused.audience) void participants.refetch()
-      await readAfterFailure()
+      const failed = error instanceof FieldWriteError ? error.key : undefined
+      if (sending) await readAfterFailure({ sent: sending, added, failed })
     }
   }
 

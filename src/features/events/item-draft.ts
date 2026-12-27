@@ -78,6 +78,11 @@ export type ItemDraft = {
   /** The item's own "No Resumo" (ADR-0021), apart from its Fields'. */
   highlight: boolean
   fields: FieldDraft[]
+  /**
+   * The keys of the new Fields taken out here, never given to another: a save that failed may have
+   * added them already.
+   */
+  removedKeys?: string[]
   /** `null` while the item's Audience is not told (a read saved by an older app): never sent. */
   audience: AudienceDraft | null
 }
@@ -87,7 +92,7 @@ export type ItemDraft = {
  * (`form`).
  */
 export type ItemDraftErrors = Partial<
-  Record<Exclude<keyof ItemDraft, 'fields'> | 'form' | `field:${string}`, string>
+  Record<Exclude<keyof ItemDraft, 'fields' | 'removedKeys'> | 'form' | `field:${string}`, string>
 >
 
 /** Where the editor shows what is wrong with one Field. */
@@ -195,10 +200,7 @@ function nextKey(prefix: string, keys: string[]) {
 }
 
 const newFieldKey = (draft: ItemDraft) =>
-  nextKey(
-    'new',
-    draft.fields.map((f) => f.key),
-  )
+  nextKey('new', [...draft.fields.map((f) => f.key), ...(draft.removedKeys ?? [])])
 
 /** "+ Field de texto": an empty text Field at the end, out of the Resumo. */
 export function addTextField(draft: ItemDraft): ItemDraft {
@@ -341,7 +343,15 @@ const samePerson =
     a.userId === b.userId && (a.userId !== null || a.name === b.name)
 
 /** The editor's draft with the item it is compared with, to send only what was changed in it. */
-export type OpenDraft = { draft: ItemDraft; base: EventItem }
+export type OpenDraft = {
+  draft: ItemDraft
+  base: EventItem
+  /** The last save, until the item is read after it: it may have been written, whole or in part. */
+  sent?: SentSave | null
+}
+
+/** A save as it was sent: its draft, and the item that draft was compared with. */
+export type SentSave = { draft: ItemDraft; base: EventItem }
 
 /**
  * The item was read again with the editor open: who came into its Fields of people meanwhile and
@@ -351,9 +361,14 @@ export type OpenDraft = { draft: ItemDraft; base: EventItem }
  * already took that name out. An Audience not touched here follows the one read, or a list chosen
  * elsewhere meanwhile could be opened to "Todos" by a save that never meant to. The base takes the
  * people and the Audience and nothing else: any other change made elsewhere (a name, a new Field)
- * stays unknown here, or it would look undone in the draft.
+ * stays unknown here, or it would look undone in the draft. What the save `sent` did write is
+ * not taken for someone else's, and is counted only once.
  */
-export function withItemReadAgain({ draft, base }: OpenDraft, now: EventItem): OpenDraft {
+export function withItemReadAgain(
+  { draft, base: opened, sent }: OpenDraft,
+  now: EventItem,
+): OpenDraft {
+  const base = sent ? withWhatLanded(opened, now, sent) : opened
   const read = initialItemDraft(now).fields
   const before = initialItemDraft(base).fields
   const fields = draft.fields.map((field) => {
@@ -378,19 +393,220 @@ export function withItemReadAgain({ draft, base }: OpenDraft, now: EventItem): O
           : field
       }),
     },
+    ...(sent && { sent: { ...sent, base: withWhatLanded(sent.base, now, sent) } }),
   }
 }
 
 /**
+ * A save that failed halfway: what it sent, the new Fields it added (their ids, by key) and the one
+ * whose write failed, which may have been added too, its answer lost.
+ */
+export type FailedSave = { sent: SentSave; added: ReadonlyMap<string, number>; failed?: string }
+
+/**
+ * The item read again after a save that failed halfway, for the next try to write only what is
+ * still missing. What was changed here, by that save or since, is compared with the item as it is
+ * now; what was not stays as it opened, in the draft and in the base, so that what another Owner
+ * did meanwhile is neither undone nor taken for a change made here. Their new Fields stay out of
+ * both, while those this save added get their ids. A Field deleted elsewhere is a new one again if
+ * it was changed here.
+ */
+export function withItemAfterFailure(open: OpenDraft, now: EventItem, save: FailedSave): OpenDraft {
+  const { base } = open
+  const sent = open.sent ?? save.sent
+  const was = initialItemDraft(base)
+  const drafts = [open.draft, sent.draft]
+  const touched = (part: (draft: ItemDraft) => unknown) => drafts.some((d) => part(d) !== part(was))
+
+  const added = addedFields(base, now, save)
+  const withIds = open.draft.fields.map((field) => {
+    const id = added.get(field.key)
+    return id === undefined ? field : { ...field, id, key: fieldKey(id) }
+  })
+  const read = withItemReadAgain({ draft: { ...open.draft, fields: withIds }, base, sent }, now)
+  const place = {
+    name: (touched((d) => d.placeName) ? now : base).place?.name ?? null,
+    timezone: (touched((d) => d.placeTimezone) ? now : base).place?.timezone ?? null,
+  }
+  return {
+    draft: { ...read.draft, fields: newWhenDeleted(read.draft, base, now, sent.draft) },
+    base: {
+      ...now,
+      name: touched((d) => d.name) ? now.name : base.name,
+      when: whenToCompare(open, now, touched),
+      place: place.name || place.timezone ? place : null,
+      highlight: touched((d) => d.highlight) ? now.highlight : base.highlight,
+      audience: read.base.audience,
+      fields: fieldsToCompare(open, read.base, now, sent.draft, new Set(added.values())),
+    },
+  }
+}
+
+/**
+ * The base with the people and the Audience the save `sent` did write, so that they are not taken
+ * for another Owner's: whoever it added or took out may have been put back as before since. Only
+ * what that save changed counts: the rest, equal to the item now or not, is not its doing.
+ */
+function withWhatLanded(base: EventItem, now: EventItem, sent: SentSave): EventItem {
+  const audience = audienceDraft(now.audience)
+  const audienceLanded =
+    !sameAudience(sent.draft.audience, audienceDraft(sent.base.audience)) &&
+    sameAudience(sent.draft.audience, audience)
+  const before = initialItemDraft(sent.base).fields
+  return {
+    ...base,
+    audience: audienceLanded ? now.audience : base.audience,
+    fields: base.fields.map((field) => {
+      const is = now.fields.find((f) => f.id === field.id)
+      const was = before.find((f) => f.id === field.id)
+      const typed = sent.draft.fields.find((f) => f.id === field.id)
+      if (
+        field.type !== 'PEOPLE' ||
+        is?.type !== 'PEOPLE' ||
+        was?.type !== 'PEOPLE' ||
+        typed?.type !== 'PEOPLE'
+      ) {
+        return field
+      }
+      const kept = field.people.flatMap((p) => {
+        const inWas = was.people.find(samePerson(p))
+        const inSent = typed.people.find(samePerson(p))
+        const inNow = is.people.find(samePerson(p))
+        if (inWas && !inSent && !inNow) return []
+        const noteLanded =
+          inSent &&
+          inNow &&
+          inSent.note !== inWas?.note &&
+          inSent.note.trim() === (inNow.personalNote ?? '')
+        return [noteLanded ? inNow : p]
+      })
+      const came = is.people.filter(
+        (p) =>
+          !field.people.some(samePerson(p)) &&
+          !was.people.some(samePerson(p)) &&
+          typed.people.some(samePerson(p)),
+      )
+      return { ...field, people: [...kept, ...came] }
+    }),
+  }
+}
+
+/** What was changed here of a Field the item has, by the failed save or since. */
+function changedParts(field: ItemField, drafts: ItemDraft[]): string[] {
+  return drafts.flatMap((draft) => {
+    const typed = draft.fields.find((f) => f.id === field.id)
+    return typed ? Object.keys(fieldChanges(fieldInput(typed), field)) : []
+  })
+}
+
+/** The Fields in the editor, one changed here and deleted elsewhere as a new one. */
+function newWhenDeleted(
+  draft: ItemDraft,
+  base: EventItem,
+  now: EventItem,
+  sent: ItemDraft,
+): FieldDraft[] {
+  const deleted = base.fields.filter(
+    (field) => !hasField(now, field.id) && changedParts(field, [draft, sent]).length > 0,
+  )
+  return deleted.reduce(
+    (current, { id }) => ({
+      ...current,
+      fields: current.fields.map((f) =>
+        f.id === id ? { ...f, id: null, key: newFieldKey(current) } : f,
+      ),
+    }),
+    draft,
+  ).fields
+}
+
+/**
+ * The Fields the next try is compared with: of each, the parts changed here as they are now and the
+ * others as they opened; those the failed save added; and one deleted elsewhere only while it is
+ * in the editor, not changed. In the order they have now if they were put in another here.
+ */
+function fieldsToCompare(
+  { draft, base }: OpenDraft,
+  /** The base with the people already as read. */
+  read: EventItem,
+  now: EventItem,
+  sent: ItemDraft,
+  added: ReadonlySet<number>,
+): ItemField[] {
+  const drafts = [draft, sent]
+  const opened = read.fields.flatMap((field): ItemField[] => {
+    const changed = changedParts(
+      base.fields.find((f) => f.id === field.id)!,
+      drafts,
+    )
+    const is = now.fields.find((f) => f.id === field.id)
+    if (!is) {
+      const inEditor = draft.fields.some((f) => f.id === field.id)
+      return inEditor && changed.length === 0 ? [field] : []
+    }
+    const parts = Object.entries(is).filter(([part]) => changed.includes(part))
+    return [{ ...field, ...Object.fromEntries(parts) } as ItemField]
+  })
+  const fields = [...opened, ...now.fields.filter((f) => added.has(f.id))]
+  if (drafts.every((d) => fieldWrites(d, base).order === null)) return fields
+  const position = ({ id }: ItemField) => {
+    const at = now.fields.findIndex((f) => f.id === id)
+    return at < 0 ? now.fields.length : at
+  }
+  return fields.sort((a, b) => position(a) - position(b))
+}
+
+/**
+ * The day and the time the next try is compared with, each as it is now if changed here. A time
+ * needs its day: both as they are now when one was typed here and the item has no day anymore, or
+ * when the day was cleared here.
+ */
+function whenToCompare(
+  { draft, base }: OpenDraft,
+  now: EventItem,
+  touched: (part: (draft: ItemDraft) => unknown) => boolean,
+): EventItem['when'] {
+  const dateTouched = touched((d) => d.date)
+  const timeTouched = touched((d) => d.time)
+  const typed = (dateTouched && !!draft.date.trim()) || (timeTouched && !!draft.time.trim())
+  const both = (!now.when && typed) || (dateTouched && !draft.date.trim())
+  const date = (both || dateTouched ? now : base).when?.date
+  const time = (both || timeTouched ? now : base).when?.time ?? null
+  const timezone = (now.when ?? base.when)?.timezone
+  return date && timezone ? { date, time, timezone } : null
+}
+
+/**
+ * The new Fields a failed save added that the item still has, their ids by key. The one whose
+ * answer was lost is told by its content, among the Fields not known here.
+ */
+function addedFields(base: EventItem, now: EventItem, save: FailedSave): Map<string, number> {
+  const added = new Map([...save.added].filter(([, id]) => hasField(now, id)))
+  const sent = save.sent.draft.fields.find((f) => f.key === save.failed && f.id === null)
+  if (!sent || save.added.has(sent.key)) return added
+  const known = new Set([...base.fields.map((f) => f.id), ...added.values()])
+  const input = fieldInput(sent)
+  const lost = now.fields.findLast(
+    (f) =>
+      !known.has(f.id) && f.type === input.type && Object.keys(fieldChanges(input, f)).length === 0,
+  )
+  if (lost) added.set(sent.key, lost.id)
+  return added
+}
+
+/**
  * The people typed, with who came in and who left between two reads of the Field, and who is out of
- * the Event as read now: whoever is back in it sees the item again.
+ * the Event as read now: whoever is back in it sees the item again. A Personal note not typed here
+ * follows the one read.
  */
 function mergePeople(typed: PersonDraft[], was: PersonDraft[], is: PersonDraft[]): PersonDraft[] {
   const left = was.filter((p) => !is.some(samePerson(p)))
   const replaced = linkedPlaces(was, is)
   let people = typed.map((p) => {
     const now = is.find(samePerson(p))
-    return now && now.outOfEvent !== p.outOfEvent ? { ...p, outOfEvent: now.outOfEvent } : p
+    if (!now) return p
+    const untouched = was.find(samePerson(p))?.note === p.note
+    return { ...p, outOfEvent: now.outOfEvent, note: untouched ? now.note : p.note }
   })
   for (const person of is) {
     if (was.some(samePerson(person)) || people.some(samePerson(person))) continue
@@ -488,7 +704,10 @@ export function moveField(draft: ItemDraft, key: string, by: -1 | 1): ItemDraft 
 }
 
 export function removeField(draft: ItemDraft, key: string): ItemDraft {
-  return { ...draft, fields: draft.fields.filter((f) => f.key !== key) }
+  const fields = draft.fields.filter((f) => f.key !== key)
+  const isNew = draft.fields.some((f) => f.key === key && f.id === null)
+  if (!isNew) return { ...draft, fields }
+  return { ...draft, fields, removedKeys: [...(draft.removedKeys ?? []), key] }
 }
 
 /** A Team as an Audience takes it: who of it goes to the Event, at that moment (PROJ-199). */
@@ -608,9 +827,11 @@ export type FieldWrites = {
 /**
  * What a save writes of the Fields: delete those gone, edit what changed of the others, add the
  * new ones at the end in the editor's order, and then, only when that would not already leave
- * them in the editor's order, order them all. Assumes a draft `itemDraftInput` accepted.
+ * them in the editor's order, order them all. The API orders only all the Fields it has: with the
+ * item as read `now`, those another Owner added go last and those they deleted are left out.
+ * Assumes a draft `itemDraftInput` accepted.
  */
-export function fieldWrites(draft: ItemDraft, item?: EventItem): FieldWrites {
+export function fieldWrites(draft: ItemDraft, item?: EventItem, now?: EventItem): FieldWrites {
   const before = item?.fields ?? []
   const kept = new Set(draft.fields.flatMap((f) => (f.id === null ? [] : [f.id])))
   const update: FieldWrites['update'] = []
@@ -625,16 +846,25 @@ export function fieldWrites(draft: ItemDraft, item?: EventItem): FieldWrites {
     const changes = fieldChanges(input, was)
     if (Object.keys(changes).length > 0) update.push({ id: was.id, changes })
   }
-  const remove = before.filter((f) => !kept.has(f.id)).map((f) => f.id)
+  const stillThere = (id: number) => !now || hasField(now, id)
+  const remove = before.filter((f) => !kept.has(f.id) && stillThere(f.id)).map((f) => f.id)
   const saved = [
-    ...before.filter((f) => kept.has(f.id)).map((f) => fieldKey(f.id)),
+    ...before.filter((f) => kept.has(f.id) && stillThere(f.id)).map((f) => fieldKey(f.id)),
     ...add.map((a) => a.key),
   ]
-  const wanted = draft.fields.map((f) => f.key)
-  const inOrder = saved.every((key, i) => key === wanted[i])
-  const order = inOrder ? null : draft.fields.map((f) => f.id ?? f.key)
+  const wanted = draft.fields.filter((f) => f.id === null || stillThere(f.id))
+  const inOrder = saved.every((key, i) => key === wanted[i].key)
+  const others = item && now ? fieldsNotIn(item, now).map((f) => f.id) : []
+  const order = inOrder ? null : [...wanted.map((f) => f.id ?? f.key), ...others]
   return { remove, update, add, order }
 }
+
+/** The Fields of the item `now` that `item` does not know: another Owner added them meanwhile. */
+export function fieldsNotIn(item: EventItem, now: EventItem): ItemField[] {
+  return now.fields.filter((field) => !hasField(item, field.id))
+}
+
+const hasField = (item: EventItem, id: number) => item.fields.some((f) => f.id === id)
 
 /** A Field as the API takes it, trimmed. */
 function fieldInput(field: FieldDraft): ItemFieldInput {
@@ -726,7 +956,8 @@ export function draftTimezone(draft: ItemDraft, eventTimezone: string): string {
 /**
  * Checks the draft before sending (the API checks it again, PROJ-187): a time only with a date.
  * Creating, answers the whole payload; editing (`item` given), only what changed, the place whole
- * if any part did, or `null` when nothing did.
+ * if any part did, or `null` when nothing did. With the item as read `now`, the part of the place
+ * not changed here goes as it is there.
  */
 export function itemDraftInput(draft: ItemDraft): {
   errors: ItemDraftErrors
@@ -735,10 +966,12 @@ export function itemDraftInput(draft: ItemDraft): {
 export function itemDraftInput(
   draft: ItemDraft,
   item: EventItem,
+  now?: EventItem,
 ): { errors: ItemDraftErrors; input: EventItemChanges | null }
 export function itemDraftInput(
   draft: ItemDraft,
   item?: EventItem,
+  now?: EventItem,
 ): { errors: ItemDraftErrors; input: NewItemInput | EventItemChanges | null } {
   const errors: ItemDraftErrors = {}
   const name = draft.name.trim()
@@ -775,14 +1008,17 @@ export function itemDraftInput(
   if (!item) return { errors, input: { name, date, time, place, ...highlight, ...audience } }
 
   const before = item.place
-  const placeChanged =
-    (place?.name ?? null) !== (before?.name ?? null) ||
-    (place?.timezone ?? null) !== (before?.timezone ?? null)
+  const nameChanged = placeName !== (before?.name ?? null)
+  const zoneChanged = draft.placeTimezone !== (before?.timezone ?? null)
+  const known = now ? now.place : before
+  const newName = nameChanged ? placeName : (known?.name ?? null)
+  const newZone = zoneChanged ? draft.placeTimezone : (known?.timezone ?? null)
+  const newPlace = newName || newZone ? { name: newName, timezone: newZone } : null
   const changes: EventItemChanges = {
     ...(name !== item.name && { name }),
     ...(date !== (item.when?.date ?? null) && { date }),
     ...(time !== (item.when?.time ?? null) && { time }),
-    ...(placeChanged && { place }),
+    ...((nameChanged || zoneChanged) && { place: newPlace }),
     ...highlight,
     ...audience,
   }
@@ -807,16 +1043,17 @@ function fieldError(field: FieldDraft): string | null {
   return null
 }
 
-const FIELD_BY_PATH: Record<string, [Exclude<keyof ItemDraft, 'fields'>, string]> = {
-  name: ['name', 'Confira o nome do item.'],
-  date: ['date', 'Confira o dia.'],
-  time: ['time', 'Confira a hora.'],
-  place: ['placeName', 'Informe o nome ou o fuso do lugar.'],
-  'place.name': ['placeName', 'Confira o nome do lugar.'],
-  'place.timezone': ['placeTimezone', 'Escolha o fuso de novo.'],
-  audience: ['audience', 'Confira quem vê.'],
-  'audience.userIds': ['audience', 'Confira quem vê.'],
-}
+const FIELD_BY_PATH: Record<string, [Exclude<keyof ItemDraft, 'fields' | 'removedKeys'>, string]> =
+  {
+    name: ['name', 'Confira o nome do item.'],
+    date: ['date', 'Confira o dia.'],
+    time: ['time', 'Confira a hora.'],
+    place: ['placeName', 'Informe o nome ou o fuso do lugar.'],
+    'place.name': ['placeName', 'Confira o nome do lugar.'],
+    'place.timezone': ['placeTimezone', 'Escolha o fuso de novo.'],
+    audience: ['audience', 'Confira quem vê.'],
+    'audience.userIds': ['audience', 'Confira quem vê.'],
+  }
 
 /**
  * A refused save on the inputs it is about: `EVENT_ITEM_TIME_WITHOUT_DATE` on the time,

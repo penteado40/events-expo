@@ -24,8 +24,16 @@ import { scheduleQueryKey } from './use-schedule'
  */
 export type SaveAction = 'save' | 'saveAndPublish'
 
-/** A save from the editor: the item's own payload, its Fields' writes, and its action. */
-export type ItemSave<Input> = { input: Input; fields: FieldWrites; action: SaveAction }
+/**
+ * A save from the editor: the item's own payload, its Fields' writes, and its action. Editing an
+ * item, `added` takes the ids of the new Fields as they are added, for a save that fails halfway.
+ */
+export type ItemSave<Input> = {
+  input: Input
+  fields: FieldWrites
+  action: SaveAction
+  added?: Map<string, number>
+}
 
 /** Whether the editor offers Fields of people (PROJ-201). */
 export const peopleFieldsAvailable = () => itemsRepository.peopleFieldsAvailable()
@@ -147,9 +155,9 @@ export function useUpdateItem(eventId: number, itemId: number) {
   const client = useQueryClient()
   const invalidateSchedule = useInvalidateSchedule(eventId)
   return useMutation<void, unknown, ItemSave<EventItemChanges | null>>({
-    mutationFn: async ({ input, fields, action }) => {
+    mutationFn: async ({ input, fields, action, added }) => {
       if (input) await itemsRepository.update(eventId, itemId, input)
-      await writeFields(eventId, itemId, fields)
+      await writeFields(eventId, itemId, fields, added)
       if (action === 'saveAndPublish') await itemsRepository.publish(eventId, itemId)
     },
     onError: (error) => onEventWriteRefused(client, eventId, error, { keepForm: true }),
