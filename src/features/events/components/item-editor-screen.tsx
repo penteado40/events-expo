@@ -68,6 +68,7 @@ import {
   withItemAfterFailure,
   withItemReadAgain,
   type FailedSave,
+  type SentSave,
   type FieldTextChanges,
   type ItemDraft,
   type ItemDraftErrors,
@@ -218,24 +219,25 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
   // again since.
   const [base, setBase] = useState(item)
   const [read, setRead] = useState(item)
-  // The draft last sent, until the item is read after it: what it wrote is not someone else's.
-  const [sent, setSent] = useState<ItemDraft | null>(null)
+  // The last save, until the item is read after it: what it wrote is not someone else's.
+  const [sent, setSent] = useState<SentSave | null>(null)
   if (item && item !== read) {
     setRead(item)
     if (base) {
-      const next = withItemReadAgain({ draft, base }, item, sent)
+      const next = withItemReadAgain({ draft, base, sent }, item)
       setDraft(next.draft)
       setBase(next.base)
+      setSent(next.sent ?? null)
     }
   }
   /** What is on screen, for a save that waited for a read; `null` once the editor is closed. */
-  const latest = useRef<{ draft: ItemDraft; base?: EventItem } | null>(null)
+  const latest = useRef<{ draft: ItemDraft; base?: EventItem; sent: SentSave | null } | null>(null)
   useEffect(() => {
-    latest.current = { draft, base }
+    latest.current = { draft, base, sent }
     return () => {
       latest.current = null
     }
-  }, [draft, base])
+  }, [draft, base, sent])
   const schedule = useSchedule(event.id)
   const [readingAgain, setReadingAgain] = useState(false)
   // A read saved on the device may not tell who sees the item: "Quem vê" waits for one that does.
@@ -316,7 +318,11 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
     setSent(null)
     const now = scheduleItems(data).find((i) => i.id === base.id)
     if (!now || !open.base) return open
-    const next = withItemAfterFailure({ draft: open.draft, base: open.base }, now, failed)
+    const next = withItemAfterFailure(
+      { draft: open.draft, base: open.base, sent: open.sent },
+      now,
+      failed,
+    )
     setDraft(next.draft)
     setBase(next.base)
     return { ...next, now }
@@ -371,7 +377,8 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
     const fields = fieldWrites(toSave.draft, known, now)
     if (!checked.input && !hasFieldWrites(fields) && chosen === 'save') return onSaved()
     const added = new Map<string, number>()
-    setSent(toSave.draft)
+    const sending = known && { draft: toSave.draft, base: known }
+    if (sending) setSent(sending)
     try {
       await send({ input: checked.input, fields, action: chosen, added })
       onSaved()
@@ -381,7 +388,7 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
       // Someone chosen left the Event meanwhile: read who goes again, to mark them in "Quem vê".
       if (refused.audience) void participants.refetch()
       const failed = error instanceof FieldWriteError ? error.key : undefined
-      await readAfterFailure({ draft: toSave.draft, added, failed })
+      if (sending) await readAfterFailure({ sent: sending, added, failed })
     }
   }
 

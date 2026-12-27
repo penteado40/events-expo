@@ -343,7 +343,15 @@ const samePerson =
     a.userId === b.userId && (a.userId !== null || a.name === b.name)
 
 /** The editor's draft with the item it is compared with, to send only what was changed in it. */
-export type OpenDraft = { draft: ItemDraft; base: EventItem }
+export type OpenDraft = {
+  draft: ItemDraft
+  base: EventItem
+  /** The last save, until the item is read after it: it may have been written, whole or in part. */
+  sent?: SentSave | null
+}
+
+/** A save as it was sent: its draft, and the item that draft was compared with. */
+export type SentSave = { draft: ItemDraft; base: EventItem }
 
 /**
  * The item was read again with the editor open: who came into its Fields of people meanwhile and
@@ -353,13 +361,12 @@ export type OpenDraft = { draft: ItemDraft; base: EventItem }
  * already took that name out. An Audience not touched here follows the one read, or a list chosen
  * elsewhere meanwhile could be opened to "Todos" by a save that never meant to. The base takes the
  * people and the Audience and nothing else: any other change made elsewhere (a name, a new Field)
- * stays unknown here, or it would look undone in the draft. With the draft a save `sent`, not known
- * to have been written, what it did write is not taken for someone else's.
+ * stays unknown here, or it would look undone in the draft. What the save `sent` did write is
+ * not taken for someone else's, and is counted only once.
  */
 export function withItemReadAgain(
-  { draft, base: opened }: OpenDraft,
+  { draft, base: opened, sent }: OpenDraft,
   now: EventItem,
-  sent?: ItemDraft | null,
 ): OpenDraft {
   const base = sent ? withWhatLanded(opened, now, sent) : opened
   const read = initialItemDraft(now).fields
@@ -386,14 +393,15 @@ export function withItemReadAgain(
           : field
       }),
     },
+    ...(sent && { sent: { ...sent, base: withWhatLanded(sent.base, now, sent) } }),
   }
 }
 
 /**
- * A save that failed halfway: the draft it sent, the new Fields it added (their ids, by key) and
- * the one whose write failed, which may have been added too, its answer lost.
+ * A save that failed halfway: what it sent, the new Fields it added (their ids, by key) and the one
+ * whose write failed, which may have been added too, its answer lost.
  */
-export type FailedSave = { draft: ItemDraft; added: ReadonlyMap<string, number>; failed?: string }
+export type FailedSave = { sent: SentSave; added: ReadonlyMap<string, number>; failed?: string }
 
 /**
  * The item read again after a save that failed halfway, for the next try to write only what is
@@ -405,8 +413,9 @@ export type FailedSave = { draft: ItemDraft; added: ReadonlyMap<string, number>;
  */
 export function withItemAfterFailure(open: OpenDraft, now: EventItem, save: FailedSave): OpenDraft {
   const { base } = open
+  const sent = open.sent ?? save.sent
   const was = initialItemDraft(base)
-  const drafts = [open.draft, save.draft]
+  const drafts = [open.draft, sent.draft]
   const touched = (part: (draft: ItemDraft) => unknown) => drafts.some((d) => part(d) !== part(was))
 
   const added = addedFields(base, now, save)
@@ -414,17 +423,13 @@ export function withItemAfterFailure(open: OpenDraft, now: EventItem, save: Fail
     const id = added.get(field.key)
     return id === undefined ? field : { ...field, id, key: fieldKey(id) }
   })
-  const read = withItemReadAgain(
-    { draft: { ...open.draft, fields: withIds }, base },
-    now,
-    save.draft,
-  )
+  const read = withItemReadAgain({ draft: { ...open.draft, fields: withIds }, base, sent }, now)
   const place = {
     name: (touched((d) => d.placeName) ? now : base).place?.name ?? null,
     timezone: (touched((d) => d.placeTimezone) ? now : base).place?.timezone ?? null,
   }
   return {
-    draft: { ...read.draft, fields: newWhenDeleted(read.draft, base, now, save.draft) },
+    draft: { ...read.draft, fields: newWhenDeleted(read.draft, base, now, sent.draft) },
     base: {
       ...now,
       name: touched((d) => d.name) ? now.name : base.name,
@@ -432,34 +437,54 @@ export function withItemAfterFailure(open: OpenDraft, now: EventItem, save: Fail
       place: place.name || place.timezone ? place : null,
       highlight: touched((d) => d.highlight) ? now.highlight : base.highlight,
       audience: read.base.audience,
-      fields: fieldsToCompare(open, read.base, now, save.draft, new Set(added.values())),
+      fields: fieldsToCompare(open, read.base, now, sent.draft, new Set(added.values())),
     },
   }
 }
 
 /**
  * The base with the people and the Audience the save `sent` did write, so that they are not taken
- * for another Owner's: whoever it added or took out may have been put back as before since.
+ * for another Owner's: whoever it added or took out may have been put back as before since. Only
+ * what that save changed counts: the rest, equal to the item now or not, is not its doing.
  */
-function withWhatLanded(base: EventItem, now: EventItem, sent: ItemDraft): EventItem {
+function withWhatLanded(base: EventItem, now: EventItem, sent: SentSave): EventItem {
+  const audience = audienceDraft(now.audience)
+  const audienceLanded =
+    !sameAudience(sent.draft.audience, audienceDraft(sent.base.audience)) &&
+    sameAudience(sent.draft.audience, audience)
+  const before = initialItemDraft(sent.base).fields
   return {
     ...base,
-    audience: sameAudience(sent.audience, audienceDraft(now.audience))
-      ? now.audience
-      : base.audience,
+    audience: audienceLanded ? now.audience : base.audience,
     fields: base.fields.map((field) => {
       const is = now.fields.find((f) => f.id === field.id)
-      const typed = sent.fields.find((f) => f.id === field.id)
-      if (field.type !== 'PEOPLE' || is?.type !== 'PEOPLE' || typed?.type !== 'PEOPLE') return field
+      const was = before.find((f) => f.id === field.id)
+      const typed = sent.draft.fields.find((f) => f.id === field.id)
+      if (
+        field.type !== 'PEOPLE' ||
+        is?.type !== 'PEOPLE' ||
+        was?.type !== 'PEOPLE' ||
+        typed?.type !== 'PEOPLE'
+      ) {
+        return field
+      }
       const kept = field.people.flatMap((p) => {
+        const inWas = was.people.find(samePerson(p))
         const inSent = typed.people.find(samePerson(p))
         const inNow = is.people.find(samePerson(p))
-        if (!inSent && !inNow) return []
-        const noteLanded = inSent && inNow && inSent.note.trim() === (inNow.personalNote ?? '')
+        if (inWas && !inSent && !inNow) return []
+        const noteLanded =
+          inSent &&
+          inNow &&
+          inSent.note !== inWas?.note &&
+          inSent.note.trim() === (inNow.personalNote ?? '')
         return [noteLanded ? inNow : p]
       })
       const came = is.people.filter(
-        (p) => !field.people.some(samePerson(p)) && typed.people.some(samePerson(p)),
+        (p) =>
+          !field.people.some(samePerson(p)) &&
+          !was.people.some(samePerson(p)) &&
+          typed.people.some(samePerson(p)),
       )
       return { ...field, people: [...kept, ...came] }
     }),
@@ -557,7 +582,7 @@ function whenToCompare(
  */
 function addedFields(base: EventItem, now: EventItem, save: FailedSave): Map<string, number> {
   const added = new Map([...save.added].filter(([, id]) => hasField(now, id)))
-  const sent = save.draft.fields.find((f) => f.key === save.failed && f.id === null)
+  const sent = save.sent.draft.fields.find((f) => f.key === save.failed && f.id === null)
   if (!sent || save.added.has(sent.key)) return added
   const known = new Set([...base.fields.map((f) => f.id), ...added.values()])
   const input = fieldInput(sent)

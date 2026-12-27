@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react-native'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native'
 
 import { networkError } from '@/shared/lib/api-error'
 import { mockBackend } from '@/shared/mock-backend'
@@ -1021,8 +1021,9 @@ describe('EditItemScreen', () => {
       }
       const openAgain = async () => {
         await screen.unmount()
-        await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={id} />)
+        const rendered = await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={id} />)
         await screen.findByDisplayValue('Figurino azul')
+        return rendered
       }
       const enabled = () =>
         waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
@@ -1050,6 +1051,27 @@ describe('EditItemScreen', () => {
         await press('Salvar')
         await saved()
         expect(await audience()).toEqual({ kind: 'SELECTED', userIds: [3] })
+      })
+
+      it('follows "Quem vê" when another Owner opens it to "Todos" and closes it again', async () => {
+        const matias = { kind: 'SELECTED' as const, userIds: [3] }
+        await mockBackend.updateItem(BRUNO, MANAUS, id, { audience: matias })
+        const { client } = await openAgain()
+        const online = await saveFailingOffline()
+        online()
+        // As when the app comes back to the foreground.
+        const readAgain = () => act(() => client.refetchQueries())
+        const chosen = () => screen.queryByRole('button', { name: 'Tirar Matias Costa de Quem vê' })
+        await mockBackend.updateItem(BRUNO, MANAUS, id, { audience: { kind: 'ALL' } })
+        await readAgain()
+        expect(chosen()).toBeNull()
+        await mockBackend.updateItem(BRUNO, MANAUS, id, { audience: matias })
+        await readAgain()
+        expect(chosen()).toBeOnTheScreen()
+
+        await press('Salvar')
+        await saved()
+        expect(await audience()).toEqual(matias)
       })
 
       it('goes back to "Todos" over the list the failed save wrote', async () => {
