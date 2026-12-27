@@ -201,7 +201,7 @@ describe('"Quem vê" in the item editor', () => {
     await mockBackend.updateItem(BRUNO, MANAUS, id, { audience: { kind: 'ALL' } })
     await press('Publicar')
 
-    expect(await screen.findByText(/^Quem vê mudou enquanto você editava/)).toBeOnTheScreen()
+    expect(await screen.findByText(/^Quem vê mudou: agora todos que vão veem/)).toBeOnTheScreen()
     expect(screen.getByText('4 de 4 vão')).toBeOnTheScreen()
     expect(await itemsNamed('Coletiva')).toMatchObject([{ state: 'DRAFT' }])
 

@@ -24,7 +24,7 @@ import {
   Sheet,
   TimelineSkeleton,
 } from '@/shared/components/ui'
-import { loadErrorMessage } from '@/shared/lib/api-error'
+import { loadErrorMessage, networkError } from '@/shared/lib/api-error'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { groupNameIn, roleIn, type GroupRole } from '@/shared/domain/group-role'
 import { deviceToday, longDate, timeIn, todayIn, weekday } from '@/shared/domain/local-dates'
@@ -40,10 +40,12 @@ import { groupEventsQueryKey } from '../hooks/use-group-events'
 import { useMarkSeen } from '../hooks/use-mark-seen'
 import { useItemOrderFailure } from '../hooks/use-item-order'
 import { useDeleteItem, useMoveItem, type ItemMove } from '../hooks/use-item-writes'
+import { useParticipants } from '../hooks/use-participants'
 import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
 import { orderBlocks } from '../item-order'
 import {
+  audienceChangedText,
   audienceMark,
   DRAFT_BADGE,
   hasActions,
@@ -52,6 +54,8 @@ import {
   itemActions,
   lastChangeText,
   oldStateMark,
+  reachOf,
+  sameReach,
 } from '../item-state'
 import { lastRead, type LastRead } from '../last-read'
 import { isAhead, personalItem, removedFieldSpoken, textHighlights } from '../personal-schedule'
@@ -61,6 +65,7 @@ import {
   type DayLines,
   type ItemLine,
   type ScheduleLines,
+  scheduleItems,
 } from '../schedule-lines'
 import { spokenLine, spokenText, type MarkedText } from '../since-last-seen'
 import { CancelledNotice } from './cancelled-notice'
@@ -729,13 +734,25 @@ function ItemActions({
   orders: boolean
   onClose: () => void
 }) {
-  const { colors } = useTheme()
+  const { colors, badge } = useTheme()
   const router = useRouter()
   const remove = useDeleteItem(event.id)
   const move = useMoveItem(event.id)
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const schedule = useSchedule(event.id)
+  const [readingAgain, setReadingAgain] = useState(false)
+  /** Whom the item reaches, as last told here: compared before publishing. */
+  const [told, setTold] = useState(() => reachOf(line.item))
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
   const can = itemActions(role, event, line.state)
+  const participants = useParticipants(event.id, { enabled: can.publish })
   const lastChange = lastChangeText(line.item, new Date())
 
   const run = async (write: () => Promise<unknown>, fallback: string) => {
@@ -749,8 +766,31 @@ function ItemActions({
   }
   const moveTo = (to: ItemMove) =>
     run(() => move.mutateAsync({ itemId: line.id, move: to }), 'Não foi possível salvar.')
+  /**
+   * "Publicar" reads the item again first, as the editor does: with no answer it publishes nothing,
+   * and where someone else changed who sees it, it says so and waits for another press.
+   */
+  const publish = async () => {
+    setError(null)
+    setReadingAgain(true)
+    const read = await schedule.refetch()
+    if (!open.current) return
+    setReadingAgain(false)
+    if (!read.isSuccess) {
+      setError((read.error ?? networkError()).message)
+      return
+    }
+    const now = scheduleItems(read.data).find((i) => i.id === line.id)
+    const reach = now ? reachOf(now) : null
+    if (reach && !sameReach(reach, told)) {
+      setTold(reach)
+      setError(audienceChangedText(reach, participants.data))
+      return
+    }
+    await moveTo('publish')
+  }
   const errorText = error && (
-    <Text style={[textStyles.body, { color: palette.red[700] }]}>{error}</Text>
+    <Text style={[textStyles.body, { color: badge('red').text }]}>{error}</Text>
   )
 
   if (confirming) {
@@ -810,7 +850,7 @@ function ItemActions({
         />
       )}
       {can.publish && (
-        <Button label="Publicar" loading={pending('publish')} onPress={() => moveTo('publish')} />
+        <Button label="Publicar" loading={readingAgain || pending('publish')} onPress={publish} />
       )}
       {can.cancel && (
         <Button
@@ -832,6 +872,7 @@ function ItemActions({
         <Button
           label="Apagar"
           variant="rowDanger"
+          disabled={readingAgain}
           icon={(color) => <Icon name="trash" size={20} color={color} />}
           onPress={() => setConfirming(true)}
         />

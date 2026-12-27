@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react-native'
 
+import { networkError } from '@/shared/lib/api-error'
 import { mockBackend } from '@/shared/mock-backend'
 
 import { EventScreen } from '../components/event-screen'
@@ -264,6 +265,46 @@ describe('TimelineScreen', () => {
     expect(within(published).getByText('RASCUNHO')).toHaveStyle({
       textDecorationLine: 'line-through',
     })
+    await mockBackend.deleteItem(BRUNO, MANAUS, id)
+  })
+
+  it('publishes from the actions only after saying who sees the item now, if another Owner changed it', async () => {
+    const { id } = await mockBackend.createItem(BRUNO, MANAUS, { name: 'Coletiva' })
+    await mockBackend.updateItem(BRUNO, MANAUS, id, {
+      audience: { kind: 'SELECTED', userIds: [3] },
+    })
+    await renderAs(OWNER, <TimelineScreen eventId={MANAUS} />)
+    await fireEvent.press(await screen.findByRole('button', { name: /Coletiva.*só 1 pessoa vê/ }))
+    const state = async () => (await allItems(MANAUS)).find((i) => i.id === id)?.state
+
+    // Someone put in a Field of people sees it too, with the same list.
+    await mockBackend.addField(BRUNO, MANAUS, id, {
+      type: 'PEOPLE',
+      name: 'Carro',
+      people: [{ userId: 5 }],
+    })
+    await press('Publicar')
+    expect(await screen.findByText(/agora só Matias Costa e Lu Andrade veem/)).toBeOnTheScreen()
+    expect(await state()).toBe('DRAFT')
+
+    await mockBackend.updateItem(BRUNO, MANAUS, id, { audience: { kind: 'ALL' } })
+    await press('Publicar')
+    expect(
+      await screen.findByText(
+        'Quem vê mudou: agora todos que vão veem. Toque em Publicar de novo para confirmar.',
+      ),
+    ).toBeOnTheScreen()
+    expect(await state()).toBe('DRAFT')
+
+    // With no answer, nothing is published.
+    const read = jest.spyOn(mockBackend, 'schedule').mockRejectedValueOnce(networkError())
+    await press('Publicar')
+    expect(await screen.findByText(networkError().message)).toBeOnTheScreen()
+    read.mockRestore()
+    expect(await state()).toBe('DRAFT')
+
+    await press('Publicar')
+    await waitFor(async () => expect(await state()).toBe('PUBLISHED'))
     await mockBackend.deleteItem(BRUNO, MANAUS, id)
   })
 
@@ -754,6 +795,30 @@ describe('EditItemScreen', () => {
 
     await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
     expect((await allItems(MANAUS)).find((i) => i.id === id)?.state).toBe('PUBLISHED')
+    await mockBackend.deleteItem(BRUNO, MANAUS, id)
+  })
+
+  it('publishes only after saying who a Field added meanwhile by another Owner lets see it', async () => {
+    const { id } = await mockBackend.createItem(BRUNO, MANAUS, { name: 'Coletiva' })
+    await mockBackend.updateItem(BRUNO, MANAUS, id, {
+      audience: { kind: 'SELECTED', userIds: [3] },
+    })
+    await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={id} />)
+    await screen.findByText('1 de 4 vão')
+    await mockBackend.addField(BRUNO, MANAUS, id, {
+      type: 'PEOPLE',
+      name: 'Carro',
+      people: [{ userId: 5 }],
+    })
+    const item = async () => (await allItems(MANAUS)).find((i) => i.id === id)
+
+    await press('Publicar')
+    expect(await screen.findByText(/agora só Matias Costa e Lu Andrade veem/)).toBeOnTheScreen()
+    expect((await item())?.state).toBe('DRAFT')
+
+    await press('Publicar')
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
+    expect(await item()).toMatchObject({ state: 'PUBLISHED', fields: [{ name: 'Carro' }] })
     await mockBackend.deleteItem(BRUNO, MANAUS, id)
   })
 

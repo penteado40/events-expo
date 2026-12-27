@@ -883,6 +883,21 @@ describe('a loose name linked with the editor open (PROJ-232)', () => {
   const linked = withPeople((all) => all.map((p) => (p.userId === null ? LU_IN : p)))
   const names = (draft: ItemDraft) => people(draft, 'field-3').map((p) => p.name)
 
+  it('sees who is back in the Event, keeping the note typed', () => {
+    const away = withPeople((all) => [...all, { ...LU_IN, outOfEvent: true }])
+    const back = withPeople((all) => [...all, LU_IN])
+    const opened = initialItemDraft(away)
+    const lu = people(opened, 'field-3').find((p) => p.userId === 5)!
+    const typed = editPersonalNote(opened, 'field-3', lu.key, 'dirigindo')
+
+    const { draft } = withItemReadAgain({ draft: typed, base: away }, back)
+
+    expect(people(draft, 'field-3').find((p) => p.userId === 5)).toMatchObject({
+      note: 'dirigindo',
+      outOfEvent: false,
+    })
+  })
+
   it('swaps the name in the draft, so the save writes no people', () => {
     const draft = linkLooseName(initialItemDraft(translado), 'Seu Raimundo', LU)
 
