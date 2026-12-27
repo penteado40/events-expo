@@ -86,6 +86,8 @@ export function createMockEventItemsRepository({
       backend.orderFields(await identity(), eventId, itemId, { fieldIds }),
     orderItems: async (eventId, itemIds) =>
       backend.orderItems(await identity(), eventId, { itemIds }),
+    linkLooseName: async (eventId, link) =>
+      z.array(itemFieldSchema).parse(await backend.linkLooseName(await identity(), eventId, link)),
   }
 }
 

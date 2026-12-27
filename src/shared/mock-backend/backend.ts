@@ -15,6 +15,7 @@ import {
   type GroupRow,
   type ItemFieldRow,
   type ItemPlaceRow,
+  type PeopleFieldRow,
   type TeamRow,
   type UserRow,
 } from './data'
@@ -322,6 +323,9 @@ export type FieldOrderBody = { fieldIds?: number[] }
 
 /** The body of `PUT …/items/order`. */
 export type ItemOrderBody = { itemIds?: number[] }
+
+/** The body of `POST /events/:id/loose-names/link` (events-api PROJ-208). */
+export type LooseNameLinkBody = { name?: string; userId?: number }
 
 const FIELD_NAME_MAX = 100
 const FIELD_VALUE_MAX = 2000
@@ -1471,6 +1475,46 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
         data.items[place] = ordered[index]
         Object.assign(ordered[index], { updatedAt: at, updatedById: asker.id })
       })
+    },
+
+    /**
+     * `POST /events/:id/loose-names/link` (PROJ-208): the Participant in the place of the exact
+     * loose name, in every item of the Event, the Cancelled ones too; where they already are, the
+     * name just leaves. The Personal note goes along (assumed: PROJ-204 is not built there yet).
+     */
+    async linkLooseName(
+      identity: VerifiedIdentity | null,
+      eventId: number,
+      body: LooseNameLinkBody,
+    ) {
+      await delay()
+      const asker = requester(identity)
+      const name = typeof body.name === 'string' ? body.name.trim() : ''
+      const { userId } = body
+      if (name.length < 1 || name.length > LOOSE_NAME_MAX) {
+        throw validationError([
+          { path: 'name', message: `Use de 1 a ${LOOSE_NAME_MAX} caracteres.` },
+        ])
+      }
+      if (userId === undefined || !Number.isInteger(userId)) {
+        throw validationError([{ path: 'userId', message: 'Use um id.' }])
+      }
+      const event = reachItemsOf(asker, eventId)
+      if (!event.participantIds.includes(userId)) throw notAParticipant()
+      const isTheName = (p: FieldPersonRow) => p.userId === null && p.name === name
+      const linked = data.items
+        .filter((i) => i.eventId === eventId)
+        .flatMap((i) => i.fields)
+        .filter((f): f is PeopleFieldRow => f.type === 'PEOPLE' && f.people.some(isTheName))
+      if (linked.length === 0) throw notFound()
+      for (const field of linked) {
+        field.people = field.people.some((p) => p.userId === userId)
+          ? field.people.filter((p) => !isTheName(p))
+          : field.people.map((p) =>
+              isTheName(p) ? { userId, name: null, personalNote: p.personalNote } : p,
+            )
+      }
+      return linked.map((field) => fieldJson(field, event))
     },
 
     /**

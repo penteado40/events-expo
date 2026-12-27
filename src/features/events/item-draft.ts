@@ -304,6 +304,115 @@ export function removePerson(draft: ItemDraft, key: string, personKey: string): 
   }))
 }
 
+/**
+ * After a loose name was linked to a Participant (PROJ-232): the same swap in every Field of the
+ * draft, so saving it neither brings the name back nor takes the person out. In a Field they are
+ * already in, the name just leaves.
+ */
+export function linkLooseName(draft: ItemDraft, name: string, person: PersonChoice): ItemDraft {
+  const isTheName = (p: PersonDraft) => p.userId === null && p.name === name
+  return {
+    ...draft,
+    fields: draft.fields.map((f) => {
+      if (f.type !== 'PEOPLE' || !f.people.some(isTheName)) return f
+      const people = f.people.some((p) => p.userId === person.userId)
+        ? f.people.filter((p) => !isTheName(p))
+        : f.people.map((p) =>
+            isTheName(p)
+              ? { ...p, ...person, key: personKey(person.userId), outOfEvent: false }
+              : p,
+          )
+      return { ...f, people }
+    }),
+  }
+}
+
+/** The same person in two lists: by their User, or by the loose name. */
+const samePerson =
+  (a: Pick<PersonDraft, 'userId' | 'name'>) => (b: Pick<PersonDraft, 'userId' | 'name'>) =>
+    a.userId === b.userId && (a.userId !== null || a.name === b.name)
+
+/** The editor's draft with the item it is compared with, to send only what was changed in it. */
+export type OpenDraft = { draft: ItemDraft; base: EventItem }
+
+/**
+ * The item was read again with the editor open: who came into its Fields of people meanwhile and
+ * who left them, put into the draft too, what was typed kept. Without it, saving would undo what
+ * someone else did, as a loose name linked on another device, for the people go whole. Whoever took
+ * the place of a loose name (the person linked) takes it in the draft, or stays out if the draft
+ * already took that name out. The base takes the people and nothing else: any other change made
+ * elsewhere (a name, a new Field) stays unknown here, or it would look undone in the draft.
+ */
+export function withPeopleReadAgain({ draft, base }: OpenDraft, now: EventItem): OpenDraft {
+  const read = initialItemDraft(now).fields
+  const before = initialItemDraft(base).fields
+  const fields = draft.fields.map((field) => {
+    const was = before.find((f) => f.key === field.key)
+    const is = read.find((f) => f.key === field.key)
+    if (field.type !== 'PEOPLE' || was?.type !== 'PEOPLE' || is?.type !== 'PEOPLE') return field
+    return { ...field, people: mergePeople(field.people, was.people, is.people) }
+  })
+  return {
+    draft: { ...draft, fields },
+    base: {
+      ...base,
+      fields: base.fields.map((field) => {
+        const is = now.fields.find((f) => f.id === field.id)
+        return field.type === 'PEOPLE' && is?.type === 'PEOPLE'
+          ? { ...field, people: is.people }
+          : field
+      }),
+    },
+  }
+}
+
+/** The people typed, with who came in and who left between two reads of the Field. */
+function mergePeople(typed: PersonDraft[], was: PersonDraft[], is: PersonDraft[]): PersonDraft[] {
+  const left = was.filter((p) => !is.some(samePerson(p)))
+  const replaced = linkedPlaces(was, is)
+  let people = typed
+  for (const person of is) {
+    if (was.some(samePerson(person)) || people.some(samePerson(person))) continue
+    const name = replaced.get(person)
+    if (name) {
+      const isTheName = samePerson(name)
+      people = people.map((p) => (isTheName(p) ? { ...person, note: p.note } : p))
+      continue
+    }
+    // Only a User has a key of their own: a loose name takes the next free one.
+    const keys = people.map((p) => p.key)
+    const key = person.userId === null ? nextKey('name', keys) : person.key
+    people = [...people, { ...person, key }]
+  }
+  return people.filter((p) => !left.some(samePerson(p)))
+}
+
+/**
+ * Each User who came in where a loose name was, with that name: linking keeps the place, so both
+ * stand between the same people, whoever else came in or left.
+ */
+function linkedPlaces(was: PersonDraft[], is: PersonDraft[]): Map<PersonDraft, PersonDraft> {
+  const places = new Map<PersonDraft, PersonDraft>()
+  let from = 0
+  let came: PersonDraft[] = []
+  const pair = (to: number) => {
+    const names = was.slice(from, to).filter((p) => p.userId === null && !is.some(samePerson(p)))
+    names.slice(0, came.length).forEach((name, i) => places.set(came[i], name))
+    came = []
+  }
+  for (const person of is) {
+    const at = was.findIndex(samePerson(person))
+    if (at < 0) {
+      if (person.userId !== null) came.push(person)
+      continue
+    }
+    pair(at)
+    from = at + 1
+  }
+  pair(was.length)
+  return places
+}
+
 /** Typing someone's Personal note ("dirigindo", the localizador). */
 export function editPersonalNote(
   draft: ItemDraft,

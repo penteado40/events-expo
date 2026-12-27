@@ -12,9 +12,11 @@ import {
   errorsFromApi,
   FieldWriteError,
   fieldWrites,
+  hasFieldWrites,
   highlightedBy,
   initialItemDraft,
   itemDraftInput,
+  linkLooseName,
   moveField,
   placeZoneDiffers,
   removeField,
@@ -30,6 +32,7 @@ import {
   audienceGone,
   copyTeamChip,
   audienceReach,
+  withPeopleReadAgain,
   type AudienceDraft,
   type ItemDraft,
   type PeopleFieldDraft,
@@ -822,5 +825,58 @@ describe('the Audience ("Quem vê")', () => {
       audience:
         'Alguém escolhido em Quem vê não vai mais ao Event. Tire a pessoa marcada e salve de novo.',
     })
+  })
+})
+
+describe('a loose name linked with the editor open (PROJ-232)', () => {
+  const LU_IN = { userId: 5, name: 'Lu Andrade', personalNote: null, outOfEvent: false }
+  const withPeople = (change: (people: PeopleFieldPeople) => PeopleFieldPeople): EventItem => ({
+    ...translado,
+    fields: translado.fields.map((f) =>
+      f.type === 'PEOPLE' ? { ...f, people: change(f.people) } : f,
+    ),
+  })
+  type PeopleFieldPeople = Extract<EventItem['fields'][number], { type: 'PEOPLE' }>['people']
+  /** As the API leaves it: Lu in the place of Seu Raimundo. */
+  const linked = withPeople((all) => all.map((p) => (p.userId === null ? LU_IN : p)))
+  const names = (draft: ItemDraft) => people(draft, 'field-3').map((p) => p.name)
+
+  it('swaps the name in the draft, so the save writes no people', () => {
+    const draft = linkLooseName(initialItemDraft(translado), 'Seu Raimundo', LU)
+
+    expect(names(draft)).toEqual(['Matias Costa', 'Jacque Moreira', 'Lu Andrade'])
+    expect(hasFieldWrites(fieldWrites(draft, linked))).toBe(false)
+  })
+
+  it('only takes the name out where the person already is', () => {
+    const draft = linkLooseName(initialItemDraft(translado), 'Seu Raimundo', MATIAS)
+
+    expect(names(draft)).toEqual(['Matias Costa', 'Jacque Moreira'])
+  })
+
+  it('takes a link made elsewhere from the item read again, keeping what was typed', () => {
+    const typed = addLooseName(
+      removePerson(initialItemDraft(translado), 'field-3', 'user-4'),
+      'field-3',
+      'Dona Célia',
+    )
+
+    const read = withPeopleReadAgain({ draft: typed, base: translado }, linked)
+
+    expect(names(read.draft)).toEqual(['Matias Costa', 'Lu Andrade', 'Dona Célia'])
+    // Applied to the draft already swapped here, it changes nothing.
+    expect(withPeopleReadAgain({ draft: read.draft, base: translado }, linked)).toEqual(read)
+  })
+
+  it('keeps out whoever took the place of a name the draft had taken out, others gone too', () => {
+    const typed = removePerson(initialItemDraft(translado), 'field-3', 'name-1')
+    const withoutJacque = withPeople(() => [
+      { ...MATIAS, personalNote: null, outOfEvent: false },
+      LU_IN,
+    ])
+
+    const { draft } = withPeopleReadAgain({ draft: typed, base: translado }, withoutJacque)
+
+    expect(names(draft)).toEqual(['Matias Costa'])
   })
 })

@@ -22,6 +22,9 @@ export type PeopleFieldActions = {
   onRemovePerson: (key: string, personKey: string) => void
   onEditNote: (key: string, personKey: string, note: string) => void
   onVisibility: (key: string, visibility: PersonalNotesVisibility) => void
+  /** Linking a loose name goes over the whole Event, not one Field: it takes no key. */
+  canLink: (name: string) => boolean
+  onLink: (name: string) => void
 }
 
 type Props = {
@@ -125,6 +128,8 @@ export function ItemFields({
                   peopleActions.onEditNote(field.key, personKey, note)
                 }
                 onVisibility={(visibility) => peopleActions.onVisibility(field.key, visibility)}
+                canLink={peopleActions.canLink}
+                onLink={peopleActions.onLink}
               />
             )}
             {error && (

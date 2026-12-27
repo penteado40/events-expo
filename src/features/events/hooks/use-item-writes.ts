@@ -1,9 +1,21 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 
-import { itemsRepository, type EventItem, type EventItemChanges, type EventItemInput } from '../api'
+import { ApiError } from '@/shared/lib/api-error'
+
+import {
+  itemsRepository,
+  type Event,
+  type EventItem,
+  type EventItemChanges,
+  type EventItemInput,
+  type ItemField,
+  type LooseNameLink,
+} from '../api'
 import { fieldKey, FieldWriteError, type FieldWrites } from '../item-draft'
 import { onEventWriteRefused } from './use-event'
+import { groupEventsQueryKey } from './use-group-events'
+import { participantsQueryKey } from './use-participants'
 import { scheduleQueryKey } from './use-schedule'
 
 /**
@@ -137,5 +149,28 @@ export function useMoveItem(eventId: number) {
     mutationFn: ({ itemId, move }) => itemsRepository[move](eventId, itemId),
     onError: (error) => onEventWriteRefused(client, eventId, error),
     onSuccess: invalidateSchedule,
+  })
+}
+
+/**
+ * "Vincular" a loose name to a Participant, in every Field of the Event at once (PROJ-232). Done or
+ * not, the schedule (every item) and the Group's list are read again: a timeout may have linked it.
+ */
+export function useLinkLooseName({ id, groupId }: Pick<Event, 'id' | 'groupId'>) {
+  const client = useQueryClient()
+  const invalidateSchedule = useInvalidateSchedule(id)
+  return useMutation<ItemField[], unknown, LooseNameLink>({
+    mutationFn: (link) => itemsRepository.linkLooseName(id, link),
+    onError: (error) => {
+      onEventWriteRefused(client, id, error, { keepForm: true })
+      if (error instanceof ApiError && error.code === 'NOT_A_PARTICIPANT') {
+        void client.invalidateQueries({ queryKey: participantsQueryKey(id) })
+      }
+    },
+    // Not waited for: the sheet closes on the answer.
+    onSettled: () => {
+      void invalidateSchedule()
+      void client.invalidateQueries({ queryKey: groupEventsQueryKey(groupId) })
+    },
   })
 }

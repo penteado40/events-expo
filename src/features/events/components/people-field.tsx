@@ -2,12 +2,11 @@ import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 
 import { Badge, Icon, Sheet, TextField } from '@/shared/components/ui'
-import { autoTone } from '@/shared/domain/auto-tone'
-import { initials } from '@/shared/domain/initials'
 import { fonts, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import type { PersonalNotesVisibility } from '../api'
 import type { PeopleFieldDraft, PersonChoice, PersonDraft } from '../item-draft'
+import { PersonAvatar } from './person-avatar'
 
 type Props = {
   field: PeopleFieldDraft
@@ -24,6 +23,9 @@ type Props = {
   onRemovePerson: (personKey: string) => void
   onEditNote: (personKey: string, note: string) => void
   onVisibility: (visibility: PersonalNotesVisibility) => void
+  /** Whether a loose name can be linked to a Participant (PROJ-232): one the Event has saved. */
+  canLink: (name: string) => boolean
+  onLink: (name: string) => void
 }
 
 const VISIBILITIES: { value: PersonalNotesVisibility; label: string }[] = [
@@ -45,6 +47,8 @@ export function PeopleField({
   onRemovePerson,
   onEditNote,
   onVisibility,
+  canLink,
+  onLink,
   notesAvailable,
 }: Props) {
   const { colors } = useTheme()
@@ -78,6 +82,11 @@ export function PeopleField({
               first={index === 0}
               onRemove={() => onRemovePerson(person.key)}
               onEditNote={notesAvailable ? (note) => onEditNote(person.key, note) : undefined}
+              onLink={
+                person.userId === null && canLink(person.name)
+                  ? () => onLink(person.name)
+                  : undefined
+              }
             />
           ))}
         </View>
@@ -176,7 +185,7 @@ export function PeopleField({
                 accessibilityLabel={`Adicionar ${person.name}`}
                 style={styles.choice}
               >
-                <Avatar person={{ userId: person.userId, name: person.name }} />
+                <PersonAvatar person={person} />
                 <Text style={[styles.name, styles.grow, { color: colors.text }]}>
                   {person.name}
                 </Text>
@@ -195,17 +204,20 @@ function PersonRow({
   first,
   onRemove,
   onEditNote,
+  onLink,
 }: {
   person: PersonDraft
   first: boolean
   onRemove: () => void
   /** Left out where Personal notes are not offered: no note to write. */
   onEditNote?: (note: string) => void
+  /** "Vincular a uma pessoa": left out where there is nothing to link. */
+  onLink?: () => void
 }) {
   const { colors } = useTheme()
   return (
     <View style={[styles.person, !first && { borderTopColor: colors.divider, borderTopWidth: 1 }]}>
-      <Avatar person={person} />
+      <PersonAvatar person={person} />
       <View style={styles.grow}>
         <View style={styles.nameLine}>
           <Text
@@ -226,6 +238,16 @@ function PersonRow({
             style={[styles.note, { color: colors.textMuted, borderBottomColor: colors.border }]}
           />
         )}
+        {onLink && (
+          <Pressable
+            onPress={onLink}
+            accessibilityRole="button"
+            accessibilityLabel={`Vincular ${person.name} a uma pessoa`}
+            style={styles.link}
+          >
+            <Text style={[styles.linkLabel, { color: colors.link }]}>Vincular a uma pessoa</Text>
+          </Pressable>
+        )}
       </View>
       <Pressable
         onPress={onRemove}
@@ -236,23 +258,6 @@ function PersonRow({
       >
         <Icon name="close" color={colors.textMuted} size={18} strokeWidth={2} />
       </Pressable>
-    </View>
-  )
-}
-
-/** Initials on the person's automatic tone; a loose name, with no login, dashed and gray. */
-function Avatar({ person }: { person: Pick<PersonDraft, 'userId' | 'name'> }) {
-  const { teamChip, colors } = useTheme()
-  const chip = teamChip(person.userId === null ? 'gray' : autoTone(person.userId))
-  return (
-    <View
-      style={[
-        styles.avatar,
-        { backgroundColor: chip.bg },
-        person.userId === null && [styles.loose, { borderColor: colors.border }],
-      ]}
-    >
-      <Text style={[styles.initials, { color: chip.text }]}>{initials(person.name)}</Text>
     </View>
   )
 }
@@ -309,15 +314,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loose: { borderWidth: 2, borderStyle: 'dashed' },
-  initials: { fontFamily: fonts.sans700, fontSize: 12 },
+  link: { minHeight: spacing.touchTarget, justifyContent: 'center', alignSelf: 'flex-start' },
+  linkLabel: { fontFamily: fonts.sans600, fontSize: 13 },
   looseName: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   looseNameInput: { flex: 1 },
   addLoose: {

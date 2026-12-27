@@ -9,6 +9,7 @@ import {
   type GroupBody,
   type ItemFieldBody,
   type ItemOrderBody,
+  type LooseNameLinkBody,
   type MeChanges,
   type MockBackend,
   type NewMemberBody,
@@ -172,6 +173,12 @@ export function createFakeApi({
         await backend.orderItems(identity, Number(itemOrder[1]), orderBody)
         // The API answers the whole schedule, with no marks: the app does not read it.
         return json(200, { data: { generalInfo: [], timeline: [] } })
+      }
+      const looseName = route.match(/^POST \/events\/(\d+)\/loose-names\/link$/)
+      if (looseName) {
+        const linkBody = JSON.parse(String(init?.body ?? '{}')) as LooseNameLinkBody
+        const linked = await backend.linkLooseName(identity, Number(looseName[1]), linkBody)
+        return json(200, { data: (linked as unknown as MockField[]).map(fieldToApi) })
       }
       const item = route.match(/^(PATCH|DELETE) \/events\/(\d+)\/items\/(\d+)$/)
       if (item?.[1] === 'PATCH') {

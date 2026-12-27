@@ -160,6 +160,9 @@ export type ItemFieldChanges =
   | Partial<Omit<AddressFieldInput, 'type'>>
   | Partial<Omit<PeopleFieldInput, 'type'>>
 
+/** A loose name, exactly as the Fields have it, and the Participant who takes its place. */
+export type LooseNameLink = { name: string; userId: number }
+
 /** Mirrors the events-api's Event item writes (`/events/:id/items`). */
 export interface EventItemsRepository {
   /** Whether Fields of people can be written here (events-api PROJ-201): else only text Fields. */
@@ -253,6 +256,14 @@ export interface EventItemsRepository {
    * the app reads it again instead.
    */
   orderItems(eventId: number, itemIds: number[]): Promise<void>
+  /**
+   * `POST /events/:id/loose-names/link` (PROJ-208): the Participant takes the place of the loose
+   * name in every Field of people of the Event that has it, those of Drafts and of Cancelled items
+   * too, all or none; where they already are, the name just leaves. Answers only the Fields
+   * changed. `NOT_A_PARTICIPANT` for someone not going; `NOT_FOUND` for a name in no Field;
+   * `EVENT_CANCELLED` while the Event is Cancelled; `FORBIDDEN` for a Viewer.
+   */
+  linkLooseName(eventId: number, link: LooseNameLink): Promise<ItemField[]>
 }
 
 /** Mirrors the events-api's `GET /events/:id/schedule`. */
