@@ -1,6 +1,7 @@
 import { notifyManager } from '@tanstack/react-query'
 import { fireEvent, screen, waitFor } from '@testing-library/react-native'
 
+import { networkError } from '@/shared/lib/api-error'
 import { mockBackend } from '@/shared/mock-backend'
 
 import { itemsRepository, scheduleRepository } from '../api'
@@ -264,6 +265,32 @@ describe('linking a loose name to a Participant (PROJ-232)', () => {
       jest.restoreAllMocks()
       await mockBackend.updateItem(BRUNO, MANAUS, TRANSLADO, { name: 'Translado de volta' })
     }
+  })
+
+  it('writes nothing after a failed save until the item is read again', async () => {
+    await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={TRANSLADO} />)
+    await screen.findByText('Seu Raimundo')
+    await press('+ Field de texto')
+    await fireEvent.changeText(screen.getAllByLabelText('Nome do Field').at(-1)!, 'Um')
+    await press('+ Field de texto')
+    await fireEvent.changeText(screen.getAllByLabelText('Nome do Field').at(-1)!, 'Dois')
+    const add = itemsRepository.addField
+    const adding = jest.spyOn(itemsRepository, 'addField')
+    adding.mockImplementationOnce(add).mockRejectedValueOnce(networkError())
+    const reading = jest.spyOn(scheduleRepository, 'get').mockRejectedValue(networkError())
+
+    await press('Salvar')
+    await press('Salvar')
+    expect(adding).toHaveBeenCalledTimes(2)
+    expect(screen.getByText(networkError().message)).toBeOnTheScreen()
+    reading.mockRestore()
+    await press('Salvar')
+
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
+    const added = (await fieldsOf(TRANSLADO)).filter((f) => f.type === 'TEXT')
+    expect(added.map((f) => f.name)).toEqual(['Um', 'Dois'])
+    jest.restoreAllMocks()
+    for (const { id } of added) await mockBackend.deleteField(BRUNO, MANAUS, TRANSLADO, id)
   })
 
   it('says why it was refused, and links nothing', async () => {

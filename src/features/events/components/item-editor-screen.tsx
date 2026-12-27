@@ -16,6 +16,7 @@ import { Badge, Button, Notice, TextField } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { dateFromTyping, typingTime } from '@/shared/domain/local-dates'
 import { TIMEZONE_CHOICES, timezoneCity, timezoneLabel } from '@/shared/domain/timezones'
+import { networkError } from '@/shared/lib/api-error'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import type { Event, EventItem, EventItemChanges, EventItemInput } from '../api'
@@ -271,27 +272,38 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
   }
   /**
    * A save that failed halfway wrote some of it: the item read now, whole, is what the next try is
-   * compared with, or it would write that again.
+   * compared with, or it would write that again. `null` with no answer (`mustRead` stays on, and
+   * the next try reads before writing) or once the editor is closed.
    */
+  const mustRead = useRef(false)
   const readAfterFailure = async () => {
-    if (!base) return
+    if (!base) return null
+    mustRead.current = true
     setReadingAgain(true)
     const { data, isSuccess } = await schedule.refetch()
     const open = latest.current
-    if (!open) return
+    if (!open) return null
     setReadingAgain(false)
-    const now = isSuccess && scheduleItems(data).find((i) => i.id === base.id)
-    if (!now || !open.base) return
-    setDraft(withPeopleReadAgain({ draft: open.draft, base: open.base }, now).draft)
+    if (!isSuccess) return null
+    mustRead.current = false
+    const now = scheduleItems(data).find((i) => i.id === base.id)
+    if (!now || !open.base) return open
+    const { draft: merged } = withPeopleReadAgain({ draft: open.draft, base: open.base }, now)
+    setDraft(merged)
     setBase(now)
+    return { draft: merged, base: now }
   }
   const submit = async (chosen: SaveAction) => {
     setAction(chosen)
     const { errors: found } = check(draft, base)
     setErrors(found)
     if (Object.keys(found).length > 0) return
-    const toSave = await readToSave()
-    if (!toSave) return
+    const toSave = await (mustRead.current ? readAfterFailure() : readToSave())
+    if (!toSave) {
+      // Closed, nothing shows; still open, there was no answer to compare the draft with.
+      if (latest.current) setErrors(errorsFromApi(networkError()))
+      return
+    }
     // Checked again: it may have been typed in while the item was read.
     const checked = check(toSave.draft, toSave.base)
     setErrors(checked.errors)
