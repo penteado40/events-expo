@@ -50,6 +50,15 @@ const ICONS = {
     <Path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />
   ),
   edit: <Path d="M4 20h4L19 9l-4-4L4 16z" />,
+  order: <Path d="M8 4v16M8 4 4 8M8 4l4 4M16 20V4M16 20l-4-4M16 20l4-4" />,
+  /** Filled dots (D-Ordenar): the handle a row is dragged by. */
+  drag: (
+    <>
+      {[6, 12, 18].flatMap((y) =>
+        [9, 15].map((x) => <Circle key={`${x}-${y}`} cx={x} cy={y} r={0.7} />),
+      )}
+    </>
+  ),
   block: (
     <>
       <Circle cx={12} cy={12} r={9} />

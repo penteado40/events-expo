@@ -65,6 +65,16 @@ const eventItemCancelled = () =>
     'EVENT_ITEM_CANCELLED',
     'O Event item está cancelado: nada nele muda até ser descancelado.',
   )
+const eventItemOrderMixed = () =>
+  new ApiError(
+    'EVENT_ITEM_ORDER_MIXED',
+    'Só se ordenam Event items onde a hora não decide: todos sem data, todos do mesmo dia sem hora ou todos do mesmo dia e hora.',
+  )
+const eventItemOrderIncomplete = () =>
+  new ApiError(
+    'EVENT_ITEM_ORDER_INCOMPLETE',
+    'A nova ordem precisa trazer todos os Event items empatados, como estão agora.',
+  )
 const eventItemNotCancelled = () =>
   new ApiError('EVENT_ITEM_NOT_CANCELLED', 'O Event item não está cancelado.')
 /**
@@ -309,6 +319,9 @@ export type ItemFieldBody = {
 
 /** The body of `PUT …/items/:itemId/fields/order`. */
 export type FieldOrderBody = { fieldIds?: number[] }
+
+/** The body of `PUT …/items/order`. */
+export type ItemOrderBody = { itemIds?: number[] }
 
 const FIELD_NAME_MAX = 100
 const FIELD_VALUE_MAX = 2000
@@ -1429,10 +1442,42 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
     },
 
     /**
+     * `PUT /events/:id/items/order`: a whole group of items where the time does not decide, in the
+     * new order. The order of the production is that of `data.items`: the group is dealt again over
+     * the places it had, so no other item moves. Whoever reordered is the Author of each that moves
+     * (events-api ADR-0013). A Cancelled item is ordered too: the order is the Event's.
+     */
+    async orderItems(identity: VerifiedIdentity | null, eventId: number, body: ItemOrderBody) {
+      await delay()
+      const asker = requester(identity)
+      const ids = body.itemIds
+      if (!Array.isArray(ids) || ids.length === 0 || new Set(ids).size !== ids.length) {
+        throw validationError([{ path: 'itemIds', message: 'Envie cada Event item uma vez.' }])
+      }
+      reachItemsOf(asker, eventId)
+      const ordered = ids.map((id) => {
+        const row = data.items.find((i) => i.id === id && i.eventId === eventId)
+        if (!row) throw notFound()
+        return row
+      })
+      const tied = (i: EventItemRow) =>
+        i.eventId === eventId && i.date === ordered[0].date && i.time === ordered[0].time
+      if (!ordered.every(tied)) throw eventItemOrderMixed()
+      const places = data.items.flatMap((i, index) => (tied(i) ? [index] : []))
+      if (places.length !== ordered.length) throw eventItemOrderIncomplete()
+      const at = new Date().toISOString()
+      places.forEach((place, index) => {
+        if (data.items[place] === ordered[index]) return
+        data.items[place] = ordered[index]
+        Object.assign(ordered[index], { updatedAt: at, updatedById: asker.id })
+      })
+    },
+
+    /**
      * `GET /events/:id/schedule` (PROJ-187): any Group member and the Super admin, each with only
      * the items that reach them. The production (an Owner, or the Super admin) sees every item; a
      * Viewer only the published and Cancelled ones of a published Event they go to, so an empty
-     * schedule otherwise: where and when are the Event's own. The General info in creation order;
+     * schedule otherwise: where and when are the Event's own. The General info in the production's order;
      * the Timeline only the days with items, in date order, outside the period too, each untimed
      * first and then by time. Each item and the Event marked since the person's Last seen
      * (PROJ-202), with the new items and the ghosts (PROJ-207).

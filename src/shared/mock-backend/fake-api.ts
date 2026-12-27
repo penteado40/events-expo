@@ -8,6 +8,7 @@ import {
   type FieldOrderBody,
   type GroupBody,
   type ItemFieldBody,
+  type ItemOrderBody,
   type MeChanges,
   type MockBackend,
   type NewMemberBody,
@@ -33,6 +34,8 @@ const STATUS_BY_CODE: Record<string, number> = {
   USER_DEACTIVATED: 401,
   EVENT_PERIOD_INVALID: 400,
   EVENT_ITEM_TIME_WITHOUT_DATE: 400,
+  EVENT_ITEM_ORDER_MIXED: 400,
+  EVENT_ITEM_ORDER_INCOMPLETE: 409,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   USER_ALREADY_ACTIVE: 409,
@@ -162,6 +165,13 @@ export function createFakeApi({
       const items = route.match(/^POST \/events\/(\d+)\/items$/)
       if (items) {
         return json(201, { data: await backend.createItem(identity, Number(items[1]), itemBody()) })
+      }
+      const itemOrder = route.match(/^PUT \/events\/(\d+)\/items\/order$/)
+      if (itemOrder) {
+        const orderBody = JSON.parse(String(init?.body ?? '{}')) as ItemOrderBody
+        await backend.orderItems(identity, Number(itemOrder[1]), orderBody)
+        // The API answers the whole schedule, with no marks: the app does not read it.
+        return json(200, { data: { generalInfo: [], timeline: [] } })
       }
       const item = route.match(/^(PATCH|DELETE) \/events\/(\d+)\/items\/(\d+)$/)
       if (item?.[1] === 'PATCH') {

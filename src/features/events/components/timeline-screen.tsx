@@ -19,6 +19,7 @@ import {
   ConfirmSheet,
   ErrorState,
   Icon,
+  Notice,
   OfflineNotice,
   Sheet,
   TimelineSkeleton,
@@ -37,9 +38,11 @@ import { showsAsFinished } from '../finished-event'
 import { useEvent } from '../hooks/use-event'
 import { groupEventsQueryKey } from '../hooks/use-group-events'
 import { useMarkSeen } from '../hooks/use-mark-seen'
+import { useItemOrderFailure } from '../hooks/use-item-order'
 import { useDeleteItem, useMoveItem, type ItemMove } from '../hooks/use-item-writes'
 import { usePullRefresh } from '../hooks/use-pull-refresh'
 import { useSchedule } from '../hooks/use-schedule'
+import { orderBlocks } from '../item-order'
 import {
   audienceMark,
   DRAFT_BADGE,
@@ -138,6 +141,7 @@ export function TimelineScreen({
         can={can}
         viewerId={user.id}
         embedded={embedded}
+        orders={orderBlocks(schedule.data).length > 0}
         offline={offline}
       />
     )
@@ -164,6 +168,7 @@ function Timeline({
   can,
   viewerId,
   embedded,
+  orders,
   offline,
 }: {
   event: Event
@@ -172,6 +177,8 @@ function Timeline({
   can: EventPermissions
   viewerId: number
   embedded: boolean
+  /** Whether some of the items can be put in order by hand: the time does not decide them all. */
+  orders: boolean
   /** The last read is what shows: when it is from, and how to read again. */
   offline: LastRead | null
 }) {
@@ -186,6 +193,7 @@ function Timeline({
   // Opened on today's day, once: later layouts (a refresh) leave the scroll where the person is.
   const scrolledToToday = useRef(false)
   const groupName = useSession((state) => groupNameIn(state.session?.user, event.groupId))
+  const orderFailure = useItemOrderFailure(event.id)
   const [chosen, setChosen] = useState<ItemLine | null>(null)
   const [selectedDay, setSelectedDay] = useState<string | null>(
     initialDay(lines, event.period.timezone),
@@ -220,10 +228,14 @@ function Timeline({
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <ScrollView
         ref={scroll}
+        testID="timeline-scroll"
         refreshControl={
           <RefreshControl
             refreshing={refresh.refreshing}
-            onRefresh={refresh.onRefresh}
+            onRefresh={() => {
+              orderFailure.dismiss()
+              return refresh.onRefresh()
+            }}
             tintColor={colors.action}
           />
         }
@@ -321,6 +333,9 @@ function Timeline({
           {offline && (
             <OfflineNotice readAt={offline.readAt} onRetry={offline.retry} error={offline.error} />
           )}
+          {orderFailure.message && (
+            <Notice message={orderFailure.message} onRetry={orderFailure.retry} />
+          )}
           {event.cancelled && <CancelledNotice hasSchedule={!lines.isEmpty} />}
           {lines.isEmpty &&
             (!production && isNotOutYet(event, lines) ? (
@@ -404,6 +419,7 @@ function Timeline({
           role={role}
           line={chosen}
           viewerId={viewerId}
+          orders={orders && editable}
           onClose={() => setChosen(null)}
         />
       )}
@@ -693,19 +709,22 @@ function ItemRow({
 /**
  * D-AcoesItem by the item's state (`itemActions`), under its last change ("Alterado por Bruno
  * Reis há 2 h"): in Draft, "Editar", "Publicar" and "Apagar" (with a confirmation); published,
- * "Editar" and "Cancelar item"; Cancelled, only "Descancelar".
+ * "Editar" and "Cancelar item"; Cancelled, only "Descancelar". "Mudar a ordem" goes to the Event's
+ * manual order from any item, a Cancelled one too, where there is something to order.
  */
 function ItemActions({
   event,
   role,
   line,
   viewerId,
+  orders,
   onClose,
 }: {
   event: Event
   role: GroupRole
   line: ItemLine
   viewerId: number
+  orders: boolean
   onClose: () => void
 }) {
   const { colors } = useTheme()
@@ -774,6 +793,17 @@ function ItemActions({
           onPress={() => {
             onClose()
             router.push(`/events/${event.id}/items/${line.id}/edit`)
+          }}
+        />
+      )}
+      {orders && (
+        <Button
+          label="Mudar a ordem"
+          variant="row"
+          icon={<Icon name="order" size={20} color={colors.link} />}
+          onPress={() => {
+            onClose()
+            router.push(`/events/${event.id}/order`)
           }}
         />
       )}

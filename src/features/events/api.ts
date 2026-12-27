@@ -144,6 +144,8 @@ export function createHttpEventItemsRepository(http: HttpClient): EventItemsRepo
       http.send('DELETE', `/events/${eventId}/items/${itemId}/fields/${fieldId}`),
     orderFields: (eventId, itemId, fieldIds) =>
       http.send('PUT', `/events/${eventId}/items/${itemId}/fields/order`, { body: { fieldIds } }),
+    orderItems: (eventId, itemIds) =>
+      http.send('PUT', `/events/${eventId}/items/order`, { body: { itemIds } }),
   }
 }
 

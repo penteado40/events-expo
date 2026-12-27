@@ -243,6 +243,16 @@ export interface EventItemsRepository {
    * `VALIDATION_ERROR`.
    */
   orderFields(eventId: number, itemId: number, fieldIds: number[]): Promise<void>
+  /**
+   * `PUT /events/:id/items/order`: the items of one group where the time does not decide (the
+   * General info, one day with no time, one day at the same time), all of them, in the new order.
+   * Only the production sees that Change: it marks nothing for the Participants. A repeated or
+   * missing id is `VALIDATION_ERROR`; items of more than one group, `EVENT_ITEM_ORDER_MIXED`; one
+   * left out (also when it came meanwhile), `EVENT_ITEM_ORDER_INCOMPLETE`; one of another Event,
+   * `NOT_FOUND`; otherwise errors as `create`. The API answers the schedule without its marks, so
+   * the app reads it again instead.
+   */
+  orderItems(eventId: number, itemIds: number[]): Promise<void>
 }
 
 /** Mirrors the events-api's `GET /events/:id/schedule`. */
