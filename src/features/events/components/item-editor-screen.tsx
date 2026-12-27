@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   KeyboardAvoidingView,
   Platform,
@@ -16,6 +16,7 @@ import { Badge, Button, Notice, TextField } from '@/shared/components/ui'
 import { autoTone } from '@/shared/domain/auto-tone'
 import { dateFromTyping, typingTime } from '@/shared/domain/local-dates'
 import { TIMEZONE_CHOICES, timezoneCity, timezoneLabel } from '@/shared/domain/timezones'
+import { networkError } from '@/shared/lib/api-error'
 import { fonts, palette, spacing, textStyles, useTheme } from '@/shared/theme'
 
 import type { Event, EventItem, EventItemChanges, EventItemInput } from '../api'
@@ -53,6 +54,7 @@ import {
   highlightedBy,
   initialItemDraft,
   itemDraftInput,
+  linkLooseName,
   moveField,
   placeZoneDiffers,
   removeField,
@@ -61,10 +63,12 @@ import {
   setNotesVisibility,
   toggleHighlight,
   toggleItemHighlight,
+  withPeopleReadAgain,
   type FieldTextChanges,
   type ItemDraft,
   type ItemDraftErrors,
 } from '../item-draft'
+import { itemsWithLooseName } from '../loose-names'
 import { scheduleItems } from '../schedule-lines'
 import { DRAFT_BADGE, lastChangeText } from '../item-state'
 import { AudienceChips } from './audience-chips'
@@ -72,6 +76,7 @@ import { AudienceSheet } from './audience-sheet'
 import { EditableEvent, Waiting } from './editable-event'
 import { DateField } from './date-field'
 import { ItemFields } from './item-fields'
+import { LinkLooseNameSheet } from './link-loose-name-sheet'
 import { PlaceZone } from './place-zone'
 import { SummarySwitch } from './summary-switch'
 import { TimezoneSheet } from './timezone-sheet'
@@ -139,7 +144,7 @@ function EditItem({ event, item }: { event: Event; item: EventItem }) {
       saveLabel="Salvar"
       inDraft={item.state === 'DRAFT'}
       saving={update.isPending}
-      check={(draft) => itemDraftInput(draft, item)}
+      check={(draft, base = item) => itemDraftInput(draft, base)}
       send={update.mutateAsync}
       onSaved={() => router.back()}
     />
@@ -155,7 +160,8 @@ type ItemEditorViewProps<Input> = {
   /** An item in Draft (or born in Draft): "RASCUNHO" on the cover, and "Publicar" by "Salvar". */
   inDraft: boolean
   saving: boolean
-  check: (draft: ItemDraft) => { errors: ItemDraftErrors; input: Input | null }
+  /** `base` is the item as the draft knows it, to send only what changed. */
+  check: (draft: ItemDraft, base?: EventItem) => { errors: ItemDraftErrors; input: Input | null }
   /** The item's payload (`null`: nothing of it changed), its Fields' writes, and the action. */
   send: (save: ItemSave<Input | null>) => Promise<unknown> | null
   onSaved: () => void
@@ -196,6 +202,30 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
   const [picking, setPicking] = useState(false)
   const [choosingAudience, setChoosingAudience] = useState(false)
   const [action, setAction] = useState<SaveAction>('save')
+  // What the draft is compared with: the item as it opened, only its people read again since.
+  const [base, setBase] = useState(item)
+  const [read, setRead] = useState(item)
+  if (item && item !== read) {
+    setRead(item)
+    if (base) {
+      const next = withPeopleReadAgain({ draft, base }, item)
+      setDraft(next.draft)
+      setBase(next.base)
+    }
+  }
+  /** What is on screen, for a save that waited for a read; `null` once the editor is closed. */
+  const latest = useRef<{ draft: ItemDraft; base?: EventItem } | null>(null)
+  useEffect(() => {
+    latest.current = { draft, base }
+    return () => {
+      latest.current = null
+    }
+  }, [draft, base])
+  const schedule = useSchedule(event.id)
+  const [readingAgain, setReadingAgain] = useState(false)
+  /** The loose name being linked, with the items to show while the sheet goes away. */
+  const [linking, setLinking] = useState<{ name: string; items: EventItem[]; n: number }>()
+  const [linkOpen, setLinkOpen] = useState(false)
   const canAddPeopleFields = peopleFieldsAvailable()
   const canChooseParticipants = canAddPeopleFields && participantsAvailable()
   const canChooseAudience = audienceAvailable() && participantsAvailable()
@@ -220,12 +250,65 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
     if (key)
       setErrors((current) => ({ ...current, [fieldErrorKey(key)]: undefined, form: undefined }))
   }
+  /**
+   * The draft to save and what to compare it with; `null` once the editor is closed. The people of
+   * a Field are written whole, so when they changed the item is read again first: a loose name
+   * linked on another device meanwhile would come back in the person's place. With no answer, what
+   * was read before stands.
+   */
+  const readToSave = async () => {
+    if (!base || !fieldWrites(draft, base).update.some(({ changes }) => 'people' in changes)) {
+      return { draft, base }
+    }
+    setReadingAgain(true)
+    const { data } = await schedule.refetch()
+    const open = latest.current
+    if (!open) return null
+    setReadingAgain(false)
+    const now = data && scheduleItems(data).find((i) => i.id === base.id)
+    return now && open.base
+      ? withPeopleReadAgain({ draft: open.draft, base: open.base }, now)
+      : open
+  }
+  /**
+   * A save that failed halfway wrote some of it: the item read now, whole, is what the next try is
+   * compared with, or it would write that again. `null` with no answer (`mustRead` stays on, and
+   * the next try reads before writing) or once the editor is closed.
+   */
+  const mustRead = useRef(false)
+  const readAfterFailure = async () => {
+    if (!base) return null
+    mustRead.current = true
+    setReadingAgain(true)
+    const { data, isSuccess } = await schedule.refetch()
+    const open = latest.current
+    if (!open) return null
+    setReadingAgain(false)
+    if (!isSuccess) return null
+    mustRead.current = false
+    const now = scheduleItems(data).find((i) => i.id === base.id)
+    if (!now || !open.base) return open
+    const { draft: merged } = withPeopleReadAgain({ draft: open.draft, base: open.base }, now)
+    setDraft(merged)
+    setBase(now)
+    return { draft: merged, base: now }
+  }
   const submit = async (chosen: SaveAction) => {
     setAction(chosen)
-    const checked = check(draft)
+    const { errors: found } = check(draft, base)
+    setErrors(found)
+    if (Object.keys(found).length > 0) return
+    const toSave = await (mustRead.current ? readAfterFailure() : readToSave())
+    if (!toSave) {
+      // Closed, nothing shows; still open, there was no answer to compare the draft with.
+      if (latest.current) setErrors(errorsFromApi(networkError()))
+      return
+    }
+    // Checked again: it may have been typed in while the item was read.
+    const checked = check(toSave.draft, toSave.base)
     setErrors(checked.errors)
     if (Object.keys(checked.errors).length > 0) return
-    const fields = fieldWrites(draft, item)
+    const fields = fieldWrites(toSave.draft, toSave.base)
     if (!checked.input && !hasFieldWrites(fields) && chosen === 'save') return onSaved()
     try {
       await send({ input: checked.input, fields, action: chosen })
@@ -235,9 +318,15 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
       setErrors(refused)
       // Someone chosen left the Event meanwhile: read who goes again, to mark them in "Quem vê".
       if (refused.audience) void participants.refetch()
+      await readAfterFailure()
     }
   }
 
+  const busy = saving || readingAgain
+  const linkedItems =
+    linkOpen && linking && schedule.data
+      ? itemsWithLooseName(schedule.data, linking.name)
+      : (linking?.items ?? [])
   const eventTimezone = event.period.timezone
   // The offsets shown are those of the item's day, or of the Event's first day without one.
   const offsetOn = dateFromTyping(draft.date) ?? event.period.startDate
@@ -399,6 +488,19 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
                 editFields((d) => editPersonalNote(d, key, personKey, note), key),
               onVisibility: (key, visibility) =>
                 editFields((d) => setNotesVisibility(d, key, visibility), key),
+              canLink: (name) =>
+                canChooseParticipants &&
+                !!participantChoices &&
+                !!schedule.data &&
+                itemsWithLooseName(schedule.data, name).length > 0,
+              onLink: (name) => {
+                if (!schedule.data) return
+                const items = itemsWithLooseName(schedule.data, name)
+                // Read again: the link also reaches an item that got the name meanwhile.
+                void schedule.refetch()
+                setLinking((last) => ({ name, items, n: (last?.n ?? 0) + 1 }))
+                setLinkOpen(true)
+              },
             }}
           />
           {errors.form && <Notice message={errors.form} />}
@@ -412,22 +514,40 @@ function ItemEditorView<Input extends EventItemInput | EventItemChanges>({
         <Button
           label={saveLabel}
           variant={inDraft ? 'secondary' : 'primary'}
-          loading={saving && action === 'save'}
-          disabled={saving}
+          loading={busy && action === 'save'}
+          disabled={busy}
           onPress={() => submit('save')}
           style={styles.footerButton}
         />
         {inDraft && (
           <Button
             label="Publicar"
-            loading={saving && action === 'saveAndPublish'}
-            disabled={saving}
+            loading={busy && action === 'saveAndPublish'}
+            disabled={busy}
             onPress={() => submit('saveAndPublish')}
             style={styles.publish}
           />
         )}
       </View>
 
+      {linking && participantChoices && (
+        <LinkLooseNameSheet
+          // Each opening starts from choosing who.
+          key={linking.n}
+          visible={linkOpen}
+          event={event}
+          name={linking.name}
+          items={linkedItems}
+          reading={schedule.isFetching}
+          participants={participantChoices}
+          onLinked={(person) => {
+            editFields((d) => linkLooseName(d, linking.name, person))
+            setLinking({ ...linking, items: linkedItems })
+            setLinkOpen(false)
+          }}
+          onClose={() => setLinkOpen(false)}
+        />
+      )}
       <TimezoneSheet
         visible={picking}
         title="Fuso do lugar"

@@ -1331,3 +1331,54 @@ describe.each(implementations)('EventItemsRepository.orderItems contract (%s)', 
     })
   })
 })
+
+describe.each(implementations)('EventItemsRepository.linkLooseName contract (%s)', (_, create) => {
+  const TRANSLADO = 8
+  const PASSAGEM = 6
+  const JACQUE = 4
+  const RAIMUNDO = 'Seu Raimundo'
+  const peopleOf = async (schedule: ReturnType<typeof create>['schedule'], itemId: number) => {
+    const { generalInfo, timeline } = await schedule.get(MANAUS)
+    return [...generalInfo, ...timeline.flatMap((d) => d.items)]
+      .find((i) => i.id === itemId)!
+      .fields.flatMap((f) => (f.type === 'PEOPLE' ? [f.people.map((p) => p.name)] : []))
+  }
+
+  it('puts the Participant in the place of the name in the whole Event, a Cancelled item too', async () => {
+    const { items, schedule } = create(BRUNO)
+    await items.addField(MANAUS, PASSAGEM, {
+      type: 'PEOPLE',
+      name: 'Van',
+      people: [{ name: RAIMUNDO }, { name: 'Dona Célia' }, { userId: LU_ID }],
+    })
+    await items.cancel(MANAUS, PASSAGEM)
+
+    const linked = await items.linkLooseName(MANAUS, { name: RAIMUNDO, userId: JACQUE })
+
+    expect(linked.map((f) => f.name).sort()).toEqual(['Carro 1 - EC', 'Van'])
+    expect(await peopleOf(schedule, TRANSLADO)).toEqual([
+      ['Matias Costa', 'Lu Andrade', 'Jacque Moreira'],
+    ])
+    expect(await peopleOf(schedule, PASSAGEM)).toEqual([
+      ['Jacque Moreira', 'Dona Célia', 'Lu Andrade'],
+    ])
+  })
+
+  it('only takes the name out where the person already is', async () => {
+    const { items, schedule } = create(BRUNO)
+
+    await items.linkLooseName(MANAUS, { name: RAIMUNDO, userId: LU_ID })
+
+    expect(await peopleOf(schedule, TRANSLADO)).toEqual([['Matias Costa', 'Lu Andrade']])
+  })
+
+  it.each([
+    ['someone not going', BRUNO, MANAUS, { name: RAIMUNDO, userId: 9 }, 'NOT_A_PARTICIPANT'],
+    ['a name in no Field', BRUNO, MANAUS, { name: 'Outro', userId: LU_ID }, 'NOT_FOUND'],
+    ['a Viewer', LU, MANAUS, { name: RAIMUNDO, userId: LU_ID }, 'FORBIDDEN'],
+    ['someone outside', ANA, MANAUS, { name: RAIMUNDO, userId: LU_ID }, 'NOT_FOUND'],
+    ['a Cancelled Event', BRUNO, FESTIVAL, { name: RAIMUNDO, userId: LU_ID }, 'EVENT_CANCELLED'],
+  ])('refuses %s', async (_case, email, eventId, link, code) => {
+    await expect(create(email).items.linkLooseName(eventId, link)).rejects.toMatchObject({ code })
+  })
+})

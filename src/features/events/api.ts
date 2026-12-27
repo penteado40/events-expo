@@ -46,6 +46,7 @@ export type {
   TextFieldInput,
   AddressFieldInput,
   ItemPlaceInput,
+  LooseNameLink,
   ParticipantsFrom,
   ParticipantsRepository,
   ScheduleRepository,
@@ -146,6 +147,11 @@ export function createHttpEventItemsRepository(http: HttpClient): EventItemsRepo
       http.send('PUT', `/events/${eventId}/items/${itemId}/fields/order`, { body: { fieldIds } }),
     orderItems: (eventId, itemIds) =>
       http.send('PUT', `/events/${eventId}/items/order`, { body: { itemIds } }),
+    linkLooseName: (eventId, link) =>
+      http.post(`/events/${eventId}/loose-names/link`, {
+        body: link,
+        schema: z.array(itemFieldSchema),
+      }),
   }
 }
 
