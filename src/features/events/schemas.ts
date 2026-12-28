@@ -109,8 +109,9 @@ export const personalNotesVisibilitySchema = z.enum(['PRIVATE', 'ALL'])
 export type PersonalNotesVisibility = z.infer<typeof personalNotesVisibilitySchema>
 
 /**
- * One person in a Field of people (events-api PROJ-201, PROJ-203; the Personal note, PROJ-204, and
- * who left the Event are not sent there yet): a Participant (`userId`), or a loose name of someone
+ * One person in a Field of people (events-api PROJ-201, PROJ-203), with their Personal note
+ * (PROJ-204), `null` where the reader may not see it; who left the Event (PROJ-205) is not sent
+ * there yet: a Participant (`userId`), or a loose name of someone
  * with no login (`userId: null`), which only shows there. `outOfEvent` marks a User who stopped being a
  * Participant and stays in the Field until the production takes them out.
  */
@@ -141,9 +142,8 @@ export type PeopleField = z.infer<typeof peopleFieldSchema>
 /**
  * A Field as the events-api sends it (PROJ-198, PROJ-201, PROJ-203): `kind` instead of `type`, and
  * one `value`, the text of a TEXT Field or the people of a PEOPLE one (`{ userId, name }` or a
- * loose `{ name }`), and its Highlight (PROJ-200), off where it is not sent. It has no Personal
- * notes or out-of-Event mark yet (PROJ-204, PROJ-205), so they come off: no notes, nobody out of
- * the Event. What already has the app's shape (the mock) passes through.
+ * loose `{ name }`), each with their Personal note (PROJ-204), and its Highlight (PROJ-200), off
+ * where it is not sent. It has no out-of-Event mark yet (PROJ-205): nobody is out of the Event. What already has the app's shape (the mock) passes through.
  */
 function fromApiField(raw: unknown): unknown {
   if (typeof raw !== 'object' || raw === null || !('kind' in raw)) return raw

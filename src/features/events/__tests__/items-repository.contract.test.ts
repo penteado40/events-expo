@@ -7,7 +7,7 @@ import {
   createHttpParticipantsRepository,
   createHttpScheduleRepository,
 } from '../api'
-import type { EventItemInput } from '../api'
+import type { EventItemInput, FieldPersonInput } from '../repository'
 import {
   createMockEventItemsRepository,
   createMockEventsRepository,
@@ -162,9 +162,6 @@ describe.each(implementations)('ScheduleRepository contract (%s)', (_, createRep
 describe.each(implementations)(
   'ScheduleRepository contract, for a Viewer (%s)',
   (_, createRepository) => {
-    /** Personal notes come only from the mock: the events-api has none yet (PROJ-204). */
-    const NOTES = createRepository(BRUNO).items.personalNotesAvailable()
-    const note = (text: string) => (NOTES ? text : null)
     const CHECK_IN = 4
 
     it('gives a Participant the schedule of a published Event, the eve outside the period too', async () => {
@@ -209,11 +206,11 @@ describe.each(implementations)(
       }
 
       expect(people('Quarto 101')).toEqual([
-        ['Lu Andrade', note('Cama extra pedida')],
+        ['Lu Andrade', 'Cama extra pedida'],
         ['Jacque Moreira', null],
       ])
       expect(people('Quarto 102')).toEqual([
-        ['Matias Costa', note('Acorda cedo')],
+        ['Matias Costa', 'Acorda cedo'],
         ['Bruno Reis', null],
       ])
     })
@@ -738,126 +735,118 @@ describe.each(implementations)('Text Fields contract (%s)', (_, createRepository
   })
 })
 
-describe.each(implementations)('Fields of people contract (%s)', (_, createRepository) => {
-  /** Translado de volta, Sunday 00:40, with Carro 1 - EC. */
-  const TRANSLADO = 8
-  const CARRO_1 = 3
-  const MATIAS = 3
-  const JACQUE = 4
-  const LU_ID = 5
-  /** Tiago Souza: in Vocal Livre, but not going to Saída Manaus. */
-  const TIAGO = 9
-  /**
-   * The events-api has no Personal notes (PROJ-204, PROJ-205) nor "fora do Event" yet: over HTTP
-   * a Field of people reads only its people, by id and name, and its Highlight (PROJ-200).
-   */
-  const NOTES = createRepository(BRUNO).items.personalNotesAvailable()
-  const note = (text: string) => (NOTES ? text : null)
-  const visibility = (shown: 'PRIVATE' | 'ALL') => (NOTES ? shown : 'PRIVATE')
+describe.each(implementations)(
+  'Fields of people contract (%s)',
+  (implementation, createRepository) => {
+    /** Translado de volta, Sunday 00:40, with Carro 1 - EC. */
+    const TRANSLADO = 8
+    const CARRO_1 = 3
+    const MATIAS = 3
+    const JACQUE = 4
+    const LU_ID = 5
+    /** Tiago Souza: in Vocal Livre, but not going to Saída Manaus. */
+    const TIAGO = 9
 
-  const fieldOf = async (
-    schedule: ReturnType<typeof createRepository>['schedule'],
-    itemId: number,
-    fieldId: number,
-  ) => {
-    const { generalInfo, timeline } = await schedule.get(MANAUS)
-    return [...generalInfo, ...timeline.flatMap((d) => d.items)]
-      .find((i) => i.id === itemId)!
-      .fields.find((f) => f.id === fieldId)!
-  }
+    const fieldOf = async (
+      schedule: ReturnType<typeof createRepository>['schedule'],
+      itemId: number,
+      fieldId: number,
+    ) => {
+      const { generalInfo, timeline } = await schedule.get(MANAUS)
+      return [...generalInfo, ...timeline.flatMap((d) => d.items)]
+        .find((i) => i.id === itemId)!
+        .fields.find((f) => f.id === fieldId)!
+    }
 
-  it('gives a Field of people its people in order, with names, Personal notes and the loose name', async () => {
-    const { schedule } = createRepository(BRUNO)
+    it('gives a Field of people its people in order, with names, Personal notes and the loose name', async () => {
+      const { schedule } = createRepository(BRUNO)
 
-    expect(await fieldOf(schedule, TRANSLADO, CARRO_1)).toEqual({
-      id: CARRO_1,
-      type: 'PEOPLE',
-      name: 'Carro 1 - EC',
-      highlight: true,
-      personalNotesVisibility: 'PRIVATE',
-      people: [
-        {
-          userId: MATIAS,
-          name: 'Matias Costa',
-          personalNote: note('dirigindo'),
-          outOfEvent: false,
-        },
-        { userId: LU_ID, name: 'Lu Andrade', personalNote: null, outOfEvent: false },
-        { userId: null, name: 'Seu Raimundo', personalNote: null, outOfEvent: false },
-      ],
-    })
-  })
-
-  it('adds a Field of people with Participants and loose names, trimmed, notes only for each one unless asked', async () => {
-    const { items } = createRepository(BRUNO)
-
-    const added = await items.addField(MANAUS, PASSAGEM, {
-      type: 'PEOPLE',
-      name: ' Quarto 101 ',
-      people: [
-        { userId: JACQUE, personalNote: ' LOC4X2 ' },
-        { name: ' Dona Célia ', personalNote: '  ' },
-      ],
-    })
-    const shown = await items.addField(MANAUS, PASSAGEM, {
-      type: 'PEOPLE',
-      name: 'Carro 2',
-      personalNotesVisibility: 'ALL',
-      people: [],
+      expect(await fieldOf(schedule, TRANSLADO, CARRO_1)).toEqual({
+        id: CARRO_1,
+        type: 'PEOPLE',
+        name: 'Carro 1 - EC',
+        highlight: true,
+        personalNotesVisibility: 'PRIVATE',
+        people: [
+          {
+            userId: MATIAS,
+            name: 'Matias Costa',
+            personalNote: 'dirigindo',
+            outOfEvent: false,
+          },
+          { userId: LU_ID, name: 'Lu Andrade', personalNote: null, outOfEvent: false },
+          { userId: null, name: 'Seu Raimundo', personalNote: null, outOfEvent: false },
+        ],
+      })
     })
 
-    expect(added).toEqual({
-      id: expect.any(Number),
-      type: 'PEOPLE',
-      name: 'Quarto 101',
-      highlight: false,
-      personalNotesVisibility: 'PRIVATE',
-      people: [
-        { userId: JACQUE, name: 'Jacque Moreira', personalNote: note('LOC4X2'), outOfEvent: false },
-        { userId: null, name: 'Dona Célia', personalNote: null, outOfEvent: false },
-      ],
+    it('adds a Field of people with Participants and loose names, trimmed, notes only for each one unless asked', async () => {
+      const { items } = createRepository(BRUNO)
+
+      const added = await items.addField(MANAUS, PASSAGEM, {
+        type: 'PEOPLE',
+        name: ' Quarto 101 ',
+        people: [
+          { userId: JACQUE, personalNote: ' LOC4X2 ' },
+          { name: ' Dona Célia ', personalNote: '  ' },
+        ],
+      })
+      const shown = await items.addField(MANAUS, PASSAGEM, {
+        type: 'PEOPLE',
+        name: 'Carro 2',
+        personalNotesVisibility: 'ALL',
+        people: [],
+      })
+
+      expect(added).toEqual({
+        id: expect.any(Number),
+        type: 'PEOPLE',
+        name: 'Quarto 101',
+        highlight: false,
+        personalNotesVisibility: 'PRIVATE',
+        people: [
+          { userId: JACQUE, name: 'Jacque Moreira', personalNote: 'LOC4X2', outOfEvent: false },
+          { userId: null, name: 'Dona Célia', personalNote: null, outOfEvent: false },
+        ],
+      })
+      expect(shown).toMatchObject({ personalNotesVisibility: 'ALL', people: [] })
     })
-    expect(shown).toMatchObject({ personalNotesVisibility: visibility('ALL'), people: [] })
-  })
 
-  it('edits the people whole and who sees the notes, the rest staying', async () => {
-    const { items, schedule } = createRepository(BRUNO)
+    it('edits the people whole and who sees the notes, the rest staying', async () => {
+      const { items, schedule } = createRepository(BRUNO)
 
-    await items.updateField(MANAUS, TRANSLADO, CARRO_1, {
-      personalNotesVisibility: 'ALL',
-      people: [{ name: 'Seu Raimundo', personalNote: 'motorista' }, { userId: JACQUE }],
+      await items.updateField(MANAUS, TRANSLADO, CARRO_1, {
+        personalNotesVisibility: 'ALL',
+        people: [{ name: 'Seu Raimundo', personalNote: 'motorista' }, { userId: JACQUE }],
+      })
+
+      expect(await fieldOf(schedule, TRANSLADO, CARRO_1)).toMatchObject({
+        name: 'Carro 1 - EC',
+        highlight: true,
+        personalNotesVisibility: 'ALL',
+        people: [
+          { userId: null, name: 'Seu Raimundo', personalNote: 'motorista' },
+          { userId: JACQUE, name: 'Jacque Moreira', personalNote: null },
+        ],
+      })
     })
 
-    expect(await fieldOf(schedule, TRANSLADO, CARRO_1)).toMatchObject({
-      name: 'Carro 1 - EC',
-      highlight: true,
-      personalNotesVisibility: visibility('ALL'),
-      people: [
-        { userId: null, name: 'Seu Raimundo', personalNote: note('motorista') },
-        { userId: JACQUE, name: 'Jacque Moreira', personalNote: null },
-      ],
+    it.each([
+      ['a blank loose name', [{ name: '  ' }], 'people.0.name'],
+      ['a loose name over 100 characters', [{ name: 'x'.repeat(101) }], 'people.0.name'],
+      ['someone twice', [{ userId: 3 }, { userId: 3 }], 'people.1.userId'],
+    ] as const)('refuses %s with VALIDATION_ERROR naming it', async (_, people, path) => {
+      const { items } = createRepository(BRUNO)
+
+      await expect(
+        items.addField(MANAUS, PASSAGEM, { type: 'PEOPLE', name: 'Carro 2', people: [...people] }),
+      ).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR',
+        details: [expect.objectContaining({ path })],
+      })
     })
-  })
 
-  it.each([
-    ['a blank loose name', [{ name: '  ' }], 'people.0.name'],
-    ['a loose name over 100 characters', [{ name: 'x'.repeat(101) }], 'people.0.name'],
-    ['someone twice', [{ userId: 3 }, { userId: 3 }], 'people.1.userId'],
-  ] as const)('refuses %s with VALIDATION_ERROR naming it', async (_, people, path) => {
-    const { items } = createRepository(BRUNO)
-
-    await expect(
-      items.addField(MANAUS, PASSAGEM, { type: 'PEOPLE', name: 'Carro 2', people: [...people] }),
-    ).rejects.toMatchObject({
-      code: 'VALIDATION_ERROR',
-      details: [expect.objectContaining({ path })],
-    })
-  })
-
-  // Over HTTP the Personal note is not sent at all (the events-api has none yet).
-  ;(NOTES ? it : it.skip)(
-    'refuses a Personal note over 500 characters with VALIDATION_ERROR naming it',
-    async () => {
+    it('refuses a Personal note over 500 characters with VALIDATION_ERROR naming it', async () => {
       const { items } = createRepository(BRUNO)
 
       await expect(
@@ -870,63 +859,63 @@ describe.each(implementations)('Fields of people contract (%s)', (_, createRepos
         code: 'VALIDATION_ERROR',
         details: [expect.objectContaining({ path: 'people.0.personalNote' })],
       })
-    },
-  )
+    })
 
-  it('refuses a value in a Field of people, and people in a text Field, with VALIDATION_ERROR', async () => {
-    const { items } = createRepository(BRUNO)
+    it('refuses a value in a Field of people, and people in a text Field, with VALIDATION_ERROR', async () => {
+      const { items } = createRepository(BRUNO)
 
-    await expect(
-      items.updateField(MANAUS, TRANSLADO, CARRO_1, { value: 'x' } as never),
-    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' })
-    await expect(
-      items.updateField(MANAUS, PASSAGEM, 1, { people: [] } as never),
-    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' })
-  })
+      await expect(
+        items.updateField(MANAUS, TRANSLADO, CARRO_1, { value: 'x' } as never),
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' })
+      await expect(
+        items.updateField(MANAUS, PASSAGEM, 1, { people: [] } as never),
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' })
+    })
 
-  it('refuses someone not going with NOT_A_PARTICIPANT', async () => {
-    const { items } = createRepository(BRUNO)
+    it('refuses someone not going with NOT_A_PARTICIPANT', async () => {
+      const { items } = createRepository(BRUNO)
 
-    await expect(
-      items.addField(MANAUS, PASSAGEM, {
-        type: 'PEOPLE',
-        name: 'Carro 2',
-        people: [{ userId: TIAGO }],
-      }),
-    ).rejects.toMatchObject({ code: 'NOT_A_PARTICIPANT' })
-  })
-
-  // The events-api does not say yet who left the Event, nor take Personal notes.
-  ;(NOTES ? it : it.skip)(
-    'keeps who left the Event in the Field, marked out of it, until taken out or back',
-    async () => {
-      const { items, schedule, participants } = createRepository(BRUNO)
-      const lu = async () => {
-        const field = await fieldOf(schedule, TRANSLADO, CARRO_1)
-        return field.type === 'PEOPLE' ? field.people.find((p) => p.userId === LU_ID) : undefined
-      }
-
-      await participants.remove(MANAUS, LU_ID)
-      expect(await lu()).toMatchObject({ name: 'Lu Andrade', outOfEvent: true })
-
-      // An edit may keep her where she is; it may not put her in another Field.
-      await items.updateField(MANAUS, TRANSLADO, CARRO_1, {
-        people: [{ userId: LU_ID, personalNote: 'saiu' }, { userId: MATIAS }],
-      })
-      expect(await lu()).toMatchObject({ personalNote: 'saiu', outOfEvent: true })
       await expect(
         items.addField(MANAUS, PASSAGEM, {
           type: 'PEOPLE',
           name: 'Carro 2',
-          people: [{ userId: LU_ID }],
+          people: [{ userId: TIAGO }],
         }),
       ).rejects.toMatchObject({ code: 'NOT_A_PARTICIPANT' })
+    })
 
-      await participants.add(MANAUS, LU_ID)
-      expect(await lu()).toMatchObject({ outOfEvent: false })
-    },
-  )
-})
+    // The events-api does not say yet who left the Event (PROJ-205).
+    ;(implementation === 'mock' ? it : it.skip)(
+      'keeps who left the Event in the Field, marked out of it, until taken out or back',
+      async () => {
+        const { items, schedule, participants } = createRepository(BRUNO)
+        const lu = async () => {
+          const field = await fieldOf(schedule, TRANSLADO, CARRO_1)
+          return field.type === 'PEOPLE' ? field.people.find((p) => p.userId === LU_ID) : undefined
+        }
+
+        await participants.remove(MANAUS, LU_ID)
+        expect(await lu()).toMatchObject({ name: 'Lu Andrade', outOfEvent: true })
+
+        // An edit may keep her where she is; it may not put her in another Field.
+        await items.updateField(MANAUS, TRANSLADO, CARRO_1, {
+          people: [{ userId: LU_ID, personalNote: 'saiu' }, { userId: MATIAS }],
+        })
+        expect(await lu()).toMatchObject({ personalNote: 'saiu', outOfEvent: true })
+        await expect(
+          items.addField(MANAUS, PASSAGEM, {
+            type: 'PEOPLE',
+            name: 'Carro 2',
+            people: [{ userId: LU_ID }],
+          }),
+        ).rejects.toMatchObject({ code: 'NOT_A_PARTICIPANT' })
+
+        await participants.add(MANAUS, LU_ID)
+        expect(await lu()).toMatchObject({ outOfEvent: false })
+      },
+    )
+  },
+)
 
 describe.each(implementations)('Audience contract (%s)', (_, createRepository) => {
   /** Passagem de som, Saturday at the Teatro Amazonas. */
@@ -1377,6 +1366,58 @@ describe.each(implementations)('EventItemsRepository.linkLooseName contract (%s)
     await items.linkLooseName(MANAUS, { name: RAIMUNDO, userId: LU_ID })
 
     expect(await peopleOf(schedule, TRANSLADO)).toEqual([['Matias Costa', 'Lu Andrade']])
+  })
+
+  describe('the Personal note of the name (PROJ-204)', () => {
+    const notesOf = async (
+      { items, schedule }: ReturnType<typeof create>,
+      people: FieldPersonInput[],
+    ) => {
+      await items.addField(MANAUS, PASSAGEM, { type: 'PEOPLE', name: 'Van', people })
+      const link = items.linkLooseName(MANAUS, { name: RAIMUNDO, userId: JACQUE })
+      const refused = await link.then(
+        () => null,
+        (error: unknown) => error,
+      )
+      const { timeline } = await schedule.get(MANAUS)
+      const van = timeline
+        .flatMap((d) => d.items)
+        .find((i) => i.id === PASSAGEM)!
+        .fields.find((f) => f.name === 'Van')
+      const notes = van?.type === 'PEOPLE' && van.people.map((p) => [p.name, p.personalNote])
+      return { refused, notes }
+    }
+    const loose = (personalNote: string | null) => ({ name: RAIMUNDO, personalNote })
+    const jacque = (personalNote: string | null) => ({ userId: JACQUE, personalNote })
+
+    it.each([
+      ['goes to the person', [loose('chega às 6h')], 'chega às 6h'],
+      ['goes to who had none there', [jacque(null), loose('chega às 6h')], 'chega às 6h'],
+      ['goes below theirs', [jacque('dirigindo'), loose('às 6h')], 'dirigindo\nàs 6h'],
+      ['is not repeated', [jacque('às 6h'), loose('às 6h')], 'às 6h'],
+    ])('%s', async (_case, people, note) => {
+      const { refused, notes } = await notesOf(create(BRUNO), people)
+
+      expect(refused).toBeNull()
+      expect(notes).toEqual([['Jacque Moreira', note]])
+    })
+
+    it('refuses with PERSONAL_NOTES_TOO_LONG two that do not fit in one, linking nothing', async () => {
+      const repository = create(BRUNO)
+      const long = 'x'.repeat(300)
+      const other = 'y'.repeat(300)
+
+      const { refused, notes } = await notesOf(repository, [jacque(long), loose(other)])
+
+      expect(refused).toMatchObject({ code: 'PERSONAL_NOTES_TOO_LONG' })
+      expect(notes).toEqual([
+        ['Jacque Moreira', long],
+        [RAIMUNDO, other],
+      ])
+      expect(await peopleOf(repository.schedule, TRANSLADO)).toEqual([
+        ['Matias Costa', 'Lu Andrade', RAIMUNDO],
+      ])
+    })
   })
 
   it.each([

@@ -482,12 +482,16 @@ describe('HTTP items and schedule over the events-api as it is', () => {
     ])
   })
 
-  it('writes a Field of people as `{ userId }` and `{ name }`, leaving out notes and who sees them', async () => {
+  it('writes and reads a Field of people with its Personal notes and who sees them (PROJ-204)', async () => {
     const answer = {
       id: 5,
       kind: 'PEOPLE',
       name: 'Carro 1 - EC',
-      value: [{ userId: 3, name: 'Matias Costa' }, { name: 'Seu Raimundo' }],
+      personalNotesVisibility: 'ALL',
+      value: [
+        { userId: 3, name: 'Matias Costa', personalNote: 'dirigindo' },
+        { name: 'Seu Raimundo', personalNote: null },
+      ],
       eventItemId: 9,
       createdAt: '2026-11-12T22:00:00.000Z',
       updatedAt: '2026-11-12T22:00:00.000Z',
@@ -506,12 +510,16 @@ describe('HTTP items and schedule over the events-api as it is', () => {
 
     await expect(items.addField(7, 9, input)).resolves.toMatchObject({
       type: 'PEOPLE',
+      personalNotesVisibility: 'ALL',
       people: [
-        { userId: 3, name: 'Matias Costa' },
-        { userId: null, name: 'Seu Raimundo' },
+        { userId: 3, name: 'Matias Costa', personalNote: 'dirigindo' },
+        { userId: null, name: 'Seu Raimundo', personalNote: null },
       ],
     })
-    await items.updateField(7, 9, 5, { people: [{ userId: 3 }] })
+    await items.updateField(7, 9, 5, {
+      personalNotesVisibility: 'PRIVATE',
+      people: [{ userId: 3 }],
+    })
 
     expect(
       fetch.mock.calls.map(([url, init]) => [init?.method, url, JSON.parse(String(init?.body))]),
@@ -522,20 +530,28 @@ describe('HTTP items and schedule over the events-api as it is', () => {
         {
           kind: 'PEOPLE',
           name: 'Carro 1 - EC',
-          people: [{ userId: 3 }, { name: 'Seu Raimundo' }],
+          personalNotesVisibility: 'ALL',
+          people: [
+            { userId: 3, personalNote: 'dirigindo' },
+            { name: 'Seu Raimundo', personalNote: null },
+          ],
         },
       ],
-      ['PATCH', 'https://api.test/events/7/items/9/fields/5', { people: [{ userId: 3 }] }],
+      [
+        'PATCH',
+        'https://api.test/events/7/items/9/fields/5',
+        { personalNotesVisibility: 'PRIVATE', people: [{ userId: 3 }] },
+      ],
     ])
   })
 
-  it('offers Fields of people and the Highlight, but no Personal notes until the events-api has them', () => {
+  it('offers Fields of people, the Highlight and Personal notes', () => {
     const items = createHttpEventItemsRepository(clientAnswering({ data: null }).http)
 
     expect(items.peopleFieldsAvailable()).toBe(true)
     expect(items.highlightAvailable()).toBe(true)
     expect(items.itemHighlightAvailable()).toBe(true)
-    expect(items.personalNotesAvailable()).toBe(false)
+    expect(items.personalNotesAvailable()).toBe(true)
   })
 
   it('writes a chosen Audience in the item’s PATCH and reads it back as people', async () => {

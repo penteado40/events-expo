@@ -43,7 +43,7 @@ export const highlightAvailable = () => itemsRepository.highlightAvailable()
 /** Whether the editor offers "No Resumo" for the item itself (ADR-0021). */
 export const itemHighlightAvailable = () => itemsRepository.itemHighlightAvailable()
 
-/** Whether the editor offers Personal notes: not over the events-api yet (PROJ-204, PROJ-205). */
+/** Whether the editor offers Personal notes (PROJ-204). */
 export const personalNotesAvailable = () => itemsRepository.personalNotesAvailable()
 
 /** After a write the schedule is read again (no optimistic update in this slice). */

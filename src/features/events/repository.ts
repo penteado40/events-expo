@@ -145,8 +145,8 @@ export type FieldPersonInput =
   { userId: number; personalNote?: string | null } | { name: string; personalNote?: string | null }
 
 /**
- * A Field of people as the Owner writes it (events-api PROJ-201, PROJ-203, PROJ-204, not built
- * there yet): its people in order, and who sees the Personal notes (`PRIVATE` unless asked).
+ * A Field of people as the Owner writes it (events-api PROJ-201, PROJ-203, PROJ-204): its
+ * people in order, and who sees the Personal notes (`PRIVATE` unless asked).
  */
 export type PeopleFieldInput = {
   type: 'PEOPLE'
@@ -183,8 +183,8 @@ export interface EventItemsRepository {
    */
   itemHighlightAvailable(): boolean
   /**
-   * Whether a Field of people takes Personal notes and who sees them (PROJ-204, PROJ-205). False
-   * over HTTP until the events-api has them: the editor then shows only the people.
+   * Whether a Field of people takes Personal notes and who sees them (PROJ-204): true over HTTP
+   * and in the mock. Where false, the editor shows only the people.
    */
   personalNotesAvailable(): boolean
   /**
@@ -258,8 +258,10 @@ export interface EventItemsRepository {
   /**
    * `POST /events/:id/loose-names/link` (PROJ-208): the Participant takes the place of the loose
    * name in every Field of people of the Event that has it, those of Drafts and of Cancelled items
-   * too, all or none; where they already are, the name just leaves. Answers only the Fields
-   * changed. `NOT_A_PARTICIPANT` for someone not going; `NOT_FOUND` for a name in no Field;
+   * too, all or none; where they already are, the name just leaves. The Personal note of the
+   * name goes to them, below theirs (PROJ-204). Answers only the Fields changed.
+   * `NOT_A_PARTICIPANT` for someone not going; `PERSONAL_NOTES_TOO_LONG` for two notes that do not
+   * fit in one, linking nothing; `NOT_FOUND` for a name in no Field;
    * `EVENT_CANCELLED` while the Event is Cancelled; `FORBIDDEN` for a Viewer.
    */
   linkLooseName(eventId: number, link: LooseNameLink): Promise<ItemField[]>

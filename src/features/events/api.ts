@@ -93,19 +93,17 @@ export const eventsRepository = selectRepository<EventsRepository>('events', {
 
 /**
  * A Field write in the events-api's body (PROJ-198, PROJ-201, PROJ-203): `kind` for the type, and a
- * Field of people's people as `{ userId }` or `{ name }`, and the Highlight (PROJ-200), in a new
- * Field too (PROJ-277). What the API does not take yet (Personal notes and who sees them) is left
- * out; the editor does not offer it there.
+ * Field of people's people as `{ userId }` or `{ name }`, each with a Personal note, and who sees
+ * the notes (PROJ-204), and the Highlight (PROJ-200), in a new Field too (PROJ-277).
  */
 function toApiField(input: ItemFieldInput | ItemFieldChanges): Record<string, unknown> {
   const body: Record<string, unknown> = {}
   if ('type' in input) body.kind = input.type
   if (input.name !== undefined) body.name = input.name
   if ('value' in input && input.value !== undefined) body.value = input.value
-  if ('people' in input && input.people !== undefined) {
-    body.people = input.people.map((person) =>
-      'userId' in person ? { userId: person.userId } : { name: person.name },
-    )
+  if ('people' in input && input.people !== undefined) body.people = input.people
+  if ('personalNotesVisibility' in input && input.personalNotesVisibility !== undefined) {
+    body.personalNotesVisibility = input.personalNotesVisibility
   }
   if (input.highlight !== undefined) body.highlight = input.highlight
   return body
@@ -121,8 +119,7 @@ export function createHttpEventItemsRepository(http: HttpClient): EventItemsRepo
     peopleFieldsAvailable: () => true,
     highlightAvailable: () => true,
     itemHighlightAvailable: () => true,
-    // The events-api has no Personal notes (PROJ-204, PROJ-205) yet.
-    personalNotesAvailable: () => false,
+    personalNotesAvailable: () => true,
     create: (eventId, input) =>
       http.post(`/events/${eventId}/items`, { body: input, schema: eventItemSchema }),
     update: (eventId, itemId, changes) =>

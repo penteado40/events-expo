@@ -1073,6 +1073,31 @@ describe('a loose name linked with the editor open (PROJ-232)', () => {
     expect(names(draft)).toEqual(['Matias Costa', 'Jacque Moreira'])
   })
 
+  it('joins the notes where the person already is, one typed and not saved too', () => {
+    const noted = withPeople((all) =>
+      all.map((p) => (p.userId === null ? { ...p, personalNote: 'chega às 6h' } : p)),
+    )
+    // As the API leaves it: the note of the name below the one saved.
+    const joined = withPeople((all) =>
+      all
+        .filter((p) => p.userId !== null)
+        .map((p) => (p.userId === 3 ? { ...p, personalNote: 'dirigindo\nchega às 6h' } : p)),
+    )
+    const opened = initialItemDraft(noted)
+    const typed = editPersonalNote(opened, 'field-3', 'user-3', 'dirigindo a van ')
+    const after = (draft: ItemDraft) =>
+      withItemReadAgain(
+        { draft: linkLooseName(draft, 'Seu Raimundo', MATIAS), base: noted },
+        joined,
+      )
+    const noteOf = (draft: ItemDraft) => people(draft, 'field-3').find((p) => p.userId === 3)?.note
+
+    const untouched = after(opened)
+    expect(noteOf(untouched.draft)).toBe('dirigindo\nchega às 6h')
+    expect(hasFieldWrites(fieldWrites(untouched.draft, untouched.base))).toBe(false)
+    expect(noteOf(after(typed).draft)).toBe('dirigindo a van\nchega às 6h')
+  })
+
   it('takes a link made elsewhere from the item read again, keeping what was typed', () => {
     const typed = addLooseName(
       removePerson(initialItemDraft(translado), 'field-3', 'user-4'),

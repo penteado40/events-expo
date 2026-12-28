@@ -293,6 +293,89 @@ describe('linking a loose name to a Participant (PROJ-232)', () => {
     for (const { id } of added) await mockBackend.deleteField(BRUNO, MANAUS, TRANSLADO, id)
   })
 
+  describe('with Personal notes (PROJ-204)', () => {
+    const writeNotes = async (
+      inCarro: string | null,
+      inVan: string | null,
+      ofLu: string | null = null,
+    ) => {
+      await mockBackend.updateField(BRUNO, MANAUS, TRANSLADO, carro, {
+        people: [
+          { userId: 3 },
+          { userId: LU, personalNote: ofLu },
+          { name: 'Seu Raimundo', personalNote: inCarro },
+        ],
+      })
+      await mockBackend.uncancelItem(BRUNO, MANAUS, PASSAGEM)
+      await mockBackend.updateField(BRUNO, MANAUS, PASSAGEM, van, {
+        people: [{ name: 'Seu Raimundo', personalNote: inVan }],
+      })
+      await mockBackend.cancelItem(BRUNO, MANAUS, PASSAGEM)
+    }
+    const openLink = async (person: string) => {
+      await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={TRANSLADO} />)
+      await fireEvent.press(
+        await screen.findByRole('button', { name: 'Vincular Seu Raimundo a uma pessoa' }),
+      )
+      await press(`Vincular a ${person}`)
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Vincular' })).toBeEnabled())
+    }
+
+    it('shows each note and warns that the person will read them', async () => {
+      await writeNotes('chega às 6h', 'leva as malas')
+      await openLink('Jacque Moreira')
+
+      expect(screen.getByText('Nota: chega às 6h')).toBeOnTheScreen()
+      expect(screen.getByText('Nota: leva as malas')).toBeOnTheScreen()
+      expect(
+        screen.getByText(
+          'As notas de Seu Raimundo passam para Jacque Moreira, que vai poder lê-las.',
+        ),
+      ).toBeOnTheScreen()
+    })
+
+    it('speaks of the only note', async () => {
+      await writeNotes(null, 'leva as malas')
+      await openLink('Jacque Moreira')
+
+      expect(screen.getAllByText(/^Nota: /)).toHaveLength(1)
+      expect(
+        screen.getByText('A nota de Seu Raimundo passa para Jacque Moreira, que vai poder lê-la.'),
+      ).toBeOnTheScreen()
+    })
+
+    it('says nothing of notes when there are none', async () => {
+      await writeNotes(null, null)
+      await openLink('Jacque Moreira')
+
+      expect(screen.queryByText(/^Nota: |lê-las?/)).toBeNull()
+    })
+
+    it('shows both notes in the editor where the person already was', async () => {
+      await writeNotes('chega às 6h', null, 'janela')
+      await openLink('Lu Andrade')
+      await press('Vincular')
+
+      await waitFor(() =>
+        expect(screen.getByLabelText('Nota de Lu Andrade').props.value).toBe('janela\nchega às 6h'),
+      )
+      expect(screen.getByLabelText('Nota de Lu Andrade').props.multiline).toBe(true)
+    })
+
+    it('says that two notes do not fit in one, and links nothing', async () => {
+      await writeNotes('x'.repeat(300), null, 'y'.repeat(300))
+      await openLink('Lu Andrade')
+      await press('Vincular')
+
+      expect(
+        await screen.findByText(
+          'As notas dos dois juntas passam de 500 caracteres. Encurte uma delas e vincule de novo.',
+        ),
+      ).toBeOnTheScreen()
+      expect(await peopleOf(TRANSLADO)).toContain('Seu Raimundo')
+    })
+  })
+
   it('says why it was refused, and links nothing', async () => {
     await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={TRANSLADO} />)
     await fireEvent.press(
