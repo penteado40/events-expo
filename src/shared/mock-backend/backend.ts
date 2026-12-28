@@ -1,6 +1,7 @@
 import { isEmail } from '@/shared/domain/email'
 import { isLocalDate, isLocalTime, type Period } from '@/shared/domain/local-dates'
 import { isTimezone } from '@/shared/domain/timezones'
+import { joinPersonalNotes } from '@/shared/domain/personal-note'
 import { normalizePhone } from '@/shared/domain/phone'
 import { uniqueAscending } from '@/shared/domain/user-ids'
 import { ApiError, validationError } from '@/shared/lib/api-error'
@@ -98,6 +99,11 @@ const ITEM_MOVES = {
 const userAlreadyActive = () => new ApiError('USER_ALREADY_ACTIVE', 'Este usuário já está ativo.')
 const notAParticipant = () =>
   new ApiError('NOT_A_PARTICIPANT', 'Só Participants do Event entram num Field de pessoas.')
+const personalNotesTooLong = () =>
+  new ApiError(
+    'PERSONAL_NOTES_TOO_LONG',
+    `As notas dos dois juntas passam de ${PERSONAL_NOTE_MAX} caracteres.`,
+  )
 const audienceNotAParticipant = () =>
   new ApiError('NOT_A_PARTICIPANT', 'Só Participants do Event entram no Audience.')
 const teamNameTaken = () =>
@@ -306,12 +312,19 @@ function checkAudience(audience: EventItemBody['audience'], details: Detail[]): 
 }
 
 /** One person of a Field of people as sent: a Participant by `userId`, or a loose `name`. */
+/** The notes joined by a link (PROJ-204), refused where they do not fit in one. */
+function joinNotes(own?: string | null, loose?: string | null): string | null {
+  const joined = joinPersonalNotes(own ?? '', loose ?? '')
+  if (joined.length > PERSONAL_NOTE_MAX) throw personalNotesTooLong()
+  return joined || null
+}
+
 export type FieldPersonBody = { userId?: number; name?: string; personalNote?: string | null }
 
 /**
  * The body of `POST …/items/:itemId/fields`, and of `PATCH` with no type (PROJ-198, PROJ-200): a
  * text Field's value, or a Field of people's people and who sees the Personal notes (PROJ-201,
- * PROJ-203, PROJ-204, planned in the events-api).
+ * PROJ-203, PROJ-204).
  */
 export type ItemFieldBody = {
   type?: string
@@ -1486,7 +1499,7 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
     /**
      * `POST /events/:id/loose-names/link` (PROJ-208): the Participant in the place of the exact
      * loose name, in every item of the Event, the Cancelled ones too; where they already are, the
-     * name just leaves. The Personal note goes along (assumed: PROJ-204 is not built there yet).
+     * name just leaves. The Personal note goes along, below theirs (PROJ-204).
      */
     async linkLooseName(
       identity: VerifiedIdentity | null,
@@ -1513,13 +1526,19 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
         .flatMap((i) => i.fields)
         .filter((f): f is PeopleFieldRow => f.type === 'PEOPLE' && f.people.some(isTheName))
       if (linked.length === 0) throw notFound()
-      for (const field of linked) {
-        field.people = field.people.some((p) => p.userId === userId)
-          ? field.people.filter((p) => !isTheName(p))
-          : field.people.map((p) =>
-              isTheName(p) ? { userId, name: null, personalNote: p.personalNote } : p,
-            )
-      }
+      // Every Field first, so that two notes too long together link nothing.
+      const people = linked.map((field) => {
+        const already = field.people.find((p) => p.userId === userId)
+        const loose = field.people.find(isTheName)
+        const personalNote = joinNotes(already?.personalNote, loose?.personalNote)
+        const person = { userId, name: null, personalNote }
+        return already
+          ? field.people.filter((p) => !isTheName(p)).map((p) => (p === already ? person : p))
+          : field.people.map((p) => (isTheName(p) ? person : p))
+      })
+      linked.forEach((field, index) => {
+        field.people = people[index]
+      })
       return linked.map((field) => fieldJson(field, event))
     },
 

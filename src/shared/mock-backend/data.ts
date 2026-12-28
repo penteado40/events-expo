@@ -61,7 +61,7 @@ export type AddressFieldRow = {
 
 /**
  * One person of a Field of people: a User by id (their name read from the User), or a loose name
- * (`userId: null`), with a Personal note or none (events-api PROJ-201, PROJ-203, PROJ-204, planned).
+ * (`userId: null`), with a Personal note or none (events-api PROJ-201, PROJ-203, PROJ-204).
  */
 export type FieldPersonRow =
   | { userId: number; name: null; personalNote: string | null }

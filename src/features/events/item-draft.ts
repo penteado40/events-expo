@@ -1,4 +1,5 @@
 import { dateFromTyping, timeFromTyping, typedDate } from '@/shared/domain/local-dates'
+import { joinPersonalNotes } from '@/shared/domain/personal-note'
 import type { Team } from '@/shared/domain/team'
 import { uniqueAscending } from '@/shared/domain/user-ids'
 import { ApiError } from '@/shared/lib/api-error'
@@ -317,7 +318,8 @@ export function removePerson(draft: ItemDraft, key: string, personKey: string): 
 /**
  * After a loose name was linked to a Participant (PROJ-232): the same swap in every Field of the
  * draft, so saving it neither brings the name back nor takes the person out. In a Field they are
- * already in, the name just leaves.
+ * already in, the name leaves and its Personal note goes below theirs, as in the API (PROJ-204), or
+ * a note of theirs typed and not saved yet would write over it.
  */
 export function linkLooseName(draft: ItemDraft, name: string, person: PersonChoice): ItemDraft {
   const isTheName = (p: PersonDraft) => p.userId === null && p.name === name
@@ -325,8 +327,13 @@ export function linkLooseName(draft: ItemDraft, name: string, person: PersonChoi
     ...draft,
     fields: draft.fields.map((f) => {
       if (f.type !== 'PEOPLE' || !f.people.some(isTheName)) return f
+      const looseNote = f.people.find(isTheName)?.note.trim() ?? ''
       const people = f.people.some((p) => p.userId === person.userId)
-        ? f.people.filter((p) => !isTheName(p))
+        ? f.people.flatMap((p) => {
+            if (isTheName(p)) return []
+            if (p.userId !== person.userId || !looseNote) return [p]
+            return [{ ...p, note: joinPersonalNotes(p.note.trim(), looseNote) }]
+          })
         : f.people.map((p) =>
             isTheName(p)
               ? { ...p, ...person, key: personKey(person.userId), outOfEvent: false }

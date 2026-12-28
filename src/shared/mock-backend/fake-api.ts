@@ -51,6 +51,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   EVENT_ITEM_CANCELLED: 409,
   EVENT_ITEM_NOT_CANCELLED: 409,
   NOT_A_PARTICIPANT: 409,
+  PERSONAL_NOTES_TOO_LONG: 409,
 }
 
 const noContent = () => new Response(null, { status: 204 })
@@ -58,7 +59,7 @@ const noContent = () => new Response(null, { status: 204 })
 type MockField = {
   type: string
   value?: string
-  people?: { userId: number | null; name: string }[]
+  people?: { userId: number | null; name: string; personalNote: string | null }[]
   [key: string]: unknown
 }
 
@@ -73,17 +74,19 @@ function fieldBodyFromApi(raw: Record<string, unknown>): ItemFieldBody {
 
 /**
  * A Field as the events-api answers it: `kind`, and a Field of people's people in `value`, a User
- * as `{ userId, name }` and a loose name as `{ name }`, and its Highlight (PROJ-200). The API has
- * no Personal notes yet, so they are left out, as is who left the Event.
+ * as `{ userId, name }` and a loose name as `{ name }`, each with the Personal note the reader sees
+ * and who sees them all (PROJ-204), and its Highlight (PROJ-200). Who left the Event is left out:
+ * the API does not say it yet (PROJ-205).
  */
 function fieldToApi(field: MockField) {
   const value =
     field.type === 'PEOPLE'
-      ? (field.people ?? []).map(({ userId, name }) =>
-          userId === null ? { name } : { userId, name },
+      ? (field.people ?? []).map(({ userId, name, personalNote }) =>
+          userId === null ? { name, personalNote } : { userId, name, personalNote },
         )
       : field.value
-  return { id: field.id, kind: field.type, name: field.name, highlight: field.highlight, value }
+  const { id, name, highlight, personalNotesVisibility } = field
+  return { id, kind: field.type, name, highlight, value, personalNotesVisibility }
 }
 
 /** A ghost as the events-api answers it (PROJ-207): no Highlight, in the item nor in its Fields. */

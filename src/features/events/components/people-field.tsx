@@ -10,7 +10,7 @@ import { PersonAvatar } from './person-avatar'
 
 type Props = {
   field: PeopleFieldDraft
-  /** Whether Personal notes and who sees them are offered (not over the events-api yet). */
+  /** Whether Personal notes and who sees them are offered. */
   notesAvailable: boolean
   /**
    * The Event's Participants to choose from: `undefined` while they load, `null` where there are
@@ -215,6 +215,10 @@ function PersonRow({
   onLink?: () => void
 }) {
   const { colors } = useTheme()
+  // Two notes joined by a link take a line each (PROJ-204). Once tall it stays so: switching back
+  // while it is being written would drop the focus.
+  const [tall, setTall] = useState(false)
+  if (!tall && person.note.includes('\n')) setTall(true)
   return (
     <View style={[styles.person, !first && { borderTopColor: colors.divider, borderTopWidth: 1 }]}>
       <PersonAvatar person={person} />
@@ -232,6 +236,7 @@ function PersonRow({
           <TextInput
             value={person.note}
             onChangeText={onEditNote}
+            multiline={tall}
             placeholder="Nota (ex.: localizador)"
             placeholderTextColor={colors.textMuted}
             accessibilityLabel={`Nota de ${person.name}`}
