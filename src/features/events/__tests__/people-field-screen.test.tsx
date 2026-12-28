@@ -351,6 +351,20 @@ describe('linking a loose name to a Participant (PROJ-232)', () => {
       expect(screen.queryByText(/^Nota: |lê-las?/)).toBeNull()
     })
 
+    it.each([
+      ['has a note', 'chega às 6h', 'sai e a nota dele se junta à que já houver.'],
+      ['has none, only in another item', null, 'só sai.'],
+    ])('says what becomes of the name where the person already is: it %s', async (_, note, end) => {
+      await writeNotes(note, 'leva as malas')
+      await openLink('Lu Andrade')
+
+      expect(
+        screen.getByText(`No Field em que Lu Andrade já está, o nome solto ${end}`, {
+          exact: false,
+        }),
+      ).toBeOnTheScreen()
+    })
+
     it('shows both notes in the editor where the person already was', async () => {
       await writeNotes('chega às 6h', null, 'janela')
       await openLink('Lu Andrade')
