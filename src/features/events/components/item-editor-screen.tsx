@@ -421,7 +421,9 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
   // Only while the list is as the last one leaving the Event left it, not emptied here.
   const emptied =
     base && emptiedAudienceText({ audience: base.audience, fields: [] })
-      ? emptiedAudienceText(draft)
+      ? emptiedAudienceText(draft, {
+          published: event.state === 'PUBLISHED' && item?.state === 'PUBLISHED',
+        })
       : null
 
   return (

@@ -361,6 +361,7 @@ function Timeline({
                     line={line}
                     yours={yoursOf(line)}
                     production={production}
+                    editable={itemActions(role, event, line.state).edit}
                     onPress={onPressFor(line)}
                     cover={{ from, to, soft: muted }}
                     track={{
@@ -383,6 +384,7 @@ function Timeline({
                 line={line}
                 yours={yoursOf(line)}
                 production={production}
+                editable={itemActions(role, event, line.state).edit}
                 onPress={onPressFor(line)}
                 cover={{ from, to, soft: muted }}
                 track={{
@@ -529,6 +531,7 @@ function ItemRow({
   line,
   yours,
   production,
+  editable,
   onPress,
   cover,
   track,
@@ -538,6 +541,8 @@ function ItemRow({
   yours: string[]
   /** Who sees every item, and so how many each reaches. */
   production: boolean
+  /** Whether the item can be edited, and so who sees it chosen again. */
+  editable: boolean
   onPress?: (line: ItemLine) => void
   /** The Event's cover colors, for the featured card. */
   cover: { from: string; to: string; soft: string }
@@ -559,7 +564,7 @@ function ItemRow({
   const when = general ? '' : (line.time ?? 'a definir')
   const accent = marked && !cancelled ? palette.coral[500] : palette[track.tone][500]
   const mark = removed ? null : ITEM_STATE_MARKS[line.state]
-  const audience = production ? audienceMark(line.item) : null
+  const audience = production ? audienceMark(line.item, { canChoose: editable }) : null
   const inSummary = production ? highlightMark(line.item) : null
   // One sits beside the name; more go below it, or they would squeeze it out of the card.
   const badges = [mark, stateWas, audience, inSummary, since?.kind === 'new'].filter(Boolean).length
@@ -755,7 +760,11 @@ function ItemActions({
   const can = itemActions(role, event, line.state)
   const participants = useParticipants(event.id, { enabled: can.publish })
   const lastChange = lastChangeText(line.item, new Date())
-  const emptied = can.edit ? emptiedAudienceText(line.item) : null
+  const emptied = can.edit
+    ? emptiedAudienceText(line.item, {
+        published: event.state === 'PUBLISHED' && line.state === 'PUBLISHED',
+      })
+    : null
   const gold = badge('gold')
 
   const run = async (write: () => Promise<unknown>, fallback: string) => {

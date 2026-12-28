@@ -120,7 +120,7 @@ describe('audienceMark', () => {
         spoken: 'só a produção vê, escolha de novo quem vê',
       })
       expect(emptiedAudienceText(item)).toBe(
-        'Quem foi escolhido não vai mais ao Event: só a produção vê o item.',
+        'Quem foi escolhido saiu do Event: só a produção vê o item.',
       )
     })
 
@@ -133,18 +133,22 @@ describe('audienceMark', () => {
         spoken: 'só 2 pessoas veem, escolha de novo quem vê',
       })
       expect(emptiedAudienceText(item)).toBe(
-        'Quem foi escolhido não vai mais ao Event: só a produção e quem está num Field de pessoas veem o item.',
+        'Quem foi escolhido saiu do Event: só a produção e quem está num Field de pessoas veem o item.',
+      )
+      // In Draft, nobody in the Field sees it yet.
+      expect(emptiedAudienceText(item, { published: false })).toBe(
+        'Quem foi escolhido saiu do Event: ao publicar, só a produção e quem está num Field de pessoas verão o item.',
       )
     })
 
-    it('asks for no choice on a Cancelled item, frozen', () => {
-      expect(audienceMark({ audience: emptied, fields: [], state: 'CANCELLED' })).toEqual({
+    it('asks for no choice on a frozen item', () => {
+      expect(audienceMark({ audience: emptied, fields: [] }, { canChoose: false })).toEqual({
         badge: 'SÓ A PRODUÇÃO VÊ',
         tone: 'gray',
         spoken: 'só a produção vê',
       })
       const fields = [carro([person(3), person(4)])]
-      expect(audienceMark({ audience: emptied, fields, state: 'CANCELLED' })).toEqual({
+      expect(audienceMark({ audience: emptied, fields }, { canChoose: false })).toEqual({
         badge: 'SÓ 2 PESSOAS',
         tone: 'gray',
         spoken: 'só 2 pessoas veem',

@@ -366,14 +366,14 @@ describe('TimelineScreen', () => {
       await fireEvent.press(row)
       expect(
         screen.getByText(
-          'Quem foi escolhido não vai mais ao Event: só a produção vê o item. Toque em Editar e escolha de novo quem vê.',
+          'Quem foi escolhido saiu do Event: ao publicar, só a produção verá o item. Toque em Editar e escolha de novo quem vê.',
         ),
       ).toBeOnTheScreen()
       await unmount()
 
       await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={id} />)
       const warning =
-        'Quem foi escolhido não vai mais ao Event: só a produção vê o item. Escolha alguém ou Todos.'
+        'Quem foi escolhido saiu do Event: ao publicar, só a produção verá o item. Escolha alguém ou Todos.'
       expect(await screen.findByText(warning)).toBeOnTheScreen()
       await fireEvent.press(screen.getByRole('switch', { name: /^Todos que vão/ }))
       expect(screen.queryByText(warning)).toBeNull()
@@ -381,6 +381,24 @@ describe('TimelineScreen', () => {
       await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
       expect((await allItems(MANAUS)).find((i) => i.id === id)?.audience).toEqual({ kind: 'ALL' })
     } finally {
+      await mockBackend.addParticipant(BRUNO, MANAUS, 5)
+      await mockBackend.deleteItem(BRUNO, MANAUS, id)
+    }
+  })
+
+  it('asks for no choice of who sees an item in a Cancelled Event, frozen', async () => {
+    const { id } = await mockBackend.createItem(BRUNO, MANAUS, { name: 'Coletiva' })
+    await mockBackend.updateItem(BRUNO, MANAUS, id, {
+      audience: { kind: 'SELECTED', userIds: [5] },
+    })
+    await mockBackend.removeParticipant(BRUNO, MANAUS, 5)
+    await mockBackend.cancelEvent(BRUNO, MANAUS)
+    try {
+      await renderAs(OWNER, <TimelineScreen eventId={MANAUS} />)
+      expect(await screen.findByText('SÓ A PRODUÇÃO VÊ')).toBeOnTheScreen()
+      expect(screen.queryByLabelText(/escolha de novo quem vê/)).toBeNull()
+    } finally {
+      await mockBackend.uncancelEvent(BRUNO, MANAUS)
       await mockBackend.addParticipant(BRUNO, MANAUS, 5)
       await mockBackend.deleteItem(BRUNO, MANAUS, id)
     }

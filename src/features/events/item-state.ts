@@ -102,22 +102,17 @@ export function lastChangeText(
  * in a Field of people of the item (never a loose name). None either where the Audience is not told.
  * A list emptied by the last one leaving the Event (PROJ-362) asks for another choice, in gold like
  * the Draft: "SÓ A PRODUÇÃO VÊ", or "ESCOLHA QUEM VÊ" while someone still sees it from a Field of
- * people. On a Cancelled item, frozen, it only says who sees it, neutral.
+ * people. Where the item is frozen (`canChoose` off), it only says who sees it, neutral.
  */
-export function audienceMark({
-  audience,
-  fields,
-  state,
-}: Pick<EventItem, 'audience' | 'fields'> & { state?: ItemState }): {
-  badge: string
-  tone: Tone
-  spoken: string
-} | null {
+export function audienceMark(
+  { audience, fields }: Pick<EventItem, 'audience' | 'fields'>,
+  { canChoose = true }: { canChoose?: boolean } = {},
+): { badge: string; tone: Tone; spoken: string } | null {
   const reach = reachOf({ audience, fields })
   if (!reach || reach === 'ALL') return null
   const n = reach.length
   const spoken = n === 0 ? 'só a produção vê' : `só ${peopleSeeing(n)}`
-  if (emptied(audience) && state !== 'CANCELLED') {
+  if (emptied(audience) && canChoose) {
     return {
       badge: n === 0 ? 'SÓ A PRODUÇÃO VÊ' : 'ESCOLHA QUEM VÊ',
       tone: 'gold',
@@ -140,14 +135,17 @@ const emptied = (audience: SeenBy['audience']) =>
 
 /**
  * Who sees an item whose chosen list was emptied, for the production to choose again; `null` for
- * any other. Whoever is in a Field of people still sees it.
+ * any other. Whoever is in a Field of people still sees it, once it and the Event are published.
  */
-export function emptiedAudienceText({ audience, fields }: SeenBy): string | null {
+export function emptiedAudienceText(
+  { audience, fields }: SeenBy,
+  { published = true }: { published?: boolean } = {},
+): string | null {
   if (!emptied(audience)) return null
-  const who = reachOf({ audience, fields })?.length
-    ? 'só a produção e quem está num Field de pessoas veem o item'
-    : 'só a produção vê o item'
-  return `Quem foi escolhido não vai mais ao Event: ${who}.`
+  const inFields = !!reachOf({ audience, fields })?.length
+  const who = inFields ? 'só a produção e quem está num Field de pessoas' : 'só a produção'
+  const sees = published ? (inFields ? 'veem' : 'vê') : inFields ? 'verão' : 'verá'
+  return `Quem foi escolhido saiu do Event: ${published ? '' : 'ao publicar, '}${who} ${sees} o item.`
 }
 
 /**
