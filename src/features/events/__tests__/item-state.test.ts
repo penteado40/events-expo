@@ -124,11 +124,11 @@ describe('audienceMark', () => {
       )
     })
 
-    it('counts who still sees it from a Field of people', () => {
+    it('asks to choose again while someone still sees it from a Field of people', () => {
       const item = { audience: emptied, fields: [carro([person(3), person(4)])] }
 
       expect(audienceMark(item)).toEqual({
-        badge: 'SÓ 2 PELO FIELD',
+        badge: 'ESCOLHA QUEM VÊ',
         tone: 'gold',
         spoken: 'só 2 pessoas veem, escolha de novo quem vê',
       })
@@ -142,6 +142,12 @@ describe('audienceMark', () => {
         badge: 'SÓ A PRODUÇÃO VÊ',
         tone: 'gray',
         spoken: 'só a produção vê',
+      })
+      const fields = [carro([person(3), person(4)])]
+      expect(audienceMark({ audience: emptied, fields, state: 'CANCELLED' })).toEqual({
+        badge: 'SÓ 2 PESSOAS',
+        tone: 'gray',
+        spoken: 'só 2 pessoas veem',
       })
     })
 

@@ -101,8 +101,8 @@ export function lastChangeText(
  * them: the chosen (all going: leaving the Event takes them out) and, each once, whoever going is
  * in a Field of people of the item (never a loose name). None either where the Audience is not told.
  * A list emptied by the last one leaving the Event (PROJ-362) asks for another choice, in gold like
- * the Draft: "SÓ A PRODUÇÃO VÊ", or how many see it from a Field of people; on a Cancelled item,
- * frozen, it only says who sees it.
+ * the Draft: "SÓ A PRODUÇÃO VÊ", or "ESCOLHA QUEM VÊ" while someone still sees it from a Field of
+ * people. On a Cancelled item, frozen, it only says who sees it, neutral.
  */
 export function audienceMark({
   audience,
@@ -116,20 +116,19 @@ export function audienceMark({
   const reach = reachOf({ audience, fields })
   if (!reach || reach === 'ALL') return null
   const n = reach.length
-  if (emptied(audience)) {
-    const spoken = n === 0 ? 'só a produção vê' : `só ${peopleSeeing(n)}`
-    const frozen = state === 'CANCELLED'
+  const spoken = n === 0 ? 'só a produção vê' : `só ${peopleSeeing(n)}`
+  if (emptied(audience) && state !== 'CANCELLED') {
     return {
-      badge: n === 0 ? 'SÓ A PRODUÇÃO VÊ' : `SÓ ${n} PELO FIELD`,
-      tone: frozen ? 'gray' : 'gold',
-      spoken: frozen ? spoken : `${spoken}, escolha de novo quem vê`,
+      badge: n === 0 ? 'SÓ A PRODUÇÃO VÊ' : 'ESCOLHA QUEM VÊ',
+      tone: 'gold',
+      spoken: `${spoken}, escolha de novo quem vê`,
     }
   }
   // Neutral, like the Event items: it says who, not a state.
   return {
-    badge: `SÓ ${plural(n, 'pessoa', 'pessoas').toUpperCase()}`,
+    badge: n === 0 ? 'SÓ A PRODUÇÃO VÊ' : `SÓ ${plural(n, 'pessoa', 'pessoas').toUpperCase()}`,
     tone: 'gray',
-    spoken: `só ${peopleSeeing(n)}`,
+    spoken,
   }
 }
 
