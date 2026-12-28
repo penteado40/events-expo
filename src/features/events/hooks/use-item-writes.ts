@@ -91,6 +91,25 @@ async function writeFields(
 }
 
 /**
+ * Deletes the new Fields a failed save already added and that were taken out of the editor since:
+ * with no item to compare with, nothing else would. One already gone is as wanted.
+ */
+async function removeTakenOut(
+  eventId: number,
+  itemId: number,
+  { add }: FieldWrites,
+  added: Map<string, number>,
+) {
+  for (const [key, fieldId] of [...added]) {
+    if (add.some((field) => field.key === key)) continue
+    await itemsRepository.removeField(eventId, itemId, fieldId).catch((error: unknown) => {
+      if (!(error instanceof ApiError && error.code === 'NOT_FOUND')) throw error
+    })
+    added.delete(key)
+  }
+}
+
+/**
  * The item a save already created: the new Fields added, by key, and whether a chosen list was
  * sent for it (`pending` until one is saved; `none` again once "Todos" is saved over it).
  */
@@ -105,8 +124,8 @@ type CreatedItem = {
  * (the API takes no Audience there), then its Audience, its Fields and, from "Publicar", its
  * publishing. No Participant sees it before that: a chosen list that fails to save throws a
  * `NewItemAudienceError` and publishes nothing. When a write fails after the item was created,
- * saving again edits that item and the Fields already added, never creating them twice; the
- * schedule is read again either way.
+ * saving again edits that item and the Fields already added, never creating them twice, and deletes
+ * those taken out since; the schedule is read again either way.
  */
 export function useCreateItem(eventId: number) {
   const client = useQueryClient()
@@ -139,6 +158,7 @@ export function useCreateItem(eventId: number) {
         await write(created.current, { ...input, ...everyone, ...(audience && { audience }) })
       }
       const { item } = created.current
+      await removeTakenOut(eventId, item.id, fields, created.current.added)
       await writeFields(eventId, item.id, fields, created.current.added)
       return action === 'saveAndPublish' ? itemsRepository.publish(eventId, item.id) : item
     },
