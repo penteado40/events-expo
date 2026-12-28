@@ -118,8 +118,9 @@ describe('TeamScreen', () => {
     await renderWithQuery(<TeamScreen groupId={VOCAL_LIVRE} teamId={4} />)
 
     expect(await screen.findByRole('header', { name: 'Cantores' })).toBeOnTheScreen()
-    expect(screen.getByText('Team · Vocal Livre')).toBeOnTheScreen()
-    expect(screen.getByText('2 pessoas')).toBeOnTheScreen()
+    // The Group and the people are each read apart from the Team.
+    expect(await screen.findByText('Team · Vocal Livre')).toBeOnTheScreen()
+    expect(await screen.findByText('2 pessoas')).toBeOnTheScreen()
     expect(screen.getByText('Jacque Moreira')).toBeOnTheScreen()
     expect(screen.getByText('Lu Andrade')).toBeOnTheScreen()
   })
@@ -145,7 +146,9 @@ describe('TeamScreen', () => {
     await renderWithQuery(<TeamScreen groupId={VOCAL_LIVRE} teamId={team.id} />)
     expect(await screen.findByText('1 pessoa')).toBeOnTheScreen()
 
-    await fireEvent.press(screen.getByRole('button', { name: '+ Adicionar pessoas do Group' }))
+    await fireEvent.press(
+      await screen.findByRole('button', { name: '+ Adicionar pessoas do Group' }),
+    )
     // Only who is not in the Team yet is offered.
     expect(screen.queryByRole('button', { name: 'Adicionar Matias Costa' })).toBeNull()
     await fireEvent.press(screen.getByRole('button', { name: 'Adicionar Lu Andrade' }))
@@ -209,8 +212,10 @@ describe('TeamScreen', () => {
     const team = await newTeam('Palco', [DEMO_VIEWER_ID])
     await renderWithQuery(<TeamScreen groupId={VOCAL_LIVRE} teamId={team.id} />)
     expect(await screen.findByText('1 pessoa')).toBeOnTheScreen()
-    await fireEvent.press(screen.getByRole('button', { name: '+ Adicionar pessoas do Group' }))
-    const matias = screen.getByRole('button', { name: 'Adicionar Matias Costa' })
+    await fireEvent.press(
+      await screen.findByRole('button', { name: '+ Adicionar pessoas do Group' }),
+    )
+    const matias = await screen.findByRole('button', { name: 'Adicionar Matias Costa' })
     // Another Owner takes both out of the Group: the one in the Team goes with the same reload.
     await mockBackend.removeViewer(owner, VOCAL_LIVRE, 3)
     await mockBackend.removeViewer(owner, VOCAL_LIVRE, DEMO_VIEWER_ID)
@@ -219,7 +224,9 @@ describe('TeamScreen', () => {
 
     expect((await screen.findAllByText('Recurso não encontrado.')).length).toBeGreaterThan(0)
     expect(await screen.findByText('0 pessoas')).toBeOnTheScreen()
-    expect(screen.queryByRole('button', { name: 'Adicionar Matias Costa' })).toBeNull()
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Adicionar Matias Costa' })).toBeNull(),
+    )
     expect(screen.queryByText('Lu Andrade')).toBeNull()
   })
 })
