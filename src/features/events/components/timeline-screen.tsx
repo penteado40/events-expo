@@ -568,6 +568,8 @@ function ItemRow({
   const inSummary = production ? highlightMark(line.item) : null
   // One sits beside the name; more go below it, or they would squeeze it out of the card.
   const badges = [mark, stateWas, audience, inSummary, since?.kind === 'new'].filter(Boolean).length
+  // So would one as long as "ESCOLHA QUEM VÊ", in a narrow screen; "SÓ 3 PESSOAS" fits.
+  const stacked = badges > 1 || (audience?.badge.length ?? 0) > 'SÓ 3 PESSOAS'.length
   const featured =
     !cancelled &&
     !removed &&
@@ -685,7 +687,7 @@ function ItemRow({
         {changed?.name !== undefined && (
           <WasText value={changed.name} style={[styles.detail, onCover]} />
         )}
-        <View style={[styles.cardTop, badges > 1 && styles.cardTopStacked]}>
+        <View style={[styles.cardTop, stacked && styles.cardTopStacked]}>
           <Text
             style={[
               styles.itemName,
