@@ -48,6 +48,7 @@ import {
   audienceChangedText,
   audienceMark,
   DRAFT_BADGE,
+  emptiedAudienceText,
   hasActions,
   highlightMark,
   ITEM_STATE_MARKS,
@@ -360,6 +361,7 @@ function Timeline({
                     line={line}
                     yours={yoursOf(line)}
                     production={production}
+                    editable={itemActions(role, event, line.state).edit}
                     onPress={onPressFor(line)}
                     cover={{ from, to, soft: muted }}
                     track={{
@@ -382,6 +384,7 @@ function Timeline({
                 line={line}
                 yours={yoursOf(line)}
                 production={production}
+                editable={itemActions(role, event, line.state).edit}
                 onPress={onPressFor(line)}
                 cover={{ from, to, soft: muted }}
                 track={{
@@ -528,6 +531,7 @@ function ItemRow({
   line,
   yours,
   production,
+  editable,
   onPress,
   cover,
   track,
@@ -537,6 +541,8 @@ function ItemRow({
   yours: string[]
   /** Who sees every item, and so how many each reaches. */
   production: boolean
+  /** Whether the item can be edited, and so who sees it chosen again. */
+  editable: boolean
   onPress?: (line: ItemLine) => void
   /** The Event's cover colors, for the featured card. */
   cover: { from: string; to: string; soft: string }
@@ -558,10 +564,12 @@ function ItemRow({
   const when = general ? '' : (line.time ?? 'a definir')
   const accent = marked && !cancelled ? palette.coral[500] : palette[track.tone][500]
   const mark = removed ? null : ITEM_STATE_MARKS[line.state]
-  const audience = production ? audienceMark(line.item) : null
+  const audience = production ? audienceMark(line.item, { canChoose: editable }) : null
   const inSummary = production ? highlightMark(line.item) : null
   // One sits beside the name; more go below it, or they would squeeze it out of the card.
   const badges = [mark, stateWas, audience, inSummary, since?.kind === 'new'].filter(Boolean).length
+  // So would one as long as "ESCOLHA QUEM VÊ", in a narrow screen; "SÓ 3 PESSOAS" fits.
+  const stacked = badges > 1 || (audience?.badge.length ?? 0) > 'SÓ 3 PESSOAS'.length
   const featured =
     !cancelled &&
     !removed &&
@@ -679,7 +687,7 @@ function ItemRow({
         {changed?.name !== undefined && (
           <WasText value={changed.name} style={[styles.detail, onCover]} />
         )}
-        <View style={[styles.cardTop, badges > 1 && styles.cardTopStacked]}>
+        <View style={[styles.cardTop, stacked && styles.cardTopStacked]}>
           <Text
             style={[
               styles.itemName,
@@ -754,6 +762,12 @@ function ItemActions({
   const can = itemActions(role, event, line.state)
   const participants = useParticipants(event.id, { enabled: can.publish })
   const lastChange = lastChangeText(line.item, new Date())
+  const emptied = can.edit
+    ? emptiedAudienceText(line.item, {
+        published: event.state === 'PUBLISHED' && line.state === 'PUBLISHED',
+      })
+    : null
+  const gold = badge('gold')
 
   const run = async (write: () => Promise<unknown>, fallback: string) => {
     setError(null)
@@ -824,6 +838,17 @@ function ItemActions({
           ]}
         >
           {lastChange}
+        </Text>
+      )}
+      {emptied && (
+        <Text
+          style={[
+            textStyles.caption,
+            styles.lastChange,
+            { color: gold.text, backgroundColor: gold.bg },
+          ]}
+        >
+          {`${emptied} Toque em Editar e escolha de novo quem vê.`}
         </Text>
       )}
       {errorText}

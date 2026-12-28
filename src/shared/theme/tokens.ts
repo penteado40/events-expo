@@ -56,7 +56,7 @@ export type Theme = {
   colors: Colors
   /** The Group's header: blue 900 → 500, in both modes. */
   header: Gradient
-  /** A state badge, always with text: coral changed/new, green now/going, gold Draft, red Cancelled, gray removed. */
+  /** A state badge, always with text: coral changed/new, green now/going, gold Draft or an item only the production sees, red Cancelled, gray removed. */
   badge: (tone: Tone) => { bg: string; text: string }
   teamChip: (tone: Tone) => { bg: string; text: string }
   /** An Event's cover, the same in both modes. */

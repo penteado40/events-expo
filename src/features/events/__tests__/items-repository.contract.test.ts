@@ -1031,9 +1031,9 @@ describe.each(implementations)('Audience contract (%s)', (_, createRepository) =
 
     expect(await audienceOf(schedule, PASSAGEM)).toEqual({ kind: 'SELECTED', userIds: [MATIAS] })
 
-    // The last one chosen leaves it for "Todos" again (events-api glossary, Audience).
+    // The last one chosen leaves the list with nobody, never "Todos" (events-api PROJ-362).
     await participants.remove(MANAUS, MATIAS)
-    expect(await audienceOf(schedule, PASSAGEM)).toEqual({ kind: 'ALL' })
+    expect(await audienceOf(schedule, PASSAGEM)).toEqual({ kind: 'SELECTED', userIds: [] })
   })
 })
 

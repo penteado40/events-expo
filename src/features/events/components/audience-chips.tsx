@@ -29,6 +29,8 @@ type Props = {
   teams: readonly Team[]
   /** The Group's members, to name someone chosen who no longer goes (`undefined` while read). */
   members: readonly PersonChoice[] | undefined
+  /** Why nobody is chosen, when the last one left the Event (PROJ-362). */
+  warning?: string | null
   error?: string
   onChange: (audience: AudienceDraft) => void
   /** "+ pessoa": the sheet where someone avulso is chosen. */
@@ -47,6 +49,7 @@ export function AudienceChips({
   participants,
   teams,
   members,
+  warning,
   error,
   onChange,
   onMore,
@@ -76,6 +79,10 @@ export function AudienceChips({
           {`${reach} de ${going.length} vão`}
         </Text>
       </View>
+
+      {warning && (
+        <Text style={[styles.error, { color: theme.badge('gold').text }]}>{warning}</Text>
+      )}
 
       <View style={styles.grid}>
         <Chip
