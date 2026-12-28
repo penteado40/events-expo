@@ -507,6 +507,64 @@ describe('NewItemScreen', () => {
     addField.mockRestore()
   })
 
+  describe('saving again after a new Field was added and another failed', () => {
+    const names = async (name: string) =>
+      (await allItems(MINAS)).find((i) => i.name === name)?.fields.map((f) => f.name)
+    /** "Um" is added and "Dois" fails. */
+    const failHalfway = async (name: string) => {
+      await renderAs(OWNER, <NewItemScreen eventId={MINAS} />)
+      await fireEvent.changeText(await screen.findByLabelText('Nome do item'), name)
+      for (const fieldName of ['Um', 'Dois']) {
+        await press('+ Field de texto')
+        await fireEvent.changeText(screen.getAllByLabelText('Nome do Field').at(-1)!, fieldName)
+      }
+      const add = itemsRepository.addField
+      jest
+        .spyOn(itemsRepository, 'addField')
+        .mockImplementationOnce(add)
+        .mockRejectedValueOnce(networkError())
+      await press('Criar item')
+      expect(await screen.findByText(networkError().message)).toBeOnTheScreen()
+      expect(await names(name)).toEqual(['Um'])
+    }
+    const created = () => waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
+    afterEach(() => jest.restoreAllMocks())
+
+    it('deletes the one added when it was taken out since', async () => {
+      await failHalfway('Café')
+      await press('Apagar Um')
+      await press('Criar item')
+
+      await created()
+      expect(await names('Café')).toEqual(['Dois'])
+    })
+
+    it('deletes it once, even if the next try fails too', async () => {
+      await failHalfway('Lanche')
+      await press('Apagar Um')
+      const removing = jest.spyOn(itemsRepository, 'removeField')
+      jest.spyOn(itemsRepository, 'addField').mockRejectedValueOnce(networkError())
+      await press('Criar item')
+      expect(await screen.findByText(networkError().message)).toBeOnTheScreen()
+      await press('Criar item')
+
+      await created()
+      expect(await names('Lanche')).toEqual(['Dois'])
+      expect(removing).toHaveBeenCalledTimes(1)
+    })
+
+    it('goes on when it is already gone from the item', async () => {
+      await failHalfway('Ceia')
+      const { id, fields } = (await allItems(MINAS)).find((i) => i.name === 'Ceia')!
+      await mockBackend.deleteField(BRUNO, MINAS, id, fields[0].id)
+      await press('Apagar Um')
+      await press('Criar item')
+
+      await created()
+      expect(await names('Ceia')).toEqual(['Dois'])
+    })
+  })
+
   it('adds a new Field already in the Resumo in one write', async () => {
     const addField = jest.spyOn(mockBackend, 'addField')
     const updateField = jest.spyOn(mockBackend, 'updateField')
