@@ -1043,7 +1043,8 @@ describe('EditItemScreen', () => {
     })
 
     it('publishes only after saying who the Field added meanwhile lets see it', async () => {
-      await press('+ pessoa')
+      // Who goes is read after the item.
+      await fireEvent.press(await screen.findByRole('button', { name: '+ pessoa' }))
       await fireEvent.press(screen.getByRole('checkbox', { name: 'Matias Costa' }))
       await press('Aplicar')
       await mockBackend.addField(BRUNO, MANAUS, id, {
@@ -1065,9 +1066,11 @@ describe('EditItemScreen', () => {
 
     describe('undone here before the item is read again', () => {
       const audience = async () => (await item()).audience
-      const everyone = () => fireEvent.press(screen.getByRole('switch', { name: /^Todos que vão/ }))
+      const everyone = async () =>
+        fireEvent.press(await screen.findByRole('switch', { name: /^Todos que vão/ }))
       const chooseMatias = async () => {
-        await press('+ pessoa')
+        // Who goes is read after the item.
+        await fireEvent.press(await screen.findByRole('button', { name: '+ pessoa' }))
         const matias = screen.getByRole('checkbox', { name: 'Matias Costa' })
         if (!matias.props.accessibilityState?.checked) await fireEvent.press(matias)
         await press('Aplicar')
