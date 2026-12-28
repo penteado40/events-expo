@@ -1098,6 +1098,55 @@ describe('a loose name linked with the editor open (PROJ-232)', () => {
     expect(noteOf(after(typed).draft)).toBe('dirigindo a van\nchega às 6h')
   })
 
+  describe('loses no note when the item is read after the link', () => {
+    /** Matias and Seu Raimundo with these notes; no name, once linked. */
+    const withNotes = (matias: string | null, raimundo?: string | null) =>
+      withPeople((all) =>
+        all.flatMap((p) => {
+          if (p.userId === 3) return [{ ...p, personalNote: matias }]
+          if (p.userId !== null) return [p]
+          return raimundo === undefined ? [] : [{ ...p, personalNote: raimundo }]
+        }),
+      )
+    const base = withNotes('janela', 'às 6h')
+    const opened = initialItemDraft(base)
+    const raimundo = people(opened, 'field-3').find((p) => p.userId === null)!.key
+    const type = (key: string, note: string, draft = opened) =>
+      editPersonalNote(draft, 'field-3', key, note)
+    const link = (draft: ItemDraft) => linkLooseName(draft, 'Seu Raimundo', MATIAS)
+    const noteAfter = (draft: ItemDraft, now: EventItem) =>
+      people(withItemReadAgain({ draft, base }, now).draft, 'field-3').find((p) => p.userId === 3)
+        ?.note
+
+    it.each([
+      ['theirs changed elsewhere', link(opened), 'corredor\nàs 6h', 'corredor\nàs 6h'],
+      ['the name’s changed elsewhere', link(opened), 'janela\nàs 7h', 'janela\nàs 7h'],
+      ['the name’s typed here', link(type(raimundo, 'às 8h')), 'janela\nàs 6h', 'janela\nàs 8h'],
+      ['theirs typed, no answer', type('user-3', 'corredor'), 'janela\nàs 6h', 'corredor\nàs 6h'],
+      ['the name’s typed, no answer', type(raimundo, 'às 8h'), 'janela\nàs 6h', 'janela\nàs 8h'],
+      ['none typed, no answer', opened, 'janela\nàs 6h', 'janela\nàs 6h'],
+    ])('%s', (_case, draft, now, note) => {
+      expect(noteAfter(draft, withNotes(now))).toBe(note)
+    })
+
+    it.each([
+      ['linked here', linkLooseName(opened, 'Seu Raimundo', LU)],
+      ['no answer', opened],
+    ])('changed elsewhere, for who takes the place of the name: %s', (_case, draft) => {
+      const now = withPeople((all) =>
+        all.map((p) => {
+          if (p.userId === 3) return { ...p, personalNote: 'janela' }
+          return p.userId === null ? { ...LU_IN, personalNote: 'às 7h' } : p
+        }),
+      )
+
+      const read = withItemReadAgain({ draft, base }, now)
+
+      expect(people(read.draft, 'field-3').find((p) => p.userId === 5)?.note).toBe('às 7h')
+      expect(hasFieldWrites(fieldWrites(read.draft, read.base))).toBe(false)
+    })
+  })
+
   it('takes a link made elsewhere from the item read again, keeping what was typed', () => {
     const typed = addLooseName(
       removePerson(initialItemDraft(translado), 'field-3', 'user-4'),
