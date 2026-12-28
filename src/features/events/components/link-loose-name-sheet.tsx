@@ -177,7 +177,14 @@ function ItemRow({ item, notes, first }: { item: EventItem; notes: string[]; fir
   const struck = item.state === 'CANCELLED' && styles.struck
   const muted = { color: item.state === 'CANCELLED' ? colors.textMuted : colors.text }
   return (
-    <View style={[styles.item, !first && { borderTopColor: colors.divider, borderTopWidth: 1 }]}>
+    <View
+      style={[
+        styles.item,
+        // The time and the badge beside the name, not halfway down the note.
+        notes.length > 0 && styles.itemWithNotes,
+        !first && { borderTopColor: colors.divider, borderTopWidth: 1 },
+      ]}
+    >
       <View style={styles.when}>
         <Text style={[styles.day, { color: colors.textMuted }]}>
           {item.when ? dayHeading(item.when.date) : 'sem dia'}
@@ -216,6 +223,7 @@ const styles = StyleSheet.create({
   warning: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, overflow: 'hidden' },
   items: { maxHeight: 260, flexGrow: 0 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  itemWithNotes: { alignItems: 'flex-start' },
   when: { width: 52 },
   day: { fontFamily: fonts.sans400, fontSize: 12 },
   time: { fontFamily: fonts.mono500, fontSize: 14 },

@@ -604,23 +604,39 @@ function addedFields(base: EventItem, now: EventItem, save: FailedSave): Map<str
 /**
  * The people typed, with who came in and who left between two reads of the Field, and who is out of
  * the Event as read now: whoever is back in it sees the item again. A Personal note not typed here
- * follows the one read.
+ * follows the one read. The note of a loose name linked to someone already in the Field went below
+ * theirs (PROJ-204): that alone is not typing, and what was typed keeps it, or saving would lose it.
  */
 function mergePeople(typed: PersonDraft[], was: PersonDraft[], is: PersonDraft[]): PersonDraft[] {
   const left = was.filter((p) => !is.some(samePerson(p)))
   const replaced = linkedPlaces(was, is)
+  const gone = left.filter((p) => p.userId === null && p.note)
+  const noteReadAgain = (p: PersonDraft, now: PersonDraft): string => {
+    const before = was.find(samePerson(p))?.note ?? ''
+    const joined = gone.filter(
+      (name) => hasNote(now.note, name.note) && !hasNote(before, name.note),
+    )
+    // Linked with the name still in this draft: on another device, or here and its answer was lost.
+    const stillHere = typed.filter((t) => joined.some(samePerson(t)))
+    const asBefore =
+      p.note === before || gone.some((name) => p.note === joinPersonalNotes(before, name.note))
+    const namesAsBefore = stillHere.every((t) => joined.find(samePerson(t))?.note === t.note)
+    if (asBefore && namesAsBefore) return now.note
+    return stillHere.reduce((note, t) => joinPersonalNotes(note.trim(), t.note.trim()), p.note)
+  }
   let people = typed.map((p) => {
     const now = is.find(samePerson(p))
     if (!now) return p
-    const untouched = was.find(samePerson(p))?.note === p.note
-    return { ...p, outOfEvent: now.outOfEvent, note: untouched ? now.note : p.note }
+    return { ...p, outOfEvent: now.outOfEvent, note: noteReadAgain(p, now) }
   })
   for (const person of is) {
     if (was.some(samePerson(person)) || people.some(samePerson(person))) continue
     const name = replaced.get(person)
     if (name) {
       const isTheName = samePerson(name)
-      people = people.map((p) => (isTheName(p) ? { ...person, note: p.note } : p))
+      people = people.map((p) =>
+        isTheName(p) ? { ...person, note: p.note === name.note ? person.note : p.note } : p,
+      )
       continue
     }
     // Only a User has a key of their own: a loose name takes the next free one.
@@ -630,6 +646,9 @@ function mergePeople(typed: PersonDraft[], was: PersonDraft[], is: PersonDraft[]
   }
   return people.filter((p) => !left.some(samePerson(p)))
 }
+
+/** Whether a Personal note already has the other, line by line. */
+const hasNote = (note: string, other: string) => joinPersonalNotes(note, other) === note
 
 /**
  * Each User who came in where a loose name was, with that name: linking keeps the place, so both
