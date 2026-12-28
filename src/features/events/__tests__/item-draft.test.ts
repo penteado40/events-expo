@@ -1129,6 +1129,19 @@ describe('a loose name linked with the editor open (PROJ-232)', () => {
       expect(noteAfter(draft, withNotes(now))).toBe(note)
     })
 
+    it('linked with no answer to someone just added here, not saved yet', () => {
+      const now = withPeople((all) =>
+        all.map((p) => {
+          if (p.userId === 3) return { ...p, personalNote: 'janela' }
+          return p.userId === null ? { ...LU_IN, personalNote: 'às 6h' } : p
+        }),
+      )
+
+      const read = withItemReadAgain({ draft: addParticipant(opened, 'field-3', LU), base }, now)
+
+      expect(people(read.draft, 'field-3').find((p) => p.userId === 5)?.note).toBe('às 6h')
+    })
+
     it.each([
       ['linked here', linkLooseName(opened, 'Seu Raimundo', LU)],
       ['no answer', opened],

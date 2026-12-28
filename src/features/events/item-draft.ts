@@ -612,8 +612,7 @@ function mergePeople(typed: PersonDraft[], was: PersonDraft[], is: PersonDraft[]
   const replaced = linkedPlaces(was, is)
   const gone = left.filter((p) => p.userId === null && p.note)
   const noteReadAgain = (p: PersonDraft, now: PersonDraft): string => {
-    const before = was.find(samePerson(p))?.note ?? replaced.get(now)?.note
-    if (before === undefined) return p.note
+    const before = was.find(samePerson(p))?.note ?? ''
     const joined = gone.filter(
       (name) => hasNote(now.note, name.note) && !hasNote(before, name.note),
     )
