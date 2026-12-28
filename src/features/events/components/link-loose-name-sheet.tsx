@@ -80,14 +80,17 @@ export function LinkLooseNameSheet({
 
   const confirm = () =>
     link.mutate({ name, userId: person.userId }, { onSuccess: () => onLinked(person) })
-  const alreadyIn = items.some((item) =>
-    item.fields.some(
-      (f) =>
-        f.type === 'PEOPLE' &&
-        f.people.some((p) => p.userId === person.userId) &&
-        f.people.some((p) => p.userId === null && p.name === name),
+  // The name in the Fields the person is already in: it leaves, and its note joins theirs.
+  const alreadyIn = items.flatMap((item) =>
+    item.fields.flatMap((f) =>
+      f.type === 'PEOPLE' && f.people.some((p) => p.userId === person.userId)
+        ? f.people.filter((p) => p.userId === null && p.name === name)
+        : [],
     ),
   )
+  const leaving = alreadyIn.some((p) => p.personalNote)
+    ? 'sai e a nota dele se junta à que já houver'
+    : 'só sai'
   const notes = items.flatMap((item) => notesOf(name, item)).length
   const gold = badge('gold')
   return (
@@ -103,7 +106,8 @@ export function LinkLooseNameSheet({
       <Text style={[textStyles.caption, { color: colors.textMuted }]}>
         {[
           reachText(person.name, event, items),
-          alreadyIn && `No Field em que ${person.name} já está, o nome solto só sai.`,
+          alreadyIn.length > 0 &&
+            `No Field em que ${person.name} já está, o nome solto ${leaving}.`,
           'A troca vale na hora, mesmo sem salvar o item, e não dá para desfazer de uma vez.',
         ]
           .filter(Boolean)
