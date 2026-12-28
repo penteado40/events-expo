@@ -1253,11 +1253,11 @@ export function createMockBackend({ latencyMs = 0 }: Options = {}) {
       if (!row.participantIds.includes(userId)) throw notFound()
       row.participantIds = row.participantIds.filter((id) => id !== userId)
       // Leaving the Event takes them out of its chosen Audiences too (PROJ-197); the last one
-      // chosen leaves it for "Todos" again.
+      // chosen leaves a list with nobody, which only the production sees (PROJ-362).
       for (const item of data.items) {
         if (item.eventId === eventId && item.audience.kind === 'SELECTED') {
           const userIds = item.audience.userIds.filter((id) => id !== userId)
-          item.audience = userIds.length > 0 ? { kind: 'SELECTED', userIds } : { kind: 'ALL' }
+          item.audience = { kind: 'SELECTED', userIds }
         }
       }
     },

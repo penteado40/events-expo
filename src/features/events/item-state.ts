@@ -100,20 +100,55 @@ export function lastChangeText(
  * "Todos que vão"; a chosen list, "SÓ 3 PESSOAS", by how many it reaches, as "Quem vê" counts
  * them: the chosen (all going: leaving the Event takes them out) and, each once, whoever going is
  * in a Field of people of the item (never a loose name). None either where the Audience is not told.
+ * A list emptied by the last one leaving the Event (PROJ-362) asks for another choice, in gold like
+ * the Draft: "SÓ A PRODUÇÃO VÊ", or how many see it from a Field of people; on a Cancelled item,
+ * frozen, it only says who sees it.
  */
 export function audienceMark({
   audience,
   fields,
-}: Pick<EventItem, 'audience' | 'fields'>): { badge: string; tone: Tone; spoken: string } | null {
+  state,
+}: Pick<EventItem, 'audience' | 'fields'> & { state?: ItemState }): {
+  badge: string
+  tone: Tone
+  spoken: string
+} | null {
   const reach = reachOf({ audience, fields })
   if (!reach || reach === 'ALL') return null
   const n = reach.length
+  if (emptied(audience)) {
+    const spoken = n === 0 ? 'só a produção vê' : `só ${peopleSeeing(n)}`
+    const frozen = state === 'CANCELLED'
+    return {
+      badge: n === 0 ? 'SÓ A PRODUÇÃO VÊ' : `SÓ ${n} PELO FIELD`,
+      tone: frozen ? 'gray' : 'gold',
+      spoken: frozen ? spoken : `${spoken}, escolha de novo quem vê`,
+    }
+  }
   // Neutral, like the Event items: it says who, not a state.
   return {
     badge: `SÓ ${plural(n, 'pessoa', 'pessoas').toUpperCase()}`,
     tone: 'gray',
     spoken: `só ${peopleSeeing(n)}`,
   }
+}
+
+type SeenBy = Parameters<typeof reachOf>[0]
+
+/** A chosen list with nobody: the last one chosen left the Event (PROJ-362). */
+const emptied = (audience: SeenBy['audience']) =>
+  audience?.kind === 'SELECTED' && audience.userIds.length === 0
+
+/**
+ * Who sees an item whose chosen list was emptied, for the production to choose again; `null` for
+ * any other. Whoever is in a Field of people still sees it.
+ */
+export function emptiedAudienceText({ audience, fields }: SeenBy): string | null {
+  if (!emptied(audience)) return null
+  const who = reachOf({ audience, fields })?.length
+    ? 'só a produção e quem está num Field de pessoas veem o item'
+    : 'só a produção vê o item'
+  return `Quem foi escolhido não vai mais ao Event: ${who}.`
 }
 
 /**
@@ -156,6 +191,7 @@ export function audienceChangedText(
 ): string {
   const again = 'Toque em Publicar de novo para confirmar.'
   if (reach === 'ALL') return `Quem vê mudou: agora todos que vão veem. ${again}`
+  if (reach.length === 0) return `Quem vê mudou: agora só a produção vê. ${again}`
   const names = reach.flatMap((id) => people.find((p) => p.userId === id)?.name ?? [])
   const named = names.length === reach.length && names.length > 0 && names.length <= NAMED_MAX
   const who = named

@@ -1,6 +1,13 @@
 import type { GroupRole } from '@/shared/domain/group-role'
 
-import { audienceMark, itemActions, lastChangeText, type ItemActions } from '../item-state'
+import {
+  audienceChangedText,
+  audienceMark,
+  emptiedAudienceText,
+  itemActions,
+  lastChangeText,
+  type ItemActions,
+} from '../item-state'
 import type { Event, EventItem } from '../schemas'
 
 describe('itemActions', () => {
@@ -84,6 +91,73 @@ describe('audienceMark', () => {
     [[3, 5, 7], { badge: 'SÓ 3 PESSOAS', tone: 'gray', spoken: 'só 3 pessoas veem' }],
   ])('marks an item of a chosen list %o with how many it has: %o', (userIds, mark) => {
     expect(audienceMark({ audience: { kind: 'SELECTED', userIds }, fields: [] })).toEqual(mark)
+  })
+
+  describe('a chosen list emptied by the last one leaving the Event (PROJ-362)', () => {
+    const emptied = { kind: 'SELECTED' as const, userIds: [] }
+    const person = (userId: number | null, outOfEvent = false) => ({
+      userId,
+      name: 'Alguém',
+      personalNote: null,
+      outOfEvent,
+    })
+    const carro = (people: ReturnType<typeof person>[]) => ({
+      id: 3,
+      type: 'PEOPLE' as const,
+      name: 'Carro 1',
+      highlight: false,
+      personalNotesVisibility: 'PRIVATE' as const,
+      people,
+    })
+
+    it('says only the production sees it, and to choose again', () => {
+      // Neither a loose name nor someone out of the Event sees the item.
+      const item = { audience: emptied, fields: [carro([person(null), person(9, true)])] }
+
+      expect(audienceMark(item)).toEqual({
+        badge: 'SÓ A PRODUÇÃO VÊ',
+        tone: 'gold',
+        spoken: 'só a produção vê, escolha de novo quem vê',
+      })
+      expect(emptiedAudienceText(item)).toBe(
+        'Quem foi escolhido não vai mais ao Event: só a produção vê o item.',
+      )
+    })
+
+    it('counts who still sees it from a Field of people', () => {
+      const item = { audience: emptied, fields: [carro([person(3), person(4)])] }
+
+      expect(audienceMark(item)).toEqual({
+        badge: 'SÓ 2 PELO FIELD',
+        tone: 'gold',
+        spoken: 'só 2 pessoas veem, escolha de novo quem vê',
+      })
+      expect(emptiedAudienceText(item)).toBe(
+        'Quem foi escolhido não vai mais ao Event: só a produção e quem está num Field de pessoas veem o item.',
+      )
+    })
+
+    it('asks for no choice on a Cancelled item, frozen', () => {
+      expect(audienceMark({ audience: emptied, fields: [], state: 'CANCELLED' })).toEqual({
+        badge: 'SÓ A PRODUÇÃO VÊ',
+        tone: 'gray',
+        spoken: 'só a produção vê',
+      })
+    })
+
+    it('has no text for "Todos", a list with someone, or an Audience not told', () => {
+      expect(emptiedAudienceText({ audience: { kind: 'ALL' }, fields: [] })).toBeNull()
+      expect(
+        emptiedAudienceText({ audience: { kind: 'SELECTED', userIds: [3] }, fields: [] }),
+      ).toBeNull()
+      expect(emptiedAudienceText({ fields: [] })).toBeNull()
+    })
+
+    it('is told before publishing, when it emptied meanwhile', () => {
+      expect(audienceChangedText([])).toBe(
+        'Quem vê mudou: agora só a produção vê. Toque em Publicar de novo para confirmar.',
+      )
+    })
   })
 
   it('counts, each once, who going is in a Field of people too, never a loose name', () => {

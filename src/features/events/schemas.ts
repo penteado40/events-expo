@@ -174,8 +174,9 @@ export type ItemField = z.infer<typeof itemFieldSchema>
 /**
  * Who an Event item reaches (events-api PROJ-197, PROJ-199):
  * `ALL`, "Todos que vão", follows the Participants; `SELECTED` is a list of people that does not
- * change on its own (only leaving the Event takes someone out). Teams are copied into it, never
- * kept. Whoever is in a Field of people of the item is reached too, on top of it.
+ * change on its own (only leaving the Event takes someone out). The last one leaving empties it, and
+ * only the production sees the item until an Owner chooses again (PROJ-362); an Owner never sends it
+ * empty. Teams are copied into it, never kept. Whoever is in a Field of people of the item is reached too, on top of it.
  */
 export const audienceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ALL') }),

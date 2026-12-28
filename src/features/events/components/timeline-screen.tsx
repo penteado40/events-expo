@@ -48,6 +48,7 @@ import {
   audienceChangedText,
   audienceMark,
   DRAFT_BADGE,
+  emptiedAudienceText,
   hasActions,
   highlightMark,
   ITEM_STATE_MARKS,
@@ -754,6 +755,8 @@ function ItemActions({
   const can = itemActions(role, event, line.state)
   const participants = useParticipants(event.id, { enabled: can.publish })
   const lastChange = lastChangeText(line.item, new Date())
+  const emptied = can.edit ? emptiedAudienceText(line.item) : null
+  const gold = badge('gold')
 
   const run = async (write: () => Promise<unknown>, fallback: string) => {
     setError(null)
@@ -824,6 +827,17 @@ function ItemActions({
           ]}
         >
           {lastChange}
+        </Text>
+      )}
+      {emptied && (
+        <Text
+          style={[
+            textStyles.caption,
+            styles.lastChange,
+            { color: gold.text, backgroundColor: gold.bg },
+          ]}
+        >
+          {`${emptied} Toque em Editar e escolha de novo quem vê.`}
         </Text>
       )}
       {errorText}

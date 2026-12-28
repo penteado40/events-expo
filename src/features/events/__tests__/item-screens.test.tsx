@@ -351,6 +351,41 @@ describe('TimelineScreen', () => {
     await mockBackend.updateItem(BRUNO, MANAUS, PASSAGEM, { audience: { kind: 'ALL' } })
   })
 
+  it('tells the Owner that only the production sees an item whose last chosen left the Event', async () => {
+    const { id } = await mockBackend.createItem(BRUNO, MANAUS, { name: 'Coletiva' })
+    await mockBackend.updateItem(BRUNO, MANAUS, id, {
+      audience: { kind: 'SELECTED', userIds: [5] },
+    })
+    await mockBackend.removeParticipant(BRUNO, MANAUS, 5)
+    try {
+      const { unmount } = await renderAs(OWNER, <TimelineScreen eventId={MANAUS} />)
+      const row = await screen.findByRole('button', {
+        name: /Coletiva.*só a produção vê, escolha de novo quem vê/,
+      })
+      expect(within(row).getByText('SÓ A PRODUÇÃO VÊ')).toBeOnTheScreen()
+      await fireEvent.press(row)
+      expect(
+        screen.getByText(
+          'Quem foi escolhido não vai mais ao Event: só a produção vê o item. Toque em Editar e escolha de novo quem vê.',
+        ),
+      ).toBeOnTheScreen()
+      await unmount()
+
+      await renderAs(OWNER, <EditItemScreen eventId={MANAUS} itemId={id} />)
+      const warning =
+        'Quem foi escolhido não vai mais ao Event: só a produção vê o item. Escolha alguém ou Todos.'
+      expect(await screen.findByText(warning)).toBeOnTheScreen()
+      await fireEvent.press(screen.getByRole('switch', { name: /^Todos que vão/ }))
+      expect(screen.queryByText(warning)).toBeNull()
+      await press('Salvar')
+      await waitFor(() => expect(mockRouter.back).toHaveBeenCalled())
+      expect((await allItems(MANAUS)).find((i) => i.id === id)?.audience).toEqual({ kind: 'ALL' })
+    } finally {
+      await mockBackend.addParticipant(BRUNO, MANAUS, 5)
+      await mockBackend.deleteItem(BRUNO, MANAUS, id)
+    }
+  })
+
   it('shows in the item’s actions who changed it last and when: "Alterado por Bruno Reis há 2 h"', async () => {
     // Two hours after the Manaus scenario's items were last written, by Bruno.
     jest.useFakeTimers({ now: new Date('2026-10-20T14:00:00.000Z'), advanceTimers: true })

@@ -78,6 +78,7 @@ import { scheduleItems } from '../schedule-lines'
 import {
   audienceChangedText,
   DRAFT_BADGE,
+  emptiedAudienceText,
   lastChangeText,
   reachOf,
   sameReach,
@@ -417,6 +418,11 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
   const highlightedFields = highlightedBy(draft)
   const timeLabel = `Hora · ${timezoneCity(draftTimezone(draft, eventTimezone))}`
   const lastChange = item && lastChangeText(item, new Date())
+  // Only while the list is as the last one leaving the Event left it, not emptied here.
+  const emptied =
+    base && emptiedAudienceText({ audience: base.audience, fields: [] })
+      ? emptiedAudienceText(draft)
+      : null
 
   return (
     <KeyboardAvoidingView
@@ -511,6 +517,7 @@ function ItemEditorView<Input extends NewItemInput | EventItemChanges>({
               participants={participantChoices}
               teams={teams.data ?? []}
               members={members.data}
+              warning={emptied && `${emptied} Escolha alguém ou Todos.`}
               error={errors.audience}
               onChange={edit('audience')}
               onMore={() => setChoosingAudience(true)}
